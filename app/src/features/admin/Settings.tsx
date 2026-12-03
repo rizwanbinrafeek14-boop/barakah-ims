@@ -1,0 +1,249 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink } from 'lucide-react';
+import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
+import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
+import { uploadPublic } from '@/data/mutations';
+import { sb, SUPABASE_URL } from '@/lib/supabase';
+import { logActivity } from '@/lib/auth';
+import { COMPANIES, type CompanyCode } from '@/domain/types';
+import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
+import { CATALOGUE_MATERIALS, CATEGORIES, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
+import { cn, errMsg } from '@/lib/utils';
+import sql001 from '../../../../supabase/migrations/001_po_customers.sql?raw';
+import sql002 from '../../../../supabase/migrations/002_suppliers.sql?raw';
+import sql003 from '../../../../supabase/migrations/003_movements_backfill.sql?raw';
+import sql004 from '../../../../supabase/migrations/004_doc_numbers.sql?raw';
+import sql005 from '../../../../supabase/migrations/005_security.sql?raw';
+
+type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
+
+export default function Settings() {
+  const [params, setParams] = useSearchParams();
+  const tab = (params.get('tab') as Tab) || 'general';
+  const setTab = (t: Tab) => setParams({ tab: t }, { replace: true });
+  return (
+    <div>
+      <PageHeader title="Settings" subtitle="Company details, stock rules, catalogue and database" />
+      <div className="mb-5 overflow-x-auto"><Segmented value={tab} onChange={setTab} options={[
+        { value: 'general', label: <span className="flex items-center gap-1.5"><SlidersHorizontal className="size-4" />General</span> },
+        { value: 'companies', label: <span className="flex items-center gap-1.5"><Building2 className="size-4" />Companies</span> },
+        { value: 'catalogue', label: <span className="flex items-center gap-1.5"><Grid3x3 className="size-4" />Catalogue</span> },
+        { value: 'database', label: <span className="flex items-center gap-1.5"><Database className="size-4" />Database setup</span> },
+        { value: 'backup', label: <span className="flex items-center gap-1.5"><DownloadCloud className="size-4" />Backup</span> },
+      ]} /></div>
+      {tab === 'general' && <General />}
+      {tab === 'companies' && <Companies />}
+      {tab === 'catalogue' && <Matrix />}
+      {tab === 'database' && <DatabaseSetup />}
+      {tab === 'backup' && <Backup />}
+    </div>
+  );
+}
+
+function General() {
+  const { data: s } = useSettings();
+  const invalidate = useInvalidate();
+  const [th, setTh] = useState('10'); const [vat, setVat] = useState('15'); const [busy, setBusy] = useState(false); const [lh, setLh] = useState(false);
+  useEffect(() => { if (s) { setTh(String(s.lowStockThreshold)); setVat(String(s.vatRate)); } }, [s]);
+  const save = async () => {
+    setBusy(true);
+    try { await saveSetting('lowStockThreshold', String(parseInt(th) || 10)); await saveSetting('vatRate', String(parseFloat(vat) || 15)); logActivity('settings', `Threshold ${th}, VAT ${vat}%`); await invalidate(qk.settings); toast.success('Settings saved'); }
+    catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  const uploadLetterhead = async (f: File) => {
+    setLh(true);
+    try { const url = await uploadPublic('letterheads', `letterhead_${Date.now()}.${f.name.split('.').pop()}`, f); await saveSetting('letterheadUrl', url); await invalidate(qk.settings); toast.success('Letterhead uploaded — choose “Use uploaded letterhead” when printing'); }
+    catch (e) { toast.error('Upload failed', { description: errMsg(e) }); } finally { setLh(false); }
+  };
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader title="Stock & tax" />
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
+          <Field label="Low-stock threshold" hint="A product is LOW when every company has fewer than this"><Input type="number" min="1" value={th} onChange={(e) => setTh(e.target.value)} /></Field>
+          <Field label="VAT rate (%)"><Input type="number" min="0" step="0.5" value={vat} onChange={(e) => setVat(e.target.value)} /></Field>
+          <Button variant="primary" loading={busy} onClick={save} className="sm:col-span-2 sm:justify-self-start">Save</Button>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Letterhead image" subtitle="Optional — used instead of the generated header when printing" />
+        <div className="flex items-center gap-4 p-5">
+          {s?.letterheadUrl ? <img src={s.letterheadUrl} alt="" className="h-16 max-w-[220px] rounded-lg border border-line object-contain" /> : <span className="grid h-16 w-40 place-items-center rounded-lg border border-dashed border-line-strong text-xs text-muted">No letterhead</span>}
+          <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-line-strong px-4 text-sm font-semibold text-ink-2 hover:bg-surface-2">
+            <ImageUp className="size-4" />{lh ? 'Uploading…' : 'Upload'}<input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && uploadLetterhead(e.target.files[0])} />
+          </label>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function Companies() {
+  const { data: s } = useSettings();
+  return <div className="grid gap-4 xl:grid-cols-3">{COMPANIES.map((co) => <CompanyCard key={co} co={co} saved={s?.company[co] || {}} />)}</div>;
+}
+function CompanyCard({ co, saved }: { co: CompanyCode; saved: CompanySettings }) {
+  const invalidate = useInvalidate();
+  const base = COMPANY_INFO[co];
+  const [f, setF] = useState<CompanySettings>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setF(saved); }, [saved]);
+  const save = async (next = f) => {
+    setBusy(true);
+    try { await saveSetting(`company_${co}`, JSON.stringify(next)); logActivity('settings', `Updated ${COMPANY_NAMES[co]} details`, { company: co }); await invalidate(qk.settings); toast.success(`${COMPANY_NAMES[co]} saved`); }
+    catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  const logo = async (file: File) => {
+    try { const url = await uploadPublic('product-images', `logos/company_${co}_${Date.now()}.${file.name.split('.').pop()}`, file); const next = { ...f, logoUrl: url }; setF(next); await save(next); }
+    catch (e) { toast.error('Logo upload failed', { description: errMsg(e) }); }
+  };
+  const fld = (k: keyof CompanySettings, label: string, ph: string) => <Field label={label}><Input value={f[k] || ''} placeholder={ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>;
+  return (
+    <Card>
+      <CardHeader title={COMPANY_NAMES[co]} subtitle="Printed on quotations, delivery notes and POs"
+        action={<label className="grid size-12 cursor-pointer place-items-center overflow-hidden rounded-xl border border-dashed border-line-strong bg-surface-2 hover:border-gold" title="Upload logo">
+          {f.logoUrl ? <img src={f.logoUrl} alt="" className="size-full object-contain p-1" /> : <ImageUp className="size-5 text-muted" />}
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && logo(e.target.files[0])} />
+        </label>} />
+      <div className="grid gap-3 p-5">
+        {fld('name', 'Name on documents', base.nameEn)}
+        <div className="grid grid-cols-2 gap-3">{fld('cr', 'CR number', base.cr)}{fld('vat', 'VAT number', base.vat)}</div>
+        {fld('phone', 'Phone', base.phone)}
+        {fld('email', 'Email', base.email)}
+        {fld('addr', 'Address', base.address)}
+        <p className="text-xs text-muted">Empty fields use the built-in letterhead details shown as placeholders.</p>
+        <Button variant="primary" loading={busy} onClick={() => save()} className="justify-self-start">Save</Button>
+      </div>
+    </Card>
+  );
+}
+
+function Matrix() {
+  const { data: s } = useSettings();
+  const invalidate = useInvalidate();
+  const [m, setM] = useState<CatMatrix>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (s) setM(JSON.parse(JSON.stringify(s.catMatrix || {}))); }, [s]);
+  const mats = Object.keys(CATALOGUE_MATERIALS);
+  const toggle = (mat: string, cat: string) => setM((x) => ({ ...x, [mat]: { ...(x[mat] || {}), [cat]: !isCatEnabled(x, mat, cat) } }));
+  const save = async () => {
+    setBusy(true);
+    try { await saveSetting('catalogue_matrix', JSON.stringify(m)); logActivity('settings', 'Updated catalogue matrix'); await invalidate(qk.settings); toast.success('Catalogue matrix saved'); }
+    catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader title="Which categories appear under each material" subtitle="Unticked categories are hidden in the catalogue and the product form" action={<Button variant="primary" loading={busy} onClick={save}>Save</Button>} />
+      <div className="overflow-auto">
+        <table className="text-[12.5px]">
+          <thead className="sticky top-0 bg-surface-2">
+            <tr><th className="sticky start-0 bg-surface-2 px-3 py-2 text-start font-bold">Material</th>{CATEGORIES.map((c) => <th key={c} className="px-2 py-2 text-center font-semibold whitespace-nowrap text-muted">{c}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {mats.map((mat) => (
+              <tr key={mat}>
+                <td className="sticky start-0 bg-surface px-3 py-2 font-semibold whitespace-nowrap">{CATALOGUE_MATERIALS[mat].label}</td>
+                {CATEGORIES.map((c) => <td key={c} className="px-2 py-1.5 text-center"><input type="checkbox" checked={isCatEnabled(m, mat, c)} onChange={() => toggle(mat, c)} className="size-4 cursor-pointer accent-[var(--gold)]" aria-label={`${mat} ${c}`} /></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+const MIGRATIONS = [
+  { id: '001', title: 'Purchase orders & customers', why: 'Fixes “Could not find the expected_date column”. Adds any missing columns to your existing tables.', sql: sql001,
+    check: async () => !(await sb.from('purchase_orders').select('id,expected_date,po_no').limit(1)).error && !(await sb.from('customers').select('id,vat_number').limit(1)).error },
+  { id: '002', title: 'Suppliers (admin only)', why: 'Supplier list, what each supplier sells and their latest prices. Creates suppliers from names already on your POs.', sql: sql002,
+    check: async () => !(await sb.from('suppliers').select('id').limit(1)).error },
+  { id: '003', title: 'Unify stock movement quantities', why: 'Old desktop and mobile apps saved quantities in different columns. This fills the empty one so every report counts every movement.', sql: sql003,
+    check: async () => { const r = await sb.from('stock_movements').select('id', { count: 'exact', head: true }).is('qty', null).not('qty_change', 'is', null); return !r.error && (r.count ?? 0) === 0; } },
+  { id: '004', title: 'Running document numbers', why: 'Quotations and POs get numbers like QT-BV-2026-0001 that can never clash.', sql: sql004,
+    check: async () => { const r = await sb.rpc('next_doc_no', { p_prefix: 'invalid' }); return !!r.error && /Invalid prefix/i.test(r.error.message); } },
+  { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
+];
+
+function DatabaseSetup() {
+  const [status, setStatus] = useState<Record<string, boolean | null>>({});
+  const [checking, setChecking] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    const out: Record<string, boolean | null> = {};
+    for (const m of MIGRATIONS) { try { out[m.id] = m.check ? await m.check() : null; } catch { out[m.id] = false; } }
+    setStatus(out); setChecking(false);
+  };
+  useEffect(() => { void check(); }, []);
+  const projectRef = SUPABASE_URL.match(/https:\/\/([^.]+)/)?.[1];
+  return (
+    <div className="grid gap-4">
+      <Card className="p-5 text-sm leading-relaxed text-ink-2">
+        <p className="font-bold text-ink">How to run an update</p>
+        <ol className="mt-2 list-decimal space-y-1 ps-5">
+          <li>Take a backup first (Backup tab, or Supabase → Database → Backups).</li>
+          <li>Click <b>Copy SQL</b> on an update below that isn’t done yet.</li>
+          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order (001 → 005).</li>
+          <li>Come back and press <b>Check again</b>.</li>
+        </ol>
+        <p className="mt-2 text-xs text-muted">Every script only adds tables, columns and rules. None of them deletes or rewrites your data, and each can safely be run twice.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {projectRef && <a href={`https://supabase.com/dashboard/project/${projectRef}/sql/new`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-navy px-4 text-[13px] font-semibold text-white"><ExternalLink className="size-4" />Open Supabase SQL editor</a>}
+          <Button size="sm" loading={checking} onClick={check}>Check again</Button>
+        </div>
+      </Card>
+      {MIGRATIONS.map((m) => {
+        const st = status[m.id];
+        return (
+          <Card key={m.id} className={cn('flex flex-col gap-3 p-5 sm:flex-row sm:items-center', st === true && 'opacity-80')}>
+            {st === true ? <CheckCircle2 className="size-6 shrink-0 text-ok" /> : <Circle className="size-6 shrink-0 text-muted" />}
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2 font-bold text-ink"><span className="font-mono text-xs text-muted">{m.id}</span>{m.title}
+                {st === true ? <Badge tone="ok">Done</Badge> : st === false ? <Badge tone="warn">Not run yet</Badge> : <Badge>Run once</Badge>}</p>
+              <p className="mt-0.5 text-[13px] text-muted">{m.why}</p>
+            </div>
+            <Button onClick={() => { void navigator.clipboard.writeText(m.sql); toast.success(`SQL ${m.id} copied — paste it in the Supabase SQL editor`); }}><Copy />Copy SQL</Button>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+const BACKUP_TABLES = ['products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
+
+function Backup() {
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+  const run = async () => {
+    setBusy(true);
+    try {
+      const XLSX = await import('xlsx');
+      const wb = XLSX.utils.book_new();
+      for (const t of BACKUP_TABLES) {
+        setProgress(`Reading ${t}…`);
+        const rows: Record<string, unknown>[] = [];
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await sb.from(t).select('*').range(from, from + 999);
+          if (error) { if (from === 0) rows.push({ note: `Not available: ${error.message}` }); break; }
+          rows.push(...(data as Record<string, unknown>[]));
+          if ((data || []).length < 1000) break;
+        }
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v !== null && typeof v === 'object' ? JSON.stringify(v) : v])))), t.slice(0, 31));
+      }
+      XLSX.writeFile(wb, `Barakah_IMS_backup_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.xlsx`);
+      toast.success('Backup downloaded');
+    } catch (e) { toast.error('Backup failed', { description: errMsg(e) }); } finally { setBusy(false); setProgress(''); }
+  };
+  return (
+    <Card className="p-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <span className="grid size-12 place-items-center rounded-2xl bg-gold-soft text-gold-ink"><DownloadCloud className="size-6" /></span>
+        <div className="flex-1"><p className="font-bold text-ink">Download a full backup</p><p className="text-sm text-muted">Every table as a sheet in one Excel file. Keep a copy before running database updates or big imports.</p></div>
+        <Button variant="primary" loading={busy} onClick={run}>{busy ? progress || 'Preparing…' : 'Download backup'}</Button>
+      </div>
+    </Card>
+  );
+}
