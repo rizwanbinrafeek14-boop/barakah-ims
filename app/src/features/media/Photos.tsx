@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Image as ImageIcon, Link2, Trash2, Upload, Wand2 } from 'lucide-react';
+import { Image as ImageIcon, Ban, Link2, Trash2, Upload, Wand2 } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Select, Skeleton } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
 import { useInvalidate, usePhotoLibrary, useProducts, qk } from '@/data/queries';
@@ -10,15 +10,10 @@ import { useAuth, usePerms, logActivity } from '@/lib/auth';
 import { CATEGORIES } from '@/domain/catalogue';
 import type { PhotoLibraryItem, Product } from '@/domain/types';
 import { cn, errMsg } from '@/lib/utils';
+import { clearlyWrong, matchScore } from '@/domain/photoMatch';
 
 function words(s: string) { return s.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9"]+/).filter((w) => w.length > 2); }
-/** Score how well a photo name matches a product (shared words in name/sub-type/category/material). */
-function score(photo: PhotoLibraryItem, p: Product) {
-  const pw = new Set(words(`${p.name} ${p.sub_type || ''} ${p.category || ''} ${p.material || ''}`));
-  const hits = words(photo.name).filter((w) => pw.has(w)).length;
-  const catBonus = photo.category && (photo.category === p.category || photo.category === p.sub_type) ? 1 : 0;
-  return hits + catBonus;
-}
+function score(photo: PhotoLibraryItem, p: Product) { return matchScore(photo.name, p); }
 
 export default function Photos() {
   const { data: photos = [], isLoading, error } = usePhotoLibrary();
@@ -34,6 +29,7 @@ export default function Photos() {
   const [busy, setBusy] = useState(false);
   const [assign, setAssign] = useState<PhotoLibraryItem | null>(null);
   const [auto, setAuto] = useState(false);
+  const [fix, setFix] = useState(false);
   const [del, setDel] = useState<PhotoLibraryItem | null>(null);
   const cats = useMemo(() => [...new Set(photos.map((p) => p.category).filter(Boolean) as string[])].sort(), [photos]);
   const list = photos.filter((p) => (!cat || p.category === cat) && (!q || `${p.name} ${p.category}`.toLowerCase().includes(q.toLowerCase())));
@@ -65,6 +61,7 @@ export default function Photos() {
       <PageHeader title="Photo library" subtitle={error ? undefined : `${photos.length} photos · reuse one photo across many products`}
         actions={!error && perms.canEdit && <>
           {perms.isAdmin && <Button variant="ghost" onClick={() => setAuto(true)} disabled={!photos.length}><Wand2 /><span className="hidden sm:inline">Auto-assign</span></Button>}
+          {perms.isAdmin && <Button variant="ghost" onClick={() => setFix(true)} disabled={!photos.length}><Ban /><span className="hidden sm:inline">Fix wrong photos</span></Button>}
           <Button variant="primary" onClick={() => setUp(true)}><Upload />Upload</Button>
         </>} />
       {error ? <Card><SetupNotice error={error} feature="Photo library" /></Card> : (
@@ -107,6 +104,7 @@ export default function Photos() {
         </div>
       </Dialog>
       {assign && <AssignDialog photo={assign} products={products} onClose={() => setAssign(null)} />}
+      {fix && <FixWrongDialog photos={photos} products={products} onClose={() => setFix(false)} />}
       {auto && <AutoAssignDialog photos={photos} products={products} onClose={() => setAuto(false)} />}
       <ConfirmDialog open={!!del} onOpenChange={(v) => !v && setDel(null)} onConfirm={remove} title="Delete this photo?" message="Products already using it keep their photo link, but the image file is removed." />
     </div>
@@ -185,6 +183,42 @@ function AutoAssignDialog({ photos, products, onClose }: { photos: PhotoLibraryI
               <input type="checkbox" checked={!skip.has(s.product.id)} onChange={() => setSkip((k) => { const n = new Set(k); if (n.has(s.product.id)) n.delete(s.product.id); else n.add(s.product.id); return n; })} className="size-4 accent-[var(--gold)]" />
               <img src={s.photo.file_url} alt="" className="size-9 rounded-lg object-cover" />
               <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink">{s.product.name}</span><span className="block truncate text-xs text-muted">→ {s.photo.name}</span></span>
+            </label>
+          ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+/** Finds products whose current photo is clearly a different item (by the photo's name) and lets the admin clear them. */
+function FixWrongDialog({ photos, products, onClose }: { photos: PhotoLibraryItem[]; products: Product[]; onClose(): void }) {
+  const invalidate = useInvalidate();
+  const [busy, setBusy] = useState(false);
+  const bad = useMemo(() => {
+    const byUrl = new Map(photos.map((ph) => [ph.file_url, ph]));
+    return products.flatMap((p) => { const ph = p.photo_url ? byUrl.get(p.photo_url) : undefined; return ph && clearlyWrong(ph.name, p) ? [{ product: p, photo: ph }] : []; });
+  }, [photos, products]);
+  const [keep, setKeep] = useState<Set<string>>(new Set());
+  const n = bad.length - keep.size;
+  const apply = async () => {
+    setBusy(true);
+    try {
+      await bulkUpdateProducts(bad.filter((b) => !keep.has(b.product.id)).map((b) => b.product.id), { photo_url: null });
+      logActivity('photo_assign', `Cleared ${n} wrongly assigned product photos`);
+      await invalidate(qk.products); toast.success(`Cleared ${n} wrong photos. Run Auto-assign again.`); onClose();
+    } catch (e) { toast.error('Failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()} size="lg" title="Fix wrong photos" description="Products whose photo is a different item (wrong type, angle or material). Untick any that are actually right, then clear the rest."
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="danger" loading={busy} disabled={n <= 0} onClick={apply}>Clear {n} photos</Button></>}>
+      {bad.length === 0 ? <EmptyState icon={ImageIcon} title="No clear mistakes found" description="Only photos with descriptive names (e.g. “elbow 90 stainless”) can be checked." /> : (
+        <div className="max-h-[55vh] divide-y divide-line overflow-y-auto rounded-xl border border-line">
+          {bad.map(({ product, photo }) => (
+            <label key={product.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-surface-2">
+              <input type="checkbox" checked={!keep.has(product.id)} onChange={() => setKeep((k) => { const x = new Set(k); if (x.has(product.id)) x.delete(product.id); else x.add(product.id); return x; })} className="size-4 accent-[var(--gold)]" />
+              <img src={photo.file_url} alt="" className="size-9 rounded-lg object-cover" />
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink">{product.name}</span><span className="block truncate text-xs text-muted">has photo “{photo.name}”</span></span>
             </label>
           ))}
         </div>
