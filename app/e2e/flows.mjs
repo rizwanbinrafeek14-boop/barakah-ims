@@ -234,6 +234,18 @@ await flow('prints on the chosen company letterhead', async ({ page }) => {
   await page.getByText('IRON SPRING TRADING EST.').first().waitFor();
 });
 
+await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
+  await page.goto(BASE + '/products');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  const file = '/tmp/claude-0/-home-user-barakah-ims/fde53505-8fa1-5cd1-9321-6a4677e61432/scratchpad/roundtrip.xlsx';
+  await dl.saveAs(file);
+  await page.getByRole('button', { name: 'Import' }).click();
+  await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);
+  // Every exported code already exists, so all rows are detected as duplicates
+  await page.getByText(`${db.products.length} rows found`).waitFor();
+  await page.getByText(`${db.products.length} codes already exist (unticked)`).waitFor();
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);
