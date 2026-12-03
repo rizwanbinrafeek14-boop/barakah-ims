@@ -16,6 +16,7 @@ import sql002 from '../../../../supabase/migrations/002_suppliers.sql?raw';
 import sql003 from '../../../../supabase/migrations/003_movements_backfill.sql?raw';
 import sql004 from '../../../../supabase/migrations/004_doc_numbers.sql?raw';
 import sql005 from '../../../../supabase/migrations/005_security.sql?raw';
+import sql006 from '../../../../supabase/migrations/006_invoices_realtime.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
 
@@ -164,6 +165,8 @@ const MIGRATIONS = [
     check: async () => { const r = await sb.from('stock_movements').select('id', { count: 'exact', head: true }).is('qty', null).not('qty_change', 'is', null); return !r.error && (r.count ?? 0) === 0; } },
   { id: '004', title: 'Running document numbers', why: 'Quotations and POs get numbers like QT-BV-2026-0001 that can never clash.', sql: sql004,
     check: async () => { const r = await sb.rpc('next_doc_no', { p_prefix: 'invalid' }); return !!r.error && /Invalid prefix/i.test(r.error.message); } },
+  { id: '006', title: 'Tax invoices & live sync', why: 'Adds the invoices table (ZATCA QR invoices) and turns on instant updates across every open screen.', sql: sql006,
+    check: async () => !(await sb.from('invoices').select('id').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
@@ -185,7 +188,7 @@ function DatabaseSetup() {
         <ol className="mt-2 list-decimal space-y-1 ps-5">
           <li>Take a backup first (Backup tab, or Supabase → Database → Backups).</li>
           <li>Click <b>Copy SQL</b> on an update below that isn’t done yet.</li>
-          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order (001 → 005).</li>
+          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order: 001 → 004, then 006. Run 005 last, after everyone uses the new app.</li>
           <li>Come back and press <b>Check again</b>.</li>
         </ol>
         <p className="mt-2 text-xs text-muted">Every script only adds tables, columns and rules. None of them deletes or rewrites your data, and each can safely be run twice.</p>
@@ -212,7 +215,7 @@ function DatabaseSetup() {
   );
 }
 
-const BACKUP_TABLES = ['products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
+const BACKUP_TABLES = ['invoices', 'products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
 
 function Backup() {
   const [busy, setBusy] = useState(false);

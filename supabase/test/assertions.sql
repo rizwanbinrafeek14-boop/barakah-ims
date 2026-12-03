@@ -73,3 +73,13 @@ BEGIN
   SELECT count(*) INTO n FROM purchase_orders WHERE po_no='PO-NEW-1' AND supplier_id IS NOT NULL; ASSERT n = 1, 'new PO auto-linked';
   RAISE NOTICE 'role & trigger checks passed';
 END $$;
+
+DO $$
+DECLARE n int;
+BEGIN
+  ASSERT public.next_doc_no('INV-BV-2026') = 'INV-BV-2026-0001', 'invoice numbers';
+  PERFORM inv_no, lines, client_vat, stock_deducted FROM invoices LIMIT 1;
+  SELECT count(*) INTO n FROM pg_publication_tables WHERE pubname='supabase_realtime' AND tablename IN ('products','stock_movements','invoices');
+  ASSERT n = 3, 'realtime tables published, got ' || n;
+  RAISE NOTICE 'invoice & realtime checks passed';
+END $$;

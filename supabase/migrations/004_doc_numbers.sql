@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.next_doc_no(p_prefix TEXT) RETURNS TEXT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE n INTEGER;
 BEGIN
-  IF p_prefix !~ '^(QT|PO|DN)-[A-Z]{2}-[0-9]{4}$' THEN
+  IF p_prefix !~ '^(QT|PO|DN|INV)-[A-Z]{2}-[0-9]{4}$' THEN
     RAISE EXCEPTION 'Invalid prefix %', p_prefix;
   END IF;
   INSERT INTO doc_counters (prefix, last_value) VALUES (p_prefix, 1)

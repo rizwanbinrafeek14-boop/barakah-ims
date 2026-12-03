@@ -1,6 +1,6 @@
-# Going live on your own domain (Hostinger)
+# Going live on www.barakahims.com (Hostinger)
 
-This guide takes Barakah IMS v2 from GitHub to `https://yourdomain.com`. You don't need to install anything on your computer.
+This guide takes Barakah IMS v2 from GitHub to **https://www.barakahims.com**. You don't need to install anything on your computer.
 
 **Your data is safe throughout.** The new app uses the same Supabase database as the old one. Nothing below deletes or rewrites data, and the old Vercel site keeps working until you switch it off.
 
@@ -16,7 +16,7 @@ Do one of these:
 ## Step 2: Run the database updates (5 minutes)
 
 1. Open the Supabase SQL editor: <https://supabase.com/dashboard/project/cmxmqofpnwyftliwuvgp/sql/new>
-2. Paste each file from `supabase/migrations/` and click **Run**, in this order. Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
+2. Paste each file from `supabase/migrations/` and click **Run**, in the order of the table below (005 goes last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
 
 | File | What it does | Old app still works? |
 |---|---|---|
@@ -24,6 +24,7 @@ Do one of these:
 | `002_suppliers.sql` | Adds the admin-only supplier list, filled from the supplier names on your POs | ✅ yes |
 | `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
 | `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
+| `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.
@@ -34,10 +35,10 @@ Every change merged into `main` then goes live automatically.
 
 1. **hPanel → Files → FTP Accounts.** Note the **FTP host** and **username**, and set a password.
 2. **GitHub → your repo → Settings → Secrets and variables → Actions → New repository secret.** Add three secrets:
-   - `FTP_SERVER`: the FTP host, e.g. `ftp.yourdomain.com` or the IP shown in hPanel
+   - `FTP_SERVER`: the FTP host, e.g. `ftp.barakahims.com` or the IP shown in hPanel
    - `FTP_USERNAME`
    - `FTP_PASSWORD`
-3. *Optional:* the app normally goes into `public_html/`. To test on a subdomain first, create one in hPanel (e.g. `app.yourdomain.com`). Then go to the **Variables** tab and add `FTP_DIR` = that subdomain's folder, e.g. `public_html/app/` or `domains/app.yourdomain.com/public_html/`.
+3. *Optional:* the app normally goes into `public_html/`. To test on a subdomain first, create one in hPanel (e.g. `test.barakahims.com`). Then go to the **Variables** tab and add `FTP_DIR` = that subdomain's folder, e.g. `public_html/app/` or `domains/test.barakahims.com/public_html/`.
 4. Merge the `claude/barakah-ims-continue-lwnSC` branch into `main`. Then open **Actions → Deploy to Hostinger** and watch it go green (about 2 minutes). You can also run it by hand with **Run workflow**.
 
 **No FTP?** Every workflow run also saves the finished site as a download called **barakah-ims-dist** (Actions → the run → Artifacts). Unzip it and upload *all* files, including `.htaccess`, into `public_html` with hPanel → File Manager.
@@ -46,14 +47,14 @@ Every change merged into `main` then goes live automatically.
 
 - **Domain bought at Hostinger:** it already points to your hosting. Skip to the SSL step.
 - **Domain bought elsewhere:** at your registrar, set the nameservers to the ones hPanel shows under **Domains → DNS / Nameservers**, usually `ns1.dns-parking.com` and `ns2.dns-parking.com`. You can instead set an **A record** for `@` and `www` to your hosting IP from hPanel → Hosting → Details. DNS can take up to 24 hours (usually under 1).
-- **SSL:** hPanel → Security → SSL → install the free SSL for the domain. The included `.htaccess` then forces HTTPS.
+- **SSL:** hPanel → Security → SSL → install the free SSL for `barakahims.com` (it covers `www` too). The included `.htaccess` forces HTTPS and sends `barakahims.com` to `www.barakahims.com`, so everyone uses one address.
 
 ## Step 5: Tell Supabase about the new address
 
 Supabase → **Authentication → URL Configuration**:
 
-- **Site URL:** `https://yourdomain.com`
-- **Redirect URLs:** add `https://yourdomain.com/**` (and your test subdomain if you use one)
+- **Site URL:** `https://www.barakahims.com`
+- **Redirect URLs:** add `https://www.barakahims.com/**` (and `https://test.barakahims.com/**` if you use a test subdomain)
 
 Password sign-in works without this, but password-reset emails need it.
 
@@ -66,11 +67,14 @@ Sign in on the new address and tick off each item:
 - [ ] Create a test quotation, print it, and open it on WhatsApp. Then delete it
 - [ ] Create a test PO, receive it, and confirm the stock went up. Then fix the stock back with **Update stock**
 - [ ] **Suppliers** shows your suppliers, and a manager account *cannot* see that page
-- [ ] On your phone: open the site, use **Add to Home Screen**, and sign in from the icon
+- [ ] On your phone: open the site, use **Add to Home Screen** (or tap **Install** on the dashboard banner), and sign in from the icon
+- [ ] Tap the scan icon and scan a printed QR label (Products → Select → Labels)
+- [ ] Issue a test tax invoice from an accepted quotation; scan its QR with the ZATCA “VAT” app. Then void it
+- [ ] Open the site on two devices, change a stock quantity on one, and watch it update on the other
 
 ## Step 7: Switch over
 
-1. Tell the team the new address.
+1. Tell the team the new address: **www.barakahims.com**.
 2. Run `005_security.sql` (Step 2).
 3. Keep the old Vercel site for about 2 weeks as a fallback, then remove it in Vercel.
 

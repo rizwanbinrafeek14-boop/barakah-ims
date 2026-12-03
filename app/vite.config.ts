@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg'],
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Barakah Group IMS',
         short_name: 'Barakah IMS',
@@ -20,12 +20,23 @@ export default defineConfig({
         background_color: '#f8fafc',
         display: 'standalone',
         start_url: '/',
+        id: 'https://www.barakahims.com/',
+        scope: '/',
         icons: [
-          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any maskable' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
+        ],
+        shortcuts: [
+          { name: 'Scan a product', url: '/?scan=1', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+          { name: 'Stock count', url: '/stock-count', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+          { name: 'New quotation', url: '/quotations?new=1', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
         ],
       },
       workbox: {
         navigateFallback: '/index.html',
+        globIgnores: ['**/og-image.png'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live
         runtimeCaching: [],

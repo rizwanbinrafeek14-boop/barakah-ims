@@ -154,6 +154,65 @@ await flow('phone: no horizontal overflow on key pages', async ({ page }) => {
   }
 }, { phone: true });
 
+await flow('scan (manual entry) → stock out', async ({ page, writes, db }) => {
+  const p = db.products[2]; p.qty_is = 9;
+  await page.goto(BASE + '/');
+  await page.getByRole('button', { name: 'Scan barcode' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Or type / use a USB scanner…').fill(p.code.toLowerCase());
+  await dlg.getByRole('button', { name: 'Find' }).click();
+  await dlg.getByText(p.name).waitFor();
+  await dlg.getByRole('button', { name: /Iron Spring/ }).click();
+  await dlg.getByLabel('Quantity').fill('4');
+  await dlg.getByRole('button', { name: 'Stock out' }).click();
+  await page.getByText(`−4 ${p.name}`).waitFor();
+  assert.equal(w(writes, 'products', 'PATCH')[0].body.qty_is, 5);
+  const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.type, 'out'); assert.equal(mv.qty_change, -4); assert.equal(mv.reference, 'Scan');
+});
+
+await flow('stock count applies only differences', async ({ page, writes, db }) => {
+  const [a, b] = [db.products[1], db.products[4]]; a.qty_bv = 10; b.qty_bv = 3;
+  await page.goto(BASE + '/stock-count');
+  for (const p of [a, b]) {
+    await page.getByPlaceholder('Search by name or code…').fill(p.code);
+    await page.getByRole('button', { name: new RegExp(p.code) }).click();
+  }
+  const counted = page.getByLabel('Counted');
+  await counted.nth(0).fill('3');   // b (most recent first): unchanged
+  await counted.nth(1).fill('12');  // a: +2
+  await page.getByRole('button', { name: /Apply 1 correction/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply corrections' }).click();
+  await page.getByText(/Stock count applied/).waitFor();
+  const ups = w(writes, 'products', 'PATCH'); assert.equal(ups.length, 1); assert.equal(ups[0].body.qty_bv, 12);
+  const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.type, 'adjustment'); assert.equal(mv.qty_change, 2);
+});
+
+await flow('issue tax invoice from quotation with stock deduction', async ({ page, writes, db }) => {
+  const q = db.quotations.find((x) => x.status === 'accepted');
+  q.quotation_lines.forEach((l) => { db.products.find((p) => p.id === l.product_id)[`qty_${q.company}`] = 100; });
+  await page.goto(BASE + '/quotations?open=' + q.id);
+  await page.getByRole('dialog').getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Issue tax invoice' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Issue tax invoice' });
+  await dlg.getByLabel('Customer VAT number').fill('300000000000003');
+  await dlg.getByRole('button', { name: 'Issue invoice' }).click();
+  await page.waitForURL(/\/invoices\/.+\/print/);
+  await page.getByText('TAX INVOICE', { exact: true }).waitFor();
+  await page.getByAltText('ZATCA QR').waitFor();
+  const inv = w(writes, 'invoices', 'POST')[0].body;
+  assert.match(inv.inv_no, /^INV-[A-Z]{2}-\d{4}-\d{4}$/); assert.equal(inv.lines.length, 3); assert.equal(inv.client_vat, '300000000000003');
+  assert.equal(w(writes, 'stock_movements', 'POST').length, 3);
+  assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
+});
+
+await flow('labels and catalogue print pages render', async ({ page, db }) => {
+  await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
+  await page.getByText('2 labels').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('img[src^="data:image/png"]').length >= 2);
+  await page.goto(BASE + '/catalogue-print?material=CS');
+  await page.getByRole('heading', { name: 'Product catalogue · CS' }).waitFor();
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);

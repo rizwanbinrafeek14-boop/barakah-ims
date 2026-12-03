@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck, QrCode } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
 import { useDocuments, useInvalidate, useMovements, useProducts, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
@@ -21,6 +22,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const perms = usePerms();
   const { open: openDialog } = useUI();
   const invalidate = useInvalidate();
+  const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const p = products.find((x) => x.id === id);
@@ -50,6 +52,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
       description={<span className="font-mono">{p.code || 'No code'}</span>}
       footer={perms.canEdit ? <>
         {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => setConfirm(true)}><Trash2 />Delete</Button>}
+        <Button variant="ghost" onClick={() => { onClose(); nav(`/labels?ids=${p.id}`); }}><QrCode />Label</Button>
         <Button onClick={() => openDialog({ kind: 'transfer', productId: p.id })}><Repeat />Transfer</Button>
         <Button onClick={() => openDialog({ kind: 'stock-update', id: p.id })}><Boxes />Update stock</Button>
         <Button variant="primary" onClick={() => openDialog({ kind: 'product-form', id: p.id })}><Pencil />Edit</Button>

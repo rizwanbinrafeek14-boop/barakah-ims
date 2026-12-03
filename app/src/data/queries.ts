@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Invoice, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
@@ -22,6 +22,7 @@ export const qk = {
   documents: ['product_documents'] as const,
   photos: ['photo_library'] as const,
   activity: ['activity_log'] as const,
+  invoices: ['invoices'] as const,
 };
 
 /** Fetch every row, 1000 at a time (Supabase caps a single response). */
@@ -169,4 +170,12 @@ export function useActivity(limit: number) {
 export function useInvalidate() {
   const qc = useQueryClient();
   return (...keys: (readonly string[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}
+
+export function useInvoices() {
+  return useQuery({
+    queryKey: qk.invoices,
+    queryFn: () => optional('invoices', () => fetchAll<Invoice>((a, b) => sb.from('invoices').select('*').order('created_at', { ascending: false }).range(a, b))),
+    retry: false,
+  });
 }
