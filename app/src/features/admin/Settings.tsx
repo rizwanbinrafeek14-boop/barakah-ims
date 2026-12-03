@@ -220,12 +220,12 @@ function DatabaseSetup() {
 /** SQL that promotes an existing sign-in account to admin. Never contains a password. */
 export function makeAdminSqlFor(email: string): string {
   const safe = email.trim().toLowerCase().replace(/'/g, "''");
-  return makeAdminSql.replaceAll("'admin@barakahims.com'", `'${safe}'`);
+  return makeAdminSql.replaceAll("'admin@barakahgroup.com'", `'${safe}'`);
 }
 const EMAIL_RE = /^[^\s@']+@[^\s@']+\.[^\s@']+$/;
 
 function MakeAdmin() {
-  const [email, setEmail] = useState('admin@barakahims.com');
+  const [email, setEmail] = useState('admin@barakahgroup.com');
   const ok = EMAIL_RE.test(email.trim());
   return (
     <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-end">

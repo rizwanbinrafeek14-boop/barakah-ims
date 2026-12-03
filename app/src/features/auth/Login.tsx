@@ -54,7 +54,7 @@ export function Login() {
           <h1 className="text-3xl font-extrabold tracking-tight text-ink">{t('login.title')}</h1>
           <p className="mt-1.5 text-sm text-muted">{t('login.subtitle')}</p>
           <div className="mt-8 grid gap-4">
-            <Field label={t('login.email')}><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@barakahims.com" className="h-11" autoFocus /></Field>
+            <Field label={t('login.email')}><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@barakahgroup.com" className="h-11" autoFocus /></Field>
             <Field label={t('login.password')}>
               <div className="relative">
                 <Input type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 pe-11" />
