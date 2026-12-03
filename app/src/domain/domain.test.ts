@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import { nextSequenceCode, assembleCode, typeCode, materialCode } from './codes';
+import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns } from './stock';
+import { totals, lineTotal } from './money';
+import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
+import { normalizeQuotStatus } from './status';
+import { companyInfo } from './companies';
+import type { Product, StockMovement } from './types';
+
+const P = (o: Partial<Product>): Product => ({
+  id: 'x', name: 'n', code: null, material: null, category: null, sub_type: null, unit: null, size: null, brand: null,
+  description: null, price: 0, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o,
+});
+
+describe('product codes', () => {
+  it('continues the sequence for the same type prefix', () => {
+    const r = nextSequenceCode({ material: 'CS', category: 'Valves', subtype: 'Gate Valve', size: '40' }, ['CSGV40-007', 'CSGV20-008', 'SSGV40-020', null]);
+    expect(r).toEqual({ code: 'CSGV40-009', previous: 8 });
+  });
+  it('starts at 001 for a new series', () => {
+    expect(nextSequenceCode({ material: 'Brass', category: 'Valves', subtype: 'Ball Valve', size: '' }, [])?.code).toBe('BRSBV-001');
+  });
+  it('falls back to sub-type letters then category initials', () => {
+    expect(typeCode('Valves', 'Knife Gate')).toBe('KNIF');
+    expect(typeCode('Rods / Bars / Beams', '', true)).toBe('RBB');
+    expect(typeCode('Rods / Bars / Beams', '')).toBe('');
+  });
+  it('returns null without material/category or type', () => {
+    expect(nextSequenceCode({ material: '', category: '', subtype: '', size: '' }, [])).toBeNull();
+  });
+  it('unknown material uses first 3 letters', () => { expect(materialCode('Aluminium')).toBe('ALU'); });
+  it('assembles builder codes', () => {
+    expect(assembleCode({ material: 'SS', category: 'Flanges', subtype: 'Blind', schedule: '150', size: '013', suffix: 'rf' })).toBe('SSFLBL150-013-RF');
+    expect(assembleCode({ material: 'SS', category: 'Flanges', subtype: '', schedule: '150', size: '', suffix: '' })).toBe('');
+  });
+});
+
+describe('stock rules', () => {
+  it('low only when all three companies are under threshold', () => {
+    expect(isLowStock(P({ qty_bv: 2, qty_is: 3, qty_sw: 9 }), 10)).toBe(true);
+    expect(isLowStock(P({ qty_bv: 2, qty_is: 3, qty_sw: 10 }), 10)).toBe(false);
+  });
+  it('critical when any company under 5', () => {
+    expect(isCritical(P({ qty_bv: 100, qty_is: 4, qty_sw: 100 }))).toBe(true);
+    expect(isCritical(P({ qty_bv: 5, qty_is: 5, qty_sw: 5 }))).toBe(false);
+  });
+  it('reads qty or qty_change', () => {
+    expect(movementQty({ qty: 7, qty_change: null })).toBe(7);
+    expect(movementQty({ qty: null, qty_change: -4 })).toBe(4);
+    expect(movementDelta({ type: 'out', qty: 3, qty_change: null })).toBe(-3);
+    expect(movementDelta({ type: 'transfer', qty: 3, qty_change: 3 })).toBe(3);
+    expect(movementDelta({ type: 'transfer', qty: 3, qty_change: -3 })).toBe(-3);
+    expect(movementColumns(-6)).toEqual({ qty: 6, qty_change: -6 });
+  });
+  it('counts each transfer once in analysis', () => {
+    const now = Date.parse('2026-12-01T00:00:00Z');
+    const prods = [P({ id: 'a', qty_bv: 30 }), P({ id: 'b' }), P({ id: 'c' })];
+    const iso = '2026-11-25T00:00:00Z';
+    const mv = (o: Partial<StockMovement>): StockMovement => ({ id: Math.random() + '', product_id: 'a', type: 'out', qty: null, qty_change: null, company: 'bv', reference: null, notes: null, created_by: null, created_at: iso, ...o });
+    const { fast, slow, periodCount } = analyseMovements(prods, [
+      mv({ type: 'out', qty: 30 }),
+      mv({ type: 'transfer', qty: 10, qty_change: -10 }),
+      mv({ type: 'transfer', qty: 10, qty_change: 10, company: 'is' }),
+      mv({ product_id: 'b', type: 'in', qty: 5 }),
+    ], 30, now);
+    expect(periodCount).toBe(4);
+    expect(fast[0].product.id).toBe('a');
+    expect(fast[0].unitsOut).toBe(40);
+    expect(fast[0].suggestedReorder).toBe(10); // 40/30*30 = 40 − 30 stock
+    expect(slow.map((s) => s.product.id).sort()).toEqual(['b', 'c']);
+  });
+});
+
+describe('money', () => {
+  it('computes VAT totals', () => {
+    expect(totals([{ qty: 2, unit_price: 10.5 }, { qty: '3', unit_price: '1.1' }], 15)).toEqual({ subtotal: 24.3, vat: 3.65, total: 27.95 });
+    expect(lineTotal({ qty: null, unit_price: 5 })).toBe(0);
+  });
+});
+
+describe('catalogue', () => {
+  it('normalises legacy category names', () => {
+    expect(normalizeCat('Pipe')).toBe('Pipes & Tubes');
+    expect(normalizeCat(null)).toBe('Other');
+    expect(normalizeCat('Valves')).toBe('Valves');
+  });
+  it('matrix defaults to enabled', () => {
+    const m = parseCatMatrix('{"CS":{"Electrical":false}}');
+    expect(isCatEnabled(m, 'CS', 'Electrical')).toBe(false);
+    expect(isCatEnabled(m, 'CS', 'Valves')).toBe(true);
+    expect(isCatEnabled(m, 'SS', 'Electrical')).toBe(true);
+    expect(parseCatMatrix('not json')).toEqual({});
+  });
+  it('category pages filter on category', () => {
+    const ps = [P({ id: '1', material: 'CS', category: 'Valves' }), P({ id: '2', material: 'CS', category: 'Clamps' })];
+    expect(productsForCatalogue(ps, 'Clamps').map((p) => p.id)).toEqual(['2']);
+    expect(productsForCatalogue(ps, 'CS').map((p) => p.id)).toEqual(['1', '2']);
+  });
+});
+
+describe('status + companies', () => {
+  it('maps approved to accepted', () => {
+    expect(normalizeQuotStatus('approved')).toBe('accepted');
+    expect(normalizeQuotStatus('weird')).toBe('draft');
+  });
+  it('settings override letterhead', () => {
+    expect(companyInfo('bv', { name: 'Barakah Valves Co', cr: '111' }).nameEn).toBe('BARAKAH VALVES CO');
+    expect(companyInfo('is').cr).toBe('2051162001');
+    expect(companyInfo('bv').cr).toBe('2051234523');
+    expect(companyInfo('bv').license).toBe('124074310150644');
+  });
+});
+
+import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree } from './importGuess';
+describe('excel import heuristics', () => {
+  it('finds header row below a title', () => {
+    const rows = [['STOCK REPORT 2026'], [], ['S.No', 'Item Code', 'Description', 'Size', 'Qty', 'UOM']];
+    expect(detectColumns(rows)).toEqual({ headerRow: 2, cols: { code: 1, name: 2, size: 3, qty: 4, unit: 5 } });
+    expect(detectColumns([['a', 'b']])).toBeNull();
+  });
+  it('guesses material, category and sub-type', () => {
+    expect(guessMaterial('SS316 Ball Valve 2"')).toBe('SS');
+    expect(guessMaterial('anything', 'carbon steel')).toBe('CS');
+    expect(guessCategory('GI Elbow 90 deg 1"')).toBe('Fittings');
+    expect(guessCategory('Gate Valve 150#')).toBe('Valves');
+    expect(guessSubtype('CS Gate Valve 150#', 'Valves')).toBe('Gate Valve');
+    expect(guessSubtype('Seamless pipe sch40', 'Pipes & Tubes')).toBe('Seamless Pipe (SMLS)');
+  });
+  it('parses quantities and splits evenly', () => {
+    expect(parseQty('1,250')).toBe(1250);
+    expect(parseQty('abc')).toBe(0);
+    expect(splitThree(10)).toEqual([4, 3, 3]);
+    expect(splitThree(2)).toEqual([1, 1, 0]);
+  });
+});
+
+import { zatcaTLV } from './zatca';
+describe('ZATCA QR', () => {
+  it('matches the reference TLV encoding', () => {
+    expect(zatcaTLV({ seller: 'Bobs Records', vatNumber: '310122393500003', timestamp: '2022-04-25T15:30:00Z', total: 1000, vat: 150 }))
+      .toBe('AQxCb2JzIFJlY29yZHMCDzMxMDEyMjM5MzUwMDAwMwMUMjAyMi0wNC0yNVQxNTozMDowMFoEBzEwMDAuMDAFBjE1MC4wMA==');
+  });
+  it('counts UTF-8 bytes for Arabic names', () => {
+    const b = atob(zatcaTLV({ seller: 'شركة', vatNumber: '3', timestamp: 't', total: 1, vat: 0 }));
+    expect(b.charCodeAt(0)).toBe(1); expect(b.charCodeAt(1)).toBe(8); // 4 Arabic letters × 2 bytes
+  });
+});

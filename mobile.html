@@ -536,6 +536,7 @@ input,select,textarea,button{font-family:var(--font)}
         <div class="sub-tabs">
           <div class="sub-tab active" onclick="switchOrderTab('po',this)">Purchase Orders</div>
           <div class="sub-tab" onclick="switchOrderTab('quot',this)">Quotations</div>
+          <div class="sub-tab" onclick="switchOrderTab('dn',this)">Delivery Notes</div>
         </div>
         <div id="orders-po-panel">
           <div class="search-bar">
@@ -563,6 +564,18 @@ input,select,textarea,button{font-family:var(--font)}
             </select>
           </div>
           <div id="quot-list"></div>
+        </div>
+        <div id="orders-dn-panel" style="display:none">
+          <div class="search-bar">
+            <input class="search-input" id="dn-search" placeholder="Search delivery notes…" oninput="renderDeliveryNotes()">
+            <select class="filter-select" id="dn-status-filter" onchange="renderDeliveryNotes()">
+              <option value="">All Status</option>
+              <option value="draft">Draft</option>
+              <option value="sent">Sent</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+          <div id="dn-list"></div>
         </div>
       </div>
     </div>
@@ -868,7 +881,50 @@ input,select,textarea,button{font-family:var(--font)}
   <div class="sheet-footer">
     <button class="sheet-btn secondary" onclick="closeSheet('sheet-quot')">Cancel</button>
     <button class="sheet-btn danger" id="qt-delete-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="deleteQuotation()">Delete</button>
+    <button class="sheet-btn secondary" id="qt-print-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="printQuotation()">🖨</button>
+    <button class="sheet-btn secondary" id="qt-share-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="shareQuotation()">🔗</button>
     <button class="sheet-btn primary" onclick="saveQuotation()">Save</button>
+  </div>
+</div>
+
+<!-- DELIVERY NOTE SHEET -->
+<div class="sheet" id="sheet-dn">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head"><div class="sheet-title" id="sheet-dn-title">New Delivery Note</div><button class="sheet-close" onclick="closeSheet('sheet-dn')">✕</button></div>
+  <div class="sheet-body">
+    <div class="field-row">
+      <div class="field"><label>Customer *</label><input id="dn-customer" placeholder="Customer name"></div>
+      <div class="field"><label>Company</label>
+        <select id="dn-company">
+          <option value="bv">Barakah Valves</option>
+          <option value="is">Iron Spring</option>
+          <option value="sw">Stable Way</option>
+        </select>
+      </div>
+    </div>
+    <div class="field"><label>Status</label>
+      <select id="dn-status">
+        <option value="draft">Draft</option>
+        <option value="sent">Sent</option>
+        <option value="delivered">Delivered</option>
+      </select>
+    </div>
+    <div class="section-hd">Items to Deliver</div>
+    <div style="overflow-x:auto">
+      <table class="lines-table">
+        <thead><tr><th>Product</th><th style="width:60px">Qty</th><th style="width:55px">Unit</th><th style="width:24px"></th></tr></thead>
+        <tbody id="dn-lines-tbody"></tbody>
+      </table>
+    </div>
+    <button class="add-line-btn" onclick="addDNLine()">+ Add Item</button>
+    <div class="field" style="margin-top:14px"><label>Notes</label><textarea id="dn-notes" placeholder="Optional notes…"></textarea></div>
+  </div>
+  <div class="sheet-footer">
+    <button class="sheet-btn secondary" onclick="closeSheet('sheet-dn')">Cancel</button>
+    <button class="sheet-btn danger" id="dn-delete-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="deleteDeliveryNote()">Delete</button>
+    <button class="sheet-btn secondary" id="dn-print-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="printDeliveryNote()">🖨</button>
+    <button class="sheet-btn secondary" id="dn-share-btn" style="display:none;flex:0 0 auto;padding:13px 16px" onclick="shareDeliveryNote()">🔗</button>
+    <button class="sheet-btn primary" onclick="saveDeliveryNote()">Save</button>
   </div>
 </div>
 
@@ -1061,6 +1117,10 @@ const COMPANY_INFO = {
 };
 
 function getCompanyData(co) {
+  try {
+    const fromSupabase = settings['company_' + co];
+    if (fromSupabase) return typeof fromSupabase === 'string' ? JSON.parse(fromSupabase) : fromSupabase;
+  } catch {}
   try { return JSON.parse(localStorage.getItem('co_data_' + co) || '{}'); } catch { return {}; }
 }
 
@@ -1099,6 +1159,10 @@ let adjustingProductId = null;
 
 let _poLines = [];
 let _qtLines = [];
+let _dnLines = [];
+
+let allDeliveryNotes = [];
+let editingDNId = null;
 
 // ─── TOAST ───
 let _toastTimer = null;
@@ -1246,7 +1310,16 @@ async function loadProfile() {
 
 async function loadSettings() {
   try {
-    settings = JSON.parse(_readLocal('settings', '{}'));
+    // Load from Supabase (same source as index.html admin portal) so company logos are available
+    if (sb) {
+      const { data } = await sb.from('settings').select('*');
+      if (data) data.forEach(s => { settings[s.key] = s.value; });
+    }
+    // Merge any local-only keys (gemini key, etc.)
+    try {
+      const local = JSON.parse(_readLocal('settings', '{}'));
+      Object.assign(settings, local);
+    } catch {}
     const vatEl = document.getElementById('set-vat');
     const coEl = document.getElementById('set-co');
     const curEl = document.getElementById('set-currency');
@@ -1268,13 +1341,21 @@ function saveSetting(key, val) {
 // ─── DATA LOADING ───
 async function loadAllData() {
   showLoading('Loading data…');
-  await Promise.all([loadProducts(), loadPOs(), loadQuotations(), loadCustomers(), loadSuppliers(), loadMovements()]);
+  await Promise.all([loadProducts(), loadPOs(), loadQuotations(), loadDeliveryNotes(), loadCustomers(), loadSuppliers(), loadMovements()]);
   hideLoading();
 }
 
 async function loadProducts() {
-  const { data } = await sb.from('products').select('*').order('name');
-  allProducts = data || [];
+  const PAGE = 1000;
+  let all = [], from = 0, done = false;
+  while (!done) {
+    const { data, error } = await sb.from('products').select('*').order('name').range(from, from + PAGE - 1);
+    if (error || !data) break;
+    all = all.concat(data);
+    if (data.length < PAGE) done = true;
+    else from += PAGE;
+  }
+  allProducts = all;
   populateCategoryFilter();
 }
 
@@ -1289,6 +1370,11 @@ async function loadPOs() {
 async function loadQuotations() {
   const { data } = await sb.from('quotations').select('*, quotation_lines(*)').eq('company', currentCo).order('created_at', { ascending: false });
   allQuotations = data || [];
+}
+
+async function loadDeliveryNotes() {
+  const { data } = await sb.from('delivery_notes').select('*, delivery_note_lines(*)').eq('company', currentCo).order('created_at', { ascending: false });
+  allDeliveryNotes = data || [];
 }
 
 async function loadCustomers() {
@@ -1334,7 +1420,11 @@ function navTo(page) {
   hideSearch();
   if (page === 'dashboard') renderDashboard();
   if (page === 'inventory') renderInventory();
-  if (page === 'orders') { currentOrderTab === 'po' ? renderPOs() : renderQuotations(); }
+  if (page === 'orders') {
+    if (currentOrderTab === 'po') renderPOs();
+    else if (currentOrderTab === 'quot') renderQuotations();
+    else renderDeliveryNotes();
+  }
   if (page === 'people') { currentPeopleTab === 'customers' ? renderCustomers() : renderSuppliers(); }
   if (page === 'movements') renderMovements();
   if (page === 'lowstock') renderLowStock();
@@ -1344,7 +1434,11 @@ function navTo(page) {
 
 function headerAdd() {
   if (currentPage === 'inventory') openProductSheet();
-  else if (currentPage === 'orders') { currentOrderTab === 'po' ? openPOSheet() : openQtSheet(); }
+  else if (currentPage === 'orders') {
+    if (currentOrderTab === 'po') openPOSheet();
+    else if (currentOrderTab === 'quot') openQtSheet();
+    else openDNSheet();
+  }
   else if (currentPage === 'people') { currentPeopleTab === 'customers' ? openCustomerSheet() : openSupplierSheet(); }
   else if (currentPage === 'movements') openAdjustSheet(null);
   else if (currentPage === 'users') openUserSheet();
@@ -1364,7 +1458,8 @@ function onGlobalSearch(q) {
   if (currentPage === 'inventory') { document.getElementById('inv-search').value = q; renderInventory(); }
   else if (currentPage === 'orders') {
     if (currentOrderTab === 'po') { document.getElementById('po-search').value = q; renderPOs(); }
-    else { document.getElementById('quot-search').value = q; renderQuotations(); }
+    else if (currentOrderTab === 'quot') { document.getElementById('quot-search').value = q; renderQuotations(); }
+    else { document.getElementById('dn-search').value = q; renderDeliveryNotes(); }
   }
 }
 
@@ -1374,7 +1469,10 @@ function switchOrderTab(tab, el) {
   el.classList.add('active');
   document.getElementById('orders-po-panel').style.display = tab === 'po' ? '' : 'none';
   document.getElementById('orders-quot-panel').style.display = tab === 'quot' ? '' : 'none';
-  tab === 'po' ? renderPOs() : renderQuotations();
+  document.getElementById('orders-dn-panel').style.display = tab === 'dn' ? '' : 'none';
+  if (tab === 'po') renderPOs();
+  else if (tab === 'quot') renderQuotations();
+  else renderDeliveryNotes();
 }
 
 function switchPeopleTab(tab, el) {
@@ -1398,7 +1496,7 @@ async function switchCompany(co) {
   currentCo = co; _writeLocal('currentCo', co); hideCoModal(); updateCoUI();
   // Products are global (all companies share one table); POs/quotations/etc. are per-company
   showLoading('Switching…');
-  await Promise.all([loadPOs(), loadQuotations(), loadCustomers(), loadSuppliers(), loadMovements()]);
+  await Promise.all([loadPOs(), loadQuotations(), loadDeliveryNotes(), loadCustomers(), loadSuppliers(), loadMovements()]);
   hideLoading();
   navTo(currentPage);
 }
@@ -1784,6 +1882,11 @@ function updateLineProduct(sel) {
         _poLines[i].unit = unit;
         row.querySelectorAll('input')[1].value = price;
         updatePoTotal();
+      } else if (sel.closest('#dn-lines-tbody')) {
+        _dnLines[i].product_id = productId;
+        _dnLines[i].unit = unit;
+        const unitInput = row.querySelector('.dn-unit-input');
+        if (unitInput) unitInput.value = unit;
       } else {
         _qtLines[i].product_id = productId;
         _qtLines[i].unit_price = price;
@@ -1901,6 +2004,8 @@ async function openQtSheet(qt) {
   document.getElementById('qt-status').value = qt?.status || 'draft';
   document.getElementById('qt-notes').value = qt?.notes || '';
   document.getElementById('qt-delete-btn').style.display = qt ? '' : 'none';
+  document.getElementById('qt-print-btn').style.display = qt ? '' : 'none';
+  document.getElementById('qt-share-btn').style.display = qt ? '' : 'none';
   _qtLines = (qt?.quotation_lines || []).map(l => ({...l}));
   if (!_qtLines.length) _qtLines.push({ product_id: '', qty: 1, unit_price: 0, unit: 'PCS' });
   renderQtLines();
@@ -1932,40 +2037,47 @@ async function saveQuotation() {
   const customer = document.getElementById('qt-customer').value.trim();
   if (!customer) { showToast('Customer name required', 'error'); return; }
   showLoading('Saving…');
-  const co = document.getElementById('qt-company').value;
-  const quotNo = editingQtId ? allQuotations.find(q => q.id === editingQtId)?.quot_no : await generateQuotNo(co);
-  const payload = {
-    customer, company: co, quot_no: quotNo,
-    status: document.getElementById('qt-status').value,
-    notes: document.getElementById('qt-notes').value.trim() || null,
-    created_by: currentUser.id,
-  };
-  let err, qtId;
-  if (editingQtId) {
-    ({ error: err } = await sb.from('quotations').update(payload).eq('id', editingQtId));
-    qtId = editingQtId;
-  } else {
-    let row;
-    ({ data: row, error: err } = await sb.from('quotations').insert(payload).select().single());
-    qtId = row?.id;
-  }
-  if (!err && qtId) {
-    await sb.from('quotation_lines').delete().eq('quot_id', qtId);
-    const validLines = _qtLines.filter(l => l.product_id);
-    if (validLines.length) {
-      await sb.from('quotation_lines').insert(validLines.map(l => ({
-        quot_id: qtId, product_id: l.product_id,
-        product_name: allProducts.find(p => p.id === l.product_id)?.name || '',
-        qty: l.qty || 1, unit_price: l.unit_price || 0, unit: l.unit || 'PCS'
-      })));
+  try {
+    const co = document.getElementById('qt-company').value;
+    const quotNo = editingQtId ? allQuotations.find(q => q.id === editingQtId)?.quot_no : await generateQuotNo(co);
+    const payload = {
+      customer, company: co, quot_no: quotNo,
+      status: document.getElementById('qt-status').value,
+      notes: document.getElementById('qt-notes').value.trim() || null,
+      created_by: currentUser.id,
+    };
+    let err, qtId;
+    if (editingQtId) {
+      ({ error: err } = await sb.from('quotations').update(payload).eq('id', editingQtId));
+      qtId = editingQtId;
+    } else {
+      let row;
+      ({ data: row, error: err } = await sb.from('quotations').insert(payload).select().single());
+      qtId = row?.id;
     }
+    if (!err && qtId) {
+      await sb.from('quotation_lines').delete().eq('quot_id', qtId);
+      const validLines = _qtLines.filter(l => l.product_id);
+      if (validLines.length) {
+        const { error: lineErr } = await sb.from('quotation_lines').insert(validLines.map(l => ({
+          quot_id: qtId, product_id: l.product_id,
+          product_name: allProducts.find(p => p.id === l.product_id)?.name || '',
+          qty: l.qty || 1, unit_price: l.unit_price || 0, unit: l.unit || 'PCS'
+        })));
+        if (lineErr) console.error('quotation_lines insert error:', lineErr);
+      }
+    }
+    hideLoading();
+    if (err) { showToast(err.message, 'error'); console.error('saveQuotation error:', err); return; }
+    showToast(editingQtId ? 'Quotation updated' : 'Quotation created', 'success');
+    closeSheet('sheet-quot');
+    await loadQuotations();
+    renderQuotations();
+  } catch (e) {
+    hideLoading();
+    showToast('Error: ' + e.message, 'error');
+    console.error('saveQuotation exception:', e);
   }
-  hideLoading();
-  if (err) { showToast(err.message, 'error'); return; }
-  showToast(editingQtId ? 'Quotation updated' : 'Quotation created', 'success');
-  closeSheet('sheet-quot');
-  await loadQuotations();
-  renderQuotations();
 }
 
 async function deleteQuotation() {
@@ -1978,6 +2090,129 @@ async function deleteQuotation() {
   closeSheet('sheet-quot');
   await loadQuotations();
   renderQuotations();
+}
+
+// ─── DELIVERY NOTES ───
+async function generateDNNo(co) {
+  const prefix = co.toUpperCase();
+  const { data } = await sb.from('delivery_notes').select('dn_no').eq('company', co).order('created_at', { ascending: false }).limit(1);
+  if (data?.length) {
+    const last = (data[0].dn_no || '').replace(/[^0-9]/g, '');
+    return `${prefix}-DN-${String((parseInt(last)||0) + 1).padStart(4,'0')}`;
+  }
+  return `${prefix}-DN-0001`;
+}
+
+function renderDNLines() {
+  const tbody = document.getElementById('dn-lines-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = _dnLines.map((l, i) => `
+    <tr>
+      <td style="min-width:140px">${buildLinesSelect(l.product_id)}</td>
+      <td><input type="number" min="1" value="${l.qty||1}" style="width:52px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:4px 6px;font-family:var(--font)" onchange="_dnLines[${i}].qty=+this.value"></td>
+      <td><input class="dn-unit-input" value="${l.unit||'PCS'}" style="width:48px;background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);padding:4px 6px;font-family:var(--font);font-size:11px" onchange="_dnLines[${i}].unit=this.value"></td>
+      <td><button class="del-line" onclick="_dnLines.splice(${i},1);renderDNLines()">✕</button></td>
+    </tr>`).join('');
+}
+
+function addDNLine(line) {
+  _dnLines.push(line || { product_id: '', qty: 1, unit: 'PCS' });
+  renderDNLines();
+}
+
+async function openDNSheet(dn) {
+  editingDNId = dn?.id || null;
+  document.getElementById('sheet-dn-title').textContent = dn ? 'Edit Delivery Note' : 'New Delivery Note';
+  document.getElementById('dn-customer').value = dn?.customer || '';
+  document.getElementById('dn-company').value = dn?.company || currentCo;
+  document.getElementById('dn-status').value = dn?.status || 'draft';
+  document.getElementById('dn-notes').value = dn?.notes || '';
+  document.getElementById('dn-delete-btn').style.display = dn ? '' : 'none';
+  document.getElementById('dn-print-btn').style.display = dn ? '' : 'none';
+  document.getElementById('dn-share-btn').style.display = dn ? '' : 'none';
+  _dnLines = (dn?.delivery_note_lines || []).map(l => ({...l}));
+  if (!_dnLines.length) _dnLines.push({ product_id: '', qty: 1, unit: 'PCS' });
+  renderDNLines();
+  openSheet('sheet-dn');
+}
+
+function renderDeliveryNotes() {
+  const q = (document.getElementById('dn-search')?.value || '').toLowerCase();
+  const st = document.getElementById('dn-status-filter')?.value || '';
+  let items = allDeliveryNotes.filter(dn => {
+    if (st && dn.status !== st) return false;
+    if (q && !(dn.dn_no||'').toLowerCase().includes(q) && !(dn.customer||'').toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const el = document.getElementById('dn-list');
+  if (!el) return;
+  if (!items.length) { el.innerHTML = '<div class="empty-state"><div class="icon">🚚</div><p>No delivery notes</p></div>'; return; }
+  el.innerHTML = items.map(dn => {
+    const lines = dn.delivery_note_lines || [];
+    return `<div class="list-item" onclick="openDNSheet(${JSON.stringify(dn).replace(/"/g,'&quot;')})">
+      <div class="item-icon">🚚</div>
+      <div class="item-body"><div class="item-name">${dn.dn_no}</div><div class="item-sub">${dn.customer} · ${new Date(dn.created_at).toLocaleDateString()} · ${lines.length} item${lines.length!==1?'s':''}</div></div>
+      <div class="item-right"><span class="item-badge ${statusBadgeClass(dn.status)}">${dn.status}</span></div>
+    </div>`;
+  }).join('');
+}
+
+async function saveDeliveryNote() {
+  const customer = document.getElementById('dn-customer').value.trim();
+  if (!customer) { showToast('Customer name required', 'error'); return; }
+  showLoading('Saving…');
+  try {
+    const co = document.getElementById('dn-company').value;
+    const dnNo = editingDNId ? allDeliveryNotes.find(d => d.id === editingDNId)?.dn_no : await generateDNNo(co);
+    const payload = {
+      customer, company: co, dn_no: dnNo,
+      status: document.getElementById('dn-status').value,
+      notes: document.getElementById('dn-notes').value.trim() || null,
+      created_by: currentUser.id,
+    };
+    let err, dnId;
+    if (editingDNId) {
+      ({ error: err } = await sb.from('delivery_notes').update(payload).eq('id', editingDNId));
+      dnId = editingDNId;
+    } else {
+      let row;
+      ({ data: row, error: err } = await sb.from('delivery_notes').insert(payload).select().single());
+      dnId = row?.id;
+    }
+    if (!err && dnId) {
+      await sb.from('delivery_note_lines').delete().eq('dn_id', dnId);
+      const validLines = _dnLines.filter(l => l.product_id);
+      if (validLines.length) {
+        await sb.from('delivery_note_lines').insert(validLines.map(l => ({
+          dn_id: dnId, product_id: l.product_id,
+          product_name: allProducts.find(p => p.id === l.product_id)?.name || '',
+          qty: l.qty || 1, unit: l.unit || 'PCS'
+        })));
+      }
+    }
+    hideLoading();
+    if (err) { showToast(err.message, 'error'); console.error('saveDeliveryNote error:', err); return; }
+    showToast(editingDNId ? 'Delivery note updated' : 'Delivery note created', 'success');
+    closeSheet('sheet-dn');
+    await loadDeliveryNotes();
+    renderDeliveryNotes();
+  } catch (e) {
+    hideLoading();
+    showToast('Error: ' + e.message, 'error');
+    console.error('saveDeliveryNote exception:', e);
+  }
+}
+
+async function deleteDeliveryNote() {
+  if (!editingDNId || !confirm('Delete this delivery note?')) return;
+  showLoading('Deleting…');
+  await sb.from('delivery_note_lines').delete().eq('dn_id', editingDNId);
+  await sb.from('delivery_notes').delete().eq('id', editingDNId);
+  hideLoading();
+  showToast('Delivery note deleted', 'success');
+  closeSheet('sheet-dn');
+  await loadDeliveryNotes();
+  renderDeliveryNotes();
 }
 
 // ─── CUSTOMERS ───
@@ -2350,6 +2585,133 @@ function printPoDeliveryNote(po) {
   const w = window.open('','_blank','width=960,height=800');
   w.document.write(_buildPoHtml(po, 'delivery'));
   w.document.close(); w.focus();
+}
+
+function _docCss(ac, ac2) {
+  return `@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
+  html,body{width:210mm;font-family:'Inter',Arial,sans-serif;color:#1a1a2e;background:#fff;font-size:13px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .page{width:210mm;min-height:297mm;height:297mm;display:flex;flex-direction:column;position:relative;overflow:hidden}
+  .lh-header{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 28px 14px;border-bottom:4px solid ${ac};flex-shrink:0}
+  .lh-left{display:flex;align-items:flex-start;gap:14px}
+  .lh-logo{width:80px;height:60px;object-fit:contain}
+  .lh-logo-ph{width:80px;height:60px;display:flex;align-items:center;justify-content:center;background:#f1f5f9;border-radius:6px;font-size:9px;font-weight:700;color:${ac};text-align:center;padding:4px;line-height:1.2}
+  .co-en{font-size:16px;font-weight:800;color:${ac}}.co-tag{font-size:10px;color:#64748b;margin-top:2px}
+  .co-cr{font-size:11px;font-weight:600;color:${ac2};margin-top:3px}
+  .lh-right{text-align:right;direction:rtl}.co-ar{font-size:16px;font-weight:800;color:${ac};font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+  .co-vat{font-size:11px;font-weight:600;color:${ac2};margin-top:3px}
+  .doc-band{background:${ac};color:#fff;padding:9px 28px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0}
+  .doc-band h1{font-size:16px;font-weight:700;letter-spacing:1.5px}
+  .info-grid{display:grid;grid-template-columns:1fr 1fr;padding:14px 28px;border-bottom:1px solid #e2e8f0;gap:20px;flex-shrink:0}
+  .ib .label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#94a3b8;margin-bottom:2px}
+  .ib .val{font-size:13px;font-weight:600;color:#1a1a2e}.ib .sub{font-size:11px;color:#64748b;margin-top:1px}
+  .items{padding:14px 28px;flex:1}.items h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#94a3b8;margin-bottom:8px}
+  table{width:100%;border-collapse:collapse}
+  thead th{background:${ac};color:#fff;padding:8px 10px;text-align:left;font-size:11px;font-weight:700}
+  tbody tr:nth-child(even){background:#f8fafc}tbody td{padding:8px 10px;font-size:12px;border-bottom:1px solid #e2e8f0;vertical-align:middle}
+  tfoot td{padding:7px 10px;font-size:12px;text-align:right;border-top:2px solid ${ac};color:${ac};font-weight:700}
+  .sig-section{display:grid;grid-template-columns:1fr 1fr;gap:40px;padding:16px 28px;margin-top:8px;flex-shrink:0}
+  .sig-box{border-top:1px solid #94a3b8;padding-top:6px;font-size:11px;color:#64748b}
+  .lh-footer{background:${ac};color:rgba(255,255,255,.92);padding:9px 28px;font-size:10px;display:flex;justify-content:space-between;align-items:center;flex-shrink:0;margin-top:auto}
+  .footer-ar{direction:rtl;font-family:'Segoe UI',Tahoma,Arial,sans-serif}
+  .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);font-size:70px;font-weight:900;color:rgba(0,0,0,.025);pointer-events:none;z-index:0;white-space:nowrap}
+  .print-btn{position:fixed;top:14px;right:14px;z-index:9999;padding:9px 20px;background:${ac};color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.2);font-family:'Inter',sans-serif}
+  .print-btn:hover{opacity:.92}
+  @media print{.print-btn{display:none!important}@page{size:A4;margin:0mm}html,body{width:210mm;height:297mm}.page{height:297mm;page-break-after:avoid}}`;
+}
+
+function _openDocWindow(title, html) {
+  const w = window.open('', '_blank', 'width=960,height=800');
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+}
+
+async function _shareDoc(title, text) {
+  if (navigator.share) {
+    try { await navigator.share({ title, text }); return; } catch(e) { if (e.name === 'AbortError') return; }
+  }
+  if (navigator.clipboard) {
+    try { await navigator.clipboard.writeText(text); showToast('Copied to clipboard', 'success'); return; } catch(e) {}
+  }
+  showToast('Share not supported on this browser', 'error');
+}
+
+function _buildQuotationHtml(qt) {
+  const co = qt.company || 'bv';
+  const info = COMPANY_INFO[co] || COMPANY_INFO.bv;
+  const stored = getCompanyData(co);
+  const lines = qt.quotation_lines || [];
+  const coName = stored.name || info.nameEn;
+  const logoUrl = stored.logoUrl || '';
+  const subtotal = lines.reduce((a,l) => a+(l.qty||0)*(l.unit_price||0), 0);
+  const vatRate = parseFloat(settings?.vatRate || 15) / 100;
+  const vatAmt = subtotal * vatRate;
+  const total = subtotal + vatAmt;
+  const dateStr = new Date(qt.created_at).toLocaleDateString('en-SA',{day:'numeric',month:'long',year:'numeric'});
+  const ac = info.accentColor, ac2 = info.accentColor2;
+  const hdr = `<div class="lh-header"><div class="lh-left">${logoUrl?`<img src="${logoUrl}" class="lh-logo">`:`<div class="lh-logo-ph">${coName}</div>`}<div><div class="co-en">${coName}</div><div class="co-tag">${info.taglineEn}</div><div class="co-cr">C.R. ${stored.cr||info.cr}</div></div></div><div class="lh-right"><div class="co-ar">${info.nameAr}</div><div class="co-tag" style="direction:rtl;font-family:'Segoe UI',Tahoma,Arial,sans-serif">${info.taglineAr}</div><div class="co-vat">VAT Reg No: ${stored.vat||info.vat}</div></div></div>`;
+  const ftr = `<div class="lh-footer"><div>Tel: ${stored.phone||info.phone}${(stored.email||info.email||'')?(' · '+(stored.email||info.email)):''} · ${stored.addr||info.address}</div><div class="footer-ar">${info.addressAr}</div></div>`;
+  const body = `<div class="doc-band"><h1>QUOTATION / عرض سعر</h1><div style="font-size:13px;opacity:.85">${qt.quot_no} · ${dateStr}</div></div>
+<div class="info-grid"><div class="ib"><div class="label">Customer / العميل</div><div class="val">${qt.customer}</div></div><div class="ib" style="text-align:right"><div class="label">Company / الشركة</div><div class="val">${coName}</div><div class="sub">Date: ${dateStr}</div><div class="sub">Status: ${qt.status}</div></div></div>
+<div class="items"><h3>Items / البنود</h3><table><thead><tr><th style="width:28px">#</th><th>Description / الوصف</th><th style="width:55px;text-align:center">Qty</th><th style="width:55px;text-align:center">Unit</th><th style="width:100px;text-align:right">Unit Price (SAR)</th><th style="width:100px;text-align:right">Total (SAR)</th></tr></thead>
+<tbody>${lines.map((l,i)=>{const p=allProducts.find(x=>x.id===l.product_id);const n=p?.name||l.product_name||'Item';const tot=(l.qty||0)*(l.unit_price||0);return`<tr><td style="color:#94a3b8">${i+1}</td><td>${n}${p?.code?` <span style="font-size:10px;color:#94a3b8">(${p.code})</span>`:''}</td><td style="text-align:center">${l.qty||0}</td><td style="text-align:center">${l.unit||p?.unit||'PCS'}</td><td style="text-align:right">${Number(l.unit_price||0).toFixed(2)}</td><td style="text-align:right">${tot.toFixed(2)}</td></tr>`;}).join('')}</tbody>
+<tfoot><tr><td colspan="5" style="color:#64748b;text-align:right">Subtotal / المجموع الفرعي</td><td>SAR ${subtotal.toFixed(2)}</td></tr><tr><td colspan="5" style="color:#64748b;text-align:right">VAT ${Math.round(vatRate*100)}%</td><td>SAR ${vatAmt.toFixed(2)}</td></tr><tr><td colspan="5" style="text-align:right;font-weight:700">Total / الإجمالي</td><td style="font-weight:700">SAR ${total.toFixed(2)}</td></tr></tfoot></table></div>
+${qt.notes?`<div style="padding:0 28px 12px"><div style="background:#fffbf0;border-left:3px solid ${ac2};padding:9px 13px;border-radius:0 5px 5px 0;font-size:12px"><b>Notes:</b> ${qt.notes}</div></div>`:''}
+<div class="sig-section"><div class="sig-box">Authorized by / معتمد من<br><br><br></div><div class="sig-box" style="text-align:right">Customer Acknowledgment / إقرار العميل<br><br><br></div></div>`;
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${qt.quot_no}</title><script>document.title="${qt.quot_no}";<\/script><style>${_docCss(ac,ac2)}</style></head><body><div class="page"><div class="watermark">${info.nameEn}</div>${hdr}${body}${ftr}</div><button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button></body></html>`;
+}
+
+function _buildDeliveryNoteHtml(dn) {
+  const co = dn.company || 'bv';
+  const info = COMPANY_INFO[co] || COMPANY_INFO.bv;
+  const stored = getCompanyData(co);
+  const lines = dn.delivery_note_lines || [];
+  const coName = stored.name || info.nameEn;
+  const logoUrl = stored.logoUrl || '';
+  const dateStr = new Date(dn.created_at).toLocaleDateString('en-SA',{day:'numeric',month:'long',year:'numeric'});
+  const ac = info.accentColor, ac2 = info.accentColor2;
+  const hdr = `<div class="lh-header"><div class="lh-left">${logoUrl?`<img src="${logoUrl}" class="lh-logo">`:`<div class="lh-logo-ph">${coName}</div>`}<div><div class="co-en">${coName}</div><div class="co-tag">${info.taglineEn}</div><div class="co-cr">C.R. ${stored.cr||info.cr}</div></div></div><div class="lh-right"><div class="co-ar">${info.nameAr}</div><div class="co-tag" style="direction:rtl;font-family:'Segoe UI',Tahoma,Arial,sans-serif">${info.taglineAr}</div><div class="co-vat">VAT Reg No: ${stored.vat||info.vat}</div></div></div>`;
+  const ftr = `<div class="lh-footer"><div>Tel: ${stored.phone||info.phone}${(stored.email||info.email||'')?(' · '+(stored.email||info.email)):''} · ${stored.addr||info.address}</div><div class="footer-ar">${info.addressAr}</div></div>`;
+  const body = `<div class="doc-band"><h1>DELIVERY NOTE / مذكرة تسليم</h1><div style="font-size:13px;opacity:.85">${dn.dn_no} · ${dateStr}</div></div>
+<div class="info-grid"><div class="ib"><div class="label">Customer / العميل</div><div class="val">${dn.customer}</div></div><div class="ib" style="text-align:right"><div class="label">Delivered From / من</div><div class="val">${coName}</div><div class="sub">Date: ${dateStr}</div></div></div>
+<div class="items"><h3>Items / البنود</h3><table><thead><tr><th style="width:28px">#</th><th>Description / الوصف</th><th style="width:70px;text-align:center">Qty</th><th style="width:55px;text-align:center">Unit</th><th>Remarks / ملاحظات</th></tr></thead>
+<tbody>${lines.map((l,i)=>{const p=allProducts.find(x=>x.id===l.product_id);const n=p?.name||l.product_name||'Item';return`<tr><td style="color:#94a3b8">${i+1}</td><td>${n}${p?.code?` <span style="font-size:10px;color:#94a3b8">(${p.code})</span>`:''}</td><td style="text-align:center">${l.qty||0}</td><td style="text-align:center">${l.unit||p?.unit||'PCS'}</td><td></td></tr>`;}).join('')}</tbody></table></div>
+${dn.notes?`<div style="padding:0 28px 12px"><div style="background:#fffbf0;border-left:3px solid ${ac2};padding:9px 13px;border-radius:0 5px 5px 0;font-size:12px"><b>Notes:</b> ${dn.notes}</div></div>`:''}
+<div class="sig-section"><div class="sig-box">Delivered by / سلّمه<br><br><br></div><div class="sig-box" style="text-align:right">Received by / استلمه<br><br><br></div></div>`;
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${dn.dn_no}</title><script>document.title="${dn.dn_no}";<\/script><style>${_docCss(ac,ac2)}</style></head><body><div class="page"><div class="watermark">${info.nameEn}</div>${hdr}${body}${ftr}</div><button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF</button></body></html>`;
+}
+
+function printQuotation() {
+  const qt = allQuotations.find(q => q.id === editingQtId);
+  if (!qt) { showToast('Save the quotation first', 'error'); return; }
+  _openDocWindow(qt.quot_no, _buildQuotationHtml(qt));
+}
+
+async function shareQuotation() {
+  const qt = allQuotations.find(q => q.id === editingQtId);
+  if (!qt) { showToast('Save the quotation first', 'error'); return; }
+  const lines = qt.quotation_lines || [];
+  const total = lines.reduce((a,l) => a+(l.qty||0)*(l.unit_price||0), 0);
+  const vatRate = parseFloat(settings?.vatRate || 15) / 100;
+  const items = lines.map(l => `• ${l.product_name||'Item'} x${l.qty} @ SAR ${Number(l.unit_price||0).toFixed(2)}`).join('\n');
+  const text = `${qt.quot_no}\nCustomer: ${qt.customer}\nStatus: ${qt.status}\nSubtotal: SAR ${total.toFixed(2)}\nVAT: SAR ${(total*vatRate).toFixed(2)}\nTotal: SAR ${(total*(1+vatRate)).toFixed(2)}${items?'\n\nItems:\n'+items:''}${qt.notes?'\n\nNotes: '+qt.notes:''}`;
+  await _shareDoc(qt.quot_no, text);
+}
+
+function printDeliveryNote() {
+  const dn = allDeliveryNotes.find(d => d.id === editingDNId);
+  if (!dn) { showToast('Save the delivery note first', 'error'); return; }
+  _openDocWindow(dn.dn_no, _buildDeliveryNoteHtml(dn));
+}
+
+async function shareDeliveryNote() {
+  const dn = allDeliveryNotes.find(d => d.id === editingDNId);
+  if (!dn) { showToast('Save the delivery note first', 'error'); return; }
+  const lines = dn.delivery_note_lines || [];
+  const items = lines.map(l => `• ${l.product_name||'Item'} x${l.qty} ${l.unit||'PCS'}`).join('\n');
+  const text = `${dn.dn_no}\nCustomer: ${dn.customer}\nStatus: ${dn.status}${items?'\n\nItems:\n'+items:''}${dn.notes?'\n\nNotes: '+dn.notes:''}`;
+  await _shareDoc(dn.dn_no, text);
 }
 
 // ─── KEYBOARD / GLOBAL ───

@@ -1,0 +1,121 @@
+# Going live on www.barakahims.com (Hostinger)
+
+This guide takes Barakah IMS v2 from GitHub to **https://www.barakahims.com**. You don't need to install anything on your computer.
+
+**Your data is safe throughout.** The new app uses the same Supabase database as the old one. Nothing below deletes or rewrites data, and the old Vercel site keeps working until you switch it off.
+
+---
+
+## Step 1: Back up your database (2 minutes)
+
+Do one of these:
+
+- **Supabase:** Dashboard → Database → Backups (daily backups are on by default on paid plans), **or**
+- **The old app:** Products → Export Excel. Once v2 is running, use **Settings → Backup** instead, which saves every table to one Excel file.
+
+## Step 2: Run the database updates (5 minutes)
+
+1. Open the Supabase SQL editor: <https://supabase.com/dashboard/project/cmxmqofpnwyftliwuvgp/sql/new>
+2. Paste each file from `app/supabase/migrations/` and click **Run**, in the order of the table below (005 goes last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
+
+| File | What it does | Old app still works? |
+|---|---|---|
+| `001_po_customers.sql` | Fixes *“Could not find the 'expected_date' column”* and adds the customer columns | ✅ yes |
+| `002_suppliers.sql` | Adds the admin-only supplier list, filled from the supplier names on your POs | ✅ yes |
+| `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
+| `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
+| `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
+| `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
+
+Every script only *adds* things and can safely be run twice.
+
+## Step 2b: Create the main admin (admin@barakahims.com)
+
+1. Supabase → **Authentication → Users → Add user → Create new user**. Type `admin@barakahims.com`, choose the password, and tick **Auto confirm user**. If the account already exists there, use **Send password recovery** or **Reset password** on it instead.
+2. Run `app/supabase/snippets/make_admin.sql` in the SQL editor. It's also under Settings → Database setup → **Make an account admin**. It makes that account an admin with access to all three companies, and can safely be run again.
+3. Sign in at **www.barakahims.com**. From now on, add and manage everyone else under **Users**.
+
+> Change this password after your first sign-in, because it was shared in a chat. Passwords live only in Supabase and never in the website's code.
+
+## Step 3: Connect GitHub to Hostinger (one time, 10 minutes)
+
+Every change merged into `main` then goes live automatically.
+
+1. **hPanel → Files → FTP Accounts.** Note the **FTP host** and **username**, and set a password.
+2. **GitHub → your repo → Settings → Secrets and variables → Actions → New repository secret.** Add three secrets:
+   - `FTP_SERVER`: the FTP host, e.g. `ftp.barakahims.com` or the IP shown in hPanel
+   - `FTP_USERNAME`
+   - `FTP_PASSWORD`
+3. *Optional:* the app normally goes into `public_html/`. To test on a subdomain first, create one in hPanel (e.g. `test.barakahims.com`). Then go to the **Variables** tab and add `FTP_DIR` = that subdomain's folder, e.g. `public_html/app/` or `domains/test.barakahims.com/public_html/`.
+4. Merge the `claude/barakah-ims-continue-lwnSC` branch into `main`. Then open **Actions → Deploy to Hostinger** and watch it go green (about 2 minutes). You can also run it by hand with **Run workflow**.
+
+**No FTP?** Every workflow run also saves the finished site as a download called **barakah-ims-dist** (Actions → the run → Artifacts). Unzip it and upload *all* files, including `.htaccess`, into `public_html` with hPanel → File Manager.
+
+## Step 4: Point your domain and turn on HTTPS
+
+- **Domain bought at Hostinger:** it already points to your hosting. Skip to the SSL step.
+- **Domain bought elsewhere:** at your registrar, set the nameservers to the ones hPanel shows under **Domains → DNS / Nameservers**, usually `ns1.dns-parking.com` and `ns2.dns-parking.com`. You can instead set an **A record** for `@` and `www` to your hosting IP from hPanel → Hosting → Details. DNS can take up to 24 hours (usually under 1).
+- **SSL:** hPanel → Security → SSL → install the free SSL for `barakahims.com` (it covers `www` too). The included `.htaccess` forces HTTPS and sends `barakahims.com` to `www.barakahims.com`, so everyone uses one address.
+
+## Step 5: Tell Supabase about the new address
+
+Supabase → **Authentication → URL Configuration**:
+
+- **Site URL:** `https://www.barakahims.com`
+- **Redirect URLs:** add `https://www.barakahims.com/**` (and `https://test.barakahims.com/**` if you use a test subdomain)
+
+Password sign-in works without this, but password-reset emails need it.
+
+## Step 6: Check v2 with your real data before switching
+
+Sign in on the new address and tick off each item:
+
+- [ ] The product count on the Dashboard matches the old app
+- [ ] Open 3 products. Their BV / IS / SW quantities match the old app
+- [ ] Create a test quotation, print it, and open it on WhatsApp. Then delete it
+- [ ] Create a test PO, receive it, and confirm the stock went up. Then fix the stock back with **Update stock**
+- [ ] **Suppliers** shows your suppliers, and a manager account *cannot* see that page
+- [ ] On your phone: open the site, use **Add to Home Screen** (or tap **Install** on the dashboard banner), and sign in from the icon
+- [ ] Tap the scan icon and scan a printed QR label (Products → Select → Labels)
+- [ ] Issue a test tax invoice from an accepted quotation; scan its QR with the ZATCA “VAT” app. Then void it
+- [ ] Open the site on two devices, change a stock quantity on one, and watch it update on the other
+
+## Step 7: Switch over
+
+1. Tell the team the new address: **www.barakahims.com**.
+2. Run `005_security.sql` (Step 2).
+3. Keep the old Vercel site for about 2 weeks as a fallback, then remove it in Vercel.
+
+---
+
+### If something goes wrong
+
+- **The site shows a blank page or 404 on refresh:** `.htaccess` wasn't uploaded. In File Manager, turn on “show hidden files” and upload it again.
+- **“… needs a one-time database update”:** run the matching SQL from Settings → Database setup.
+- **Rolling back the website:** in GitHub Actions, re-run the last good deployment. Your data is unaffected because it lives in Supabase.
+- **A database update errored:** nothing was half-changed. Fix the cause (usually a typo while pasting) and run it again.
+
+---
+
+### Hostinger "Deployments" (Git-connected hosting)
+
+If you connected the GitHub repo in hPanel → Websites → barakahims.com → **Deployments**, use these settings. Then the FTP workflow isn't needed.
+
+| Setting | Value |
+|---|---|
+| Branch | `main` |
+| Root / app directory | `app` |
+| Install + build command | `npm ci && npm run build` |
+| Output / publish directory | `dist` |
+| Node version | 22 |
+
+The build downloads the Excel library from `cdn.sheetjs.com`, which is SheetJS's official, patched release. Hostinger and GitHub can both reach it.
+
+### Hostinger security scanner
+
+**Security → Vulnerabilities** reads `app/package-lock.json`. As of this version `npm audit` reports **0 vulnerabilities**:
+
+- `glob` and `minimatch` are pinned to patched versions through `overrides` in `app/package.json`. They are only used while building, never in the browser.
+- `xlsx` comes from SheetJS's official 0.20.3 build.
+
+After each deploy, press **Scan again** in hPanel. If a new alert appears later, run `npm audit` inside `app/` to see which package it comes from.

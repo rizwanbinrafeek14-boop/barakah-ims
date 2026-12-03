@@ -1,0 +1,251 @@
+// End-to-end flows against the mocked Supabase. Run: node e2e/flows.mjs  (needs `vite preview` on :4173)
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { fixtures, installMock } from './mock.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const BASE = process.env.BASE || 'http://localhost:4173';
+
+const browser = await chromium.launch();
+let failures = 0;
+async function flow(name, fn, opts = {}) {
+  const ctx = await browser.newContext({ viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const db = fixtures(60);
+  const writes = await installMock(page, db, opts.mock || {});
+  try {
+    await fn({ page, db, writes });
+    assert.deepEqual(errors, [], 'page errors');
+    console.log('✓', name);
+  } catch (e) {
+    failures++;
+    console.log('✗', name, '\n   ', e.message.split('\n').slice(0, 6).join('\n    '));
+    await page.screenshot({ path: `/tmp/claude-0/-home-user-barakah-ims/fde53505-8fa1-5cd1-9321-6a4677e61432/scratchpad/fail-${name.replace(/\W+/g, '_')}.png` }).catch(() => {});
+  }
+  await ctx.close();
+}
+const w = (writes, table, method) => writes.filter((x) => x.table === table && (!method || x.method === method));
+
+await flow('login screen signs in', async ({ page }) => {
+  await page.goto(BASE + '/');
+  await page.getByLabel('Email').fill('admin@example.com');
+  await page.locator('input[type=password]').fill('secret123');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByText(/Good (morning|afternoon|evening)/).waitFor();
+}, { mock: { loggedIn: false } });
+
+await flow('add product with sequence code', async ({ page, writes }) => {
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Add product' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Product name').fill('CS Gate Valve 2" 150# test');
+  await dlg.getByLabel('Sub-type').selectOption('Gate Valve');
+  await dlg.getByLabel('Size / spec').fill('2"');
+  await dlg.getByRole('button', { name: 'Next' }).click();
+  const code = await dlg.getByLabel('Product code').inputValue();
+  assert.match(code, /^CSGV2-\d{3}$/, 'sequence code format');
+  await dlg.getByLabel('Opening qty · Barakah Valves').fill('12');
+  await dlg.getByRole('button', { name: 'Add product' }).click();
+  await page.getByText('Product added').waitFor();
+  const ins = w(writes, 'products', 'POST')[0];
+  assert.equal(ins.body.code, code); assert.equal(ins.body.category, 'Valves'); assert.equal(ins.body.qty_bv, 12);
+  const mv = w(writes, 'stock_movements', 'POST')[0];
+  assert.ok(mv, 'opening stock movement'); assert.equal(mv.body[0].qty, 12); assert.equal(mv.body[0].qty_change, 12);
+});
+
+await flow('edit product keeps category & unit', async ({ page, writes, db }) => {
+  await page.goto(BASE + '/products');
+  const p = db.products.find((x) => x.category === 'Pipes & Tubes');
+  await page.getByPlaceholder('Search name, code, size, brand…').fill(p.code);
+  await page.getByText(p.name).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('Product updated').waitFor();
+  const up = w(writes, 'products', 'PATCH')[0];
+  assert.equal(up.body.category, 'Pipes & Tubes'); assert.equal(up.body.unit, 'MTR'); assert.equal(up.body.qty_bv, p.qty_bv);
+});
+
+await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
+  const p = db.products[5]; p.qty_bv = 50; p.qty_is = 0;
+  await page.goto(BASE + '/movements');
+  await page.getByRole('button', { name: /Transfer/ }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Search by name or code…').fill(p.code);
+  await dlg.getByRole('button', { name: new RegExp(p.code) }).click();
+  await dlg.getByLabel('Quantity').fill('20');
+  await dlg.getByRole('button', { name: 'Transfer' }).click();
+  await page.getByText(`20 × ${p.name}`).waitFor();
+  const up = w(writes, 'products', 'PATCH')[0];
+  assert.equal(up.body.qty_bv, 30); assert.equal(up.body.qty_is, 20);
+  const mv = w(writes, 'stock_movements', 'POST').map((x) => x.body);
+  assert.deepEqual(mv.map((m) => [m.company, m.qty_change]), [['bv', -20], ['is', 20]]);
+});
+
+await flow('quotation editor totals and save', async ({ page, writes }) => {
+  await page.goto(BASE + '/quotations');
+  await page.getByRole('button', { name: 'New quotation' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Company or person').fill('Test Client LLC');
+  await dlg.getByPlaceholder('Search product or type a description').fill('Custom fabricated spool');
+  await dlg.getByLabel('Qty').fill('4');
+  await dlg.getByLabel('Unit price').fill('250');
+  await dlg.getByText('SAR 1,150.00').first().waitFor(); // 1000 + 15% VAT
+  await dlg.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText(/Quotation .* created/).waitFor();
+  const q = w(writes, 'quotations', 'POST')[0].body;
+  assert.equal(q.subtotal, 1000); assert.equal(q.vat, 150); assert.equal(q.total, 1150); assert.equal(q.status, 'draft');
+  assert.match(q.quot_no, /^QT-BV-\d{4}-\d{4}$/);
+  const l = w(writes, 'quotation_lines', 'POST')[0].body[0];
+  assert.equal(l.custom_desc, 'Custom fabricated spool'); assert.equal(l.total, 1000);
+});
+
+await flow('PO receive adds stock and marks received', async ({ page, writes, db }) => {
+  db.products[0].qty_bv = 7;
+  await page.goto(BASE + '/purchase-orders');
+  await page.getByRole('button', { name: 'Receive' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm receipt' }).click();
+  await page.getByText(/fully received/).waitFor();
+  const pu = w(writes, 'products', 'PATCH')[0]; assert.equal(pu.body.qty_bv, 27);
+  const line = w(writes, 'purchase_order_lines', 'PATCH')[0]; assert.equal(line.body.qty_received, 20);
+  const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.reference, 'PO-BV-2026-0001'); assert.equal(mv.qty_change, 20);
+  const st = w(writes, 'purchase_orders', 'PATCH').at(-1); assert.equal(st.body.status, 'received');
+});
+
+await flow('PO page shows setup notice when table is missing', async ({ page }) => {
+  await page.goto(BASE + '/purchase-orders');
+  await page.getByText('Purchase orders needs a one-time database update').waitFor();
+}, { mock: { missing: ['purchase_orders'] } });
+
+await flow('supplier: add a product they sell', async ({ page, writes, db }) => {
+  await page.goto(BASE + '/suppliers/s2');
+  await page.getByRole('button', { name: 'Add product' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Search by name or code…').fill(db.products[3].code);
+  await dlg.getByRole('button', { name: new RegExp(db.products[3].code) }).click();
+  await dlg.getByLabel('Price (SAR)').fill('99.5');
+  await dlg.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Saved').waitFor();
+  const up = w(writes, 'supplier_products', 'POST')[0];
+  assert.equal(up.body.supplier_id, 's2'); assert.equal(up.body.last_price, 99.5); assert.match(up.query, /on_conflict=supplier_id%2Cproduct_id/);
+});
+
+await flow('manager cannot open suppliers or settings', async ({ page, db }) => {
+  db.profiles[0].role = 'manager';
+  await page.goto(BASE + '/suppliers');
+  await page.waitForURL(BASE + '/');
+  assert.equal(await page.getByRole('link', { name: 'Suppliers' }).count(), 0);
+  await page.goto(BASE + '/settings');
+  await page.waitForURL(BASE + '/');
+});
+
+await flow('Arabic switches to right-to-left', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bims_lang', 'ar'));
+  await page.goto(BASE + '/');
+  assert.equal(await page.evaluate(() => document.documentElement.dir), 'rtl');
+  await page.getByRole('link', { name: 'المنتجات' }).first().waitFor();
+});
+
+await flow('phone: no horizontal overflow on key pages', async ({ page }) => {
+  for (const r of ['/', '/products', '/quotations', '/purchase-orders', '/suppliers', '/reports', '/settings?tab=database']) {
+    await page.goto(BASE + r, { waitUntil: 'networkidle' });
+    const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+    assert.ok(sw <= 391, `${r} scrollWidth ${sw}`);
+  }
+}, { phone: true });
+
+await flow('scan (manual entry) → stock out', async ({ page, writes, db }) => {
+  const p = db.products[2]; p.qty_is = 9;
+  await page.goto(BASE + '/');
+  await page.getByRole('button', { name: 'Scan barcode' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Or type / use a USB scanner…').fill(p.code.toLowerCase());
+  await dlg.getByRole('button', { name: 'Find' }).click();
+  await dlg.getByText(p.name).waitFor();
+  await dlg.getByRole('button', { name: /Iron Spring/ }).click();
+  await dlg.getByLabel('Quantity').fill('4');
+  await dlg.getByRole('button', { name: 'Stock out' }).click();
+  await page.getByText(`−4 ${p.name}`).waitFor();
+  assert.equal(w(writes, 'products', 'PATCH')[0].body.qty_is, 5);
+  const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.type, 'out'); assert.equal(mv.qty_change, -4); assert.equal(mv.reference, 'Scan');
+});
+
+await flow('stock count applies only differences', async ({ page, writes, db }) => {
+  const [a, b] = [db.products[1], db.products[4]]; a.qty_bv = 10; b.qty_bv = 3;
+  await page.goto(BASE + '/stock-count');
+  for (const p of [a, b]) {
+    await page.getByPlaceholder('Search by name or code…').fill(p.code);
+    await page.getByRole('button', { name: new RegExp(p.code) }).click();
+  }
+  const counted = page.getByLabel('Counted');
+  await counted.nth(0).fill('3');   // b (most recent first): unchanged
+  await counted.nth(1).fill('12');  // a: +2
+  await page.getByRole('button', { name: /Apply 1 correction/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apply corrections' }).click();
+  await page.getByText(/Stock count applied/).waitFor();
+  const ups = w(writes, 'products', 'PATCH'); assert.equal(ups.length, 1); assert.equal(ups[0].body.qty_bv, 12);
+  const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.type, 'adjustment'); assert.equal(mv.qty_change, 2);
+});
+
+await flow('issue tax invoice from quotation with stock deduction', async ({ page, writes, db }) => {
+  const q = db.quotations.find((x) => x.status === 'accepted');
+  q.quotation_lines.forEach((l) => { db.products.find((p) => p.id === l.product_id)[`qty_${q.company}`] = 100; });
+  await page.goto(BASE + '/quotations?open=' + q.id);
+  await page.getByRole('dialog').getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Issue tax invoice' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Issue tax invoice' });
+  await dlg.getByLabel('Customer VAT number').fill('300000000000003');
+  await dlg.getByRole('button', { name: 'Issue invoice' }).click();
+  await page.waitForURL(/\/invoices\/.+\/print/);
+  await page.getByText('TAX INVOICE', { exact: true }).waitFor();
+  await page.getByAltText('ZATCA QR').waitFor();
+  const inv = w(writes, 'invoices', 'POST')[0].body;
+  assert.match(inv.inv_no, /^INV-[A-Z]{2}-\d{4}-\d{4}$/); assert.equal(inv.lines.length, 3); assert.equal(inv.client_vat, '300000000000003');
+  assert.equal(w(writes, 'stock_movements', 'POST').length, 3);
+  assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
+});
+
+await flow('labels and catalogue print pages render', async ({ page, db }) => {
+  await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
+  await page.getByText('2 labels').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('img[src^="data:image/png"]').length >= 2);
+  await page.goto(BASE + '/catalogue-print?material=CS');
+  await page.getByRole('heading', { name: 'Product catalogue · CS' }).waitFor();
+});
+
+await flow('make-admin SQL contains the email and no password', async ({ page, db }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(BASE + '/settings?tab=database');
+  await page.getByLabel('Admin email').fill('boss@barakahims.com');
+  await page.getByText('Make an account admin').locator('..').locator('..').getByRole('button', { name: 'Copy SQL' }).click();
+  const sql = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(sql, /target_email TEXT := 'boss@barakahims\.com'/);
+  assert.doesNotMatch(sql, /password\s*[:=]|encrypted_password|crypt\(/i);
+  void db;
+});
+
+await flow('prints on the chosen company letterhead', async ({ page }) => {
+  await page.goto(BASE + '/quotations/q0/print');
+  assert.equal(await page.locator('img[data-letterhead]').getAttribute('src'), '/letterheads/bv.jpg');
+  await page.getByLabel('Print as').selectOption('is');
+  assert.equal(await page.locator('img[data-letterhead]').getAttribute('src'), '/letterheads/is.jpg');
+  await page.getByLabel('Paper').selectOption('plain');
+  assert.equal(await page.locator('img[data-letterhead]').count(), 0);
+  await page.getByText('IRON SPRING TRADING EST.').first().waitFor();
+});
+
+await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
+  await page.goto(BASE + '/products');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  const file = '/tmp/claude-0/-home-user-barakah-ims/fde53505-8fa1-5cd1-9321-6a4677e61432/scratchpad/roundtrip.xlsx';
+  await dl.saveAs(file);
+  await page.getByRole('button', { name: 'Import' }).click();
+  await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);
+  // Every exported code already exists, so all rows are detected as duplicates
+  await page.getByText(`${db.products.length} rows found`).waitFor();
+  await page.getByText(`${db.products.length} codes already exist (unticked)`).waitFor();
+});
+
+await browser.close();
+console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
+process.exit(failures ? 1 : 0);
