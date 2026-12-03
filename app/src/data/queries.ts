@@ -1,0 +1,172 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { must, sb, isSchemaError } from '@/lib/supabase';
+import type {
+  ActivityEntry, Customer, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
+  Quotation, StockMovement, Supplier, SupplierProduct,
+} from '@/domain/types';
+import { parseCatMatrix } from '@/domain/catalogue';
+import { DEFAULT_LOW_THRESHOLD } from '@/domain/stock';
+import { DEFAULT_VAT_RATE } from '@/domain/money';
+import { parseCompanySettings } from '@/domain/companies';
+
+export const qk = {
+  settings: ['settings'] as const,
+  products: ['products'] as const,
+  movements: ['movements'] as const,
+  quotations: ['quotations'] as const,
+  pos: ['purchase_orders'] as const,
+  customers: ['customers'] as const,
+  suppliers: ['suppliers'] as const,
+  supplierProducts: ['supplier_products'] as const,
+  profiles: ['profiles'] as const,
+  documents: ['product_documents'] as const,
+  photos: ['photo_library'] as const,
+  activity: ['activity_log'] as const,
+};
+
+/** Fetch every row, 1000 at a time (Supabase caps a single response). */
+async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>, page = 1000, cap = 100000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < cap; from += page) {
+    const rows = must(await build(from, from + page - 1));
+    out.push(...rows);
+    if (rows.length < page) break;
+  }
+  return out;
+}
+
+/** Tables added by migrations: return [] + flag instead of crashing when not set up yet. */
+export class NotSetUpError extends Error { constructor(public table: string) { super(`${table} not set up`); } }
+async function optional<T>(table: string, fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); } catch (e) { if (isSchemaError(e)) throw new NotSetUpError(table); throw e; }
+}
+
+// ── Settings ────────────────────────────────────────────────
+export interface AppSettings {
+  raw: Record<string, string>;
+  lowStockThreshold: number;
+  vatRate: number;
+  letterheadUrl: string;
+  catMatrix: ReturnType<typeof parseCatMatrix>;
+  company: Record<'bv' | 'is' | 'sw', ReturnType<typeof parseCompanySettings>>;
+}
+export function useSettings() {
+  return useQuery({
+    queryKey: qk.settings,
+    queryFn: async (): Promise<AppSettings> => {
+      const rows = must(await sb.from('settings').select('key,value')) as { key: string; value: string }[];
+      const raw: Record<string, string> = {};
+      rows.forEach((r) => { raw[r.key] = r.value; });
+      return {
+        raw,
+        lowStockThreshold: parseInt(raw.lowStockThreshold || '') || DEFAULT_LOW_THRESHOLD,
+        vatRate: parseFloat(raw.vatRate || '') || DEFAULT_VAT_RATE,
+        letterheadUrl: raw.letterheadUrl || '',
+        catMatrix: parseCatMatrix(raw.catalogue_matrix),
+        company: { bv: parseCompanySettings(raw.company_bv), is: parseCompanySettings(raw.company_is), sw: parseCompanySettings(raw.company_sw) },
+      };
+    },
+    staleTime: 5 * 60_000,
+  });
+}
+export async function saveSetting(key: string, value: string) {
+  must(await sb.from('settings').upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' }));
+}
+
+// ── Products ────────────────────────────────────────────────
+export function useProducts() {
+  return useQuery({
+    queryKey: qk.products,
+    queryFn: () => fetchAll<Product>((a, b) => sb.from('products').select('*').order('name').range(a, b)),
+    staleTime: 60_000,
+  });
+}
+
+// ── Movements (last 400 days — covers reports, analysis and the movement list) ─
+export function useMovements() {
+  return useQuery({
+    queryKey: qk.movements,
+    queryFn: () => {
+      const since = new Date(Date.now() - 400 * 864e5).toISOString();
+      return fetchAll<StockMovement>((a, b) => sb.from('stock_movements').select('*, profiles(full_name)').gte('created_at', since).order('created_at', { ascending: false }).range(a, b));
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useQuotations() {
+  return useQuery({
+    queryKey: qk.quotations,
+    queryFn: () => fetchAll<Quotation>((a, b) => sb.from('quotations').select('*, quotation_lines(*)').order('created_at', { ascending: false }).range(a, b)),
+    staleTime: 60_000,
+  });
+}
+
+export function usePurchaseOrders() {
+  return useQuery({
+    queryKey: qk.pos,
+    queryFn: () => optional('purchase_orders', () => fetchAll<PurchaseOrder>((a, b) => sb.from('purchase_orders').select('*, purchase_order_lines(*)').order('created_at', { ascending: false }).range(a, b))),
+    retry: false,
+  });
+}
+
+export function useCustomers() {
+  return useQuery({
+    queryKey: qk.customers,
+    queryFn: () => optional('customers', () => fetchAll<Customer>((a, b) => sb.from('customers').select('*').order('name').range(a, b))),
+    retry: false,
+  });
+}
+
+export function useSuppliers(enabled = true) {
+  return useQuery({
+    queryKey: qk.suppliers,
+    enabled,
+    queryFn: () => optional('suppliers', () => fetchAll<Supplier>((a, b) => sb.from('suppliers').select('*').order('name').range(a, b))),
+    retry: false,
+  });
+}
+export function useSupplierProducts(enabled = true) {
+  return useQuery({
+    queryKey: qk.supplierProducts,
+    enabled,
+    queryFn: () => optional('supplier_products', () => fetchAll<SupplierProduct>((a, b) => sb.from('supplier_products').select('*').range(a, b))),
+    retry: false,
+  });
+}
+
+export function useProfiles(enabled = true) {
+  return useQuery({
+    queryKey: qk.profiles,
+    enabled,
+    queryFn: async () => must(await sb.from('profiles').select('*').order('created_at')) as Profile[],
+  });
+}
+
+export function useDocuments() {
+  return useQuery({
+    queryKey: qk.documents,
+    queryFn: async () => must(await sb.from('product_documents').select('*, products(name)').order('created_at', { ascending: false }).limit(2000)) as ProductDocument[],
+  });
+}
+
+export function usePhotoLibrary() {
+  return useQuery({
+    queryKey: qk.photos,
+    queryFn: () => optional('photo_library', async () => must(await sb.from('photo_library').select('*').order('created_at', { ascending: false }).limit(3000)) as PhotoLibraryItem[]),
+    retry: false,
+  });
+}
+
+export function useActivity(limit: number) {
+  return useQuery({
+    queryKey: [...qk.activity, limit],
+    queryFn: () => optional('activity_log', async () => must(await sb.from('activity_log').select('*').order('created_at', { ascending: false }).limit(limit)) as ActivityEntry[]),
+    retry: false,
+  });
+}
+
+export function useInvalidate() {
+  const qc = useQueryClient();
+  return (...keys: (readonly string[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}

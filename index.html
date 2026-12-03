@@ -3207,6 +3207,7 @@ function toggleView() {
 // ─── PRODUCT MODAL ────────────────────────────────────────────
 function openAddProduct() {
   document.getElementById('product-modal-title').textContent = 'Add Product';
+  ['p-category','p-unit'].forEach(id => { const el = document.getElementById(id); if (el) el.dataset.keep = ''; });
   document.getElementById('edit-product-id').value = '';
   ['p-name','p-code','p-size','p-brand','p-desc','p-material-other'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
   ['p-qty-bv','p-qty-is','p-qty-sw','p-min-qty','p-price'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
@@ -3214,6 +3215,17 @@ function openAddProduct() {
   document.getElementById('p-docs-preview').innerHTML = '';
   productPhotoFile = null; productDocsFiles = [];
   openModal('modal-product');
+}
+
+// Select a value, adding it as an option if the list doesn't have it (keeps legacy values intact)
+function _setSelectKeepValue(id, value) {
+  const sel = document.getElementById(id);
+  if (!sel) return;
+  sel.dataset.keep = value || '';
+  if (!value) { sel.selectedIndex = 0; return; }
+  const has = Array.from(sel.options).some(o => (o.value || o.textContent) === value);
+  if (!has) { const o = document.createElement('option'); o.value = value; o.textContent = value; sel.appendChild(o); }
+  sel.value = value;
 }
 
 async function openEditProduct(id) {
@@ -3231,6 +3243,9 @@ async function openEditProduct(id) {
   document.getElementById('p-qty-is').value = p.qty_is||0;
   document.getElementById('p-qty-sw').value = p.qty_sw||0;
   document.getElementById('p-min-qty').value = p.min_qty||10;
+  // Restore category + unit (previously left stale → silently overwritten on save)
+  _setSelectKeepValue('p-category', p.category || '');
+  _setSelectKeepValue('p-unit', p.unit || 'PCS');
   if (MATERIALS.includes(p.material)) { document.getElementById('p-material').value = p.material; }
   else { document.getElementById('p-material').value = 'Other'; document.getElementById('other-material-field').style.display=''; document.getElementById('p-material-other').value = p.material||''; }
   if (p.photo_url) document.getElementById('p-photo-preview').innerHTML = `<img src="${p.photo_url}" style="height:70px;border-radius:6px;margin-top:8px;object-fit:cover">`;
@@ -4115,7 +4130,7 @@ async function init() {
     if (auth) { auth.style.display = 'flex'; }
     const errEl = document.getElementById('login-error');
     if (errEl && !errEl.textContent) errEl.textContent = 'Connection timed out. Check your internet and try again.';
-  }, 12000); // 12 second max
+  }, 4000); // 4 second max
   window._loadingTimeout = loadingTimeout;
 
   // Check Supabase SDK loaded
@@ -10428,7 +10443,7 @@ function filterCategoryByMaterial() {
   const allOpts = Array.from(catSel.querySelectorAll('option'));
   allOpts.forEach(opt => {
     const catName = opt.value || opt.textContent;
-    const enabled = isCatEnabled(mat, catName);
+    const enabled = isCatEnabled(mat, catName) || (catSel.dataset.keep && catName === catSel.dataset.keep);
     opt.style.display = enabled ? '' : 'none';
     opt.disabled = !enabled;
   });
@@ -11049,13 +11064,19 @@ async function savePo() {
       }
     }
 
-    if (_editingPoId) await sb.from('purchase_order_lines').delete().eq('po_id', _editingPoId);
+    if (_editingPoId) {
+      const { error: delErr } = await sb.from('purchase_order_lines').delete().eq('po_id', _editingPoId);
+      if (delErr) throw delErr;
+    }
 
     const lines = _poLines.filter(l=>l.product_id).map(l=>{
       const p = allProducts.find(x=>x.id===l.product_id);
       return { po_id:poId, product_id:l.product_id, product_name:p?.name||l.product_name||'', qty_ordered:l.qty_ordered, qty_received:0, unit_price:l.unit_price };
     });
-    if (lines.length) await sb.from('purchase_order_lines').insert(lines);
+    if (lines.length) {
+      const { error: lineErr } = await sb.from('purchase_order_lines').insert(lines);
+      if (lineErr) throw lineErr;
+    }
 
     logActivity('po_create', `PO ${poNo} — ${supplier} (${lines.length} items)`, { company, ref_id: poNo });
     await loadPurchaseOrders();
@@ -11064,7 +11085,13 @@ async function savePo() {
     showToast('✓ Purchase order saved!');
   } catch(e) {
     hideLoading();
-    showToast('Save failed: '+e.message,'error');
+    const msg = e?.message || String(e);
+    if (/schema cache|column|relation|does not exist/i.test(msg)) {
+      showToast('Database needs a one-time update — opening setup SQL. Run it in Supabase, then try again.','error');
+      showBimsSetupSql();
+    } else {
+      showToast('Save failed: '+msg,'error');
+    }
   }
 }
 
@@ -11101,19 +11128,24 @@ async function savePoReceipt() {
 
       // Update line received qty
       const newReceived = (l.qty_received||0) + qtyRecv;
-      await sb.from('purchase_order_lines').update({ qty_received: newReceived }).eq('id', l.id);
+      const { error: lErr } = await sb.from('purchase_order_lines').update({ qty_received: newReceived }).eq('id', l.id);
+      if (lErr) throw lErr;
       l.qty_received = newReceived;
 
       // Update product stock
       const prod = allProducts.find(x=>x.id===l.product_id);
       if (prod) {
         const newQty = (prod['qty_'+company]||0) + qtyRecv;
-        await sb.from('products').update({ ['qty_'+company]: newQty, updated_at: new Date().toISOString() }).eq('id', l.product_id);
+        const { error: pErr } = await sb.from('products').update({ ['qty_'+company]: newQty, updated_at: new Date().toISOString() }).eq('id', l.product_id);
+        if (pErr) throw pErr;
         prod['qty_'+company] = newQty;
       }
 
       // Log movement
-      await sb.from('stock_movements').insert({ product_id:l.product_id, type:'in', qty:qtyRecv, qty_change:qtyRecv, company, reference:po.po_no, notes:'PO Receipt', created_by:currentProfile?.id }).catch(()=>{});
+      try {
+        const { error: mErr } = await sb.from('stock_movements').insert({ product_id:l.product_id, type:'in', qty:qtyRecv, qty_change:qtyRecv, company, reference:po.po_no, notes:'PO Receipt', created_by:currentProfile?.id });
+        if (mErr) console.warn('PO movement log:', mErr.message);
+      } catch(_) {}
     }
 
     if (!anyReceived) { hideLoading(); showToast('Enter at least one received quantity','error'); return; }
@@ -11121,7 +11153,8 @@ async function savePoReceipt() {
     // Update PO status
     const allReceived = lines.every(l=>(l.qty_received||0)>=(l.qty_ordered||0));
     const newStatus = allReceived ? 'received' : 'partial';
-    await sb.from('purchase_orders').update({ status:newStatus, updated_at:new Date().toISOString() }).eq('id', po.id);
+    const { error: sErr } = await sb.from('purchase_orders').update({ status:newStatus, updated_at:new Date().toISOString() }).eq('id', po.id);
+    if (sErr) throw sErr;
     po.status = newStatus;
 
     logActivity('po_receive', `Received items for PO ${po.po_no}`, { company, ref_id: po.po_no });
@@ -11151,37 +11184,84 @@ async function deletePo(id, poNo) {
   } catch(e) { hideLoading(); showToast('Delete failed: '+e.message,'error'); }
 }
 
-function showPoSqlSetup() {
-  const sql = `-- Run in Supabase SQL Editor:
-CREATE TABLE IF NOT EXISTS purchase_orders (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  po_no TEXT NOT NULL,
-  supplier TEXT NOT NULL,
-  company TEXT NOT NULL,
-  status TEXT DEFAULT 'pending',
-  expected_date DATE,
-  reference TEXT,
-  notes TEXT,
-  created_by UUID REFERENCES profiles(id),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-CREATE TABLE IF NOT EXISTS purchase_order_lines (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  po_id UUID REFERENCES purchase_orders(id) ON DELETE CASCADE,
-  product_id UUID REFERENCES products(id),
-  product_name TEXT,
-  qty_ordered INTEGER NOT NULL DEFAULT 1,
-  qty_received INTEGER DEFAULT 0,
-  unit_price DECIMAL(10,2) DEFAULT 0
-);
-ALTER TABLE purchase_orders ENABLE ROW LEVEL SECURITY;
+
+const BIMS_SETUP_SQL_001 = `-- 001: Purchase Orders + Customers — SAFE TO RE-RUN, NEVER DELETES DATA.
+-- Works whether the tables already exist (with other columns) or not.
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE TABLE IF NOT EXISTS purchase_orders (id UUID PRIMARY KEY DEFAULT uuid_generate_v4());
+ALTER TABLE purchase_orders
+  ADD COLUMN IF NOT EXISTS po_no TEXT,
+  ADD COLUMN IF NOT EXISTS supplier TEXT,
+  ADD COLUMN IF NOT EXISTS company TEXT,
+  ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending',
+  ADD COLUMN IF NOT EXISTS expected_date DATE,
+  ADD COLUMN IF NOT EXISTS reference TEXT,
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS created_by UUID,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+CREATE TABLE IF NOT EXISTS purchase_order_lines (id UUID PRIMARY KEY DEFAULT uuid_generate_v4());
+ALTER TABLE purchase_order_lines
+  ADD COLUMN IF NOT EXISTS po_id UUID REFERENCES purchase_orders(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS product_id UUID,
+  ADD COLUMN IF NOT EXISTS product_name TEXT,
+  ADD COLUMN IF NOT EXISTS qty_ordered INTEGER DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS qty_received INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS unit_price NUMERIC(12,2) DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS customers (id UUID PRIMARY KEY DEFAULT uuid_generate_v4());
+ALTER TABLE customers
+  ADD COLUMN IF NOT EXISTS name TEXT,
+  ADD COLUMN IF NOT EXISTS company TEXT,
+  ADD COLUMN IF NOT EXISTS phone TEXT,
+  ADD COLUMN IF NOT EXISTS email TEXT,
+  ADD COLUMN IF NOT EXISTS vat_number TEXT,
+  ADD COLUMN IF NOT EXISTS cr_number TEXT,
+  ADD COLUMN IF NOT EXISTS address TEXT,
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS created_by UUID,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+
+ALTER TABLE quotations ADD COLUMN IF NOT EXISTS customer_id UUID;
+
+ALTER TABLE purchase_orders      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE purchase_order_lines ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "allow_all" ON purchase_orders FOR ALL TO authenticated USING (true) WITH CHECK (true);
-CREATE POLICY "allow_all" ON purchase_order_lines FOR ALL TO authenticated USING (true) WITH CHECK (true);`;
-  const win = window.open('','_blank','width=700,height=500');
-  win.document.write('<pre style="font-family:monospace;padding:20px;background:#1e1e2e;color:#cdd6f4;white-space:pre-wrap">'+sql+'</pre><button onclick="navigator.clipboard.writeText(document.querySelector(\'pre\').textContent);alert(\'Copied!\')" style="margin:10px;padding:8px 16px">Copy SQL</button>');
+ALTER TABLE customers            ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['purchase_orders','purchase_order_lines','customers'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = t AND policyname = 'bims_auth_all') THEN
+      EXECUTE format('CREATE POLICY bims_auth_all ON %I FOR ALL TO authenticated USING (true) WITH CHECK (true)', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- Refresh the API schema cache (fixes "Could not find the ... column in the schema cache")
+NOTIFY pgrst, 'reload schema';
+`;
+function showBimsSetupSql() {
+  const win = window.open('','_blank','width=760,height=620');
+  if (!win) { navigator.clipboard?.writeText(BIMS_SETUP_SQL_001); showToast('Popup blocked — SQL copied to clipboard','warning'); return; }
+  win.document.title = 'Barakah IMS — Database Setup';
+  const p = win.document.createElement('p');
+  p.style.cssText = 'font-family:sans-serif;margin:14px 20px 0;font-size:14px';
+  p.textContent = 'Supabase → SQL Editor → New query → paste → Run. Safe to run more than once; it never deletes data.';
+  const pre = win.document.createElement('pre');
+  pre.style.cssText = 'font-family:monospace;padding:20px;background:#1e1e2e;color:#cdd6f4;white-space:pre-wrap;margin:12px 20px;border-radius:8px;font-size:12px';
+  pre.textContent = BIMS_SETUP_SQL_001;
+  const btn = win.document.createElement('button');
+  btn.textContent = 'Copy SQL';
+  btn.style.cssText = 'margin:0 20px 20px;padding:10px 18px;font-size:14px;cursor:pointer';
+  btn.onclick = () => { win.navigator.clipboard.writeText(BIMS_SETUP_SQL_001).then(()=>{ btn.textContent = 'Copied ✓'; }); };
+  win.document.body.append(p, btn, pre);
 }
+function showPoSqlSetup() { showBimsSetupSql(); }
+function showCustomerSqlSetup() { showBimsSetupSql(); }
 
 // ═══════════════════════════════════════════════════════════════
 // SUPPLIERS
@@ -11515,27 +11595,6 @@ async function deleteCustomer(id, name) {
   } catch(e) { hideLoading(); showToast('Delete failed: '+e.message,'error'); }
 }
 
-function showCustomerSqlSetup() {
-  const sql = `-- Run in Supabase SQL Editor:
-CREATE TABLE IF NOT EXISTS customers (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  name TEXT NOT NULL,
-  company TEXT,
-  phone TEXT,
-  email TEXT,
-  vat_number TEXT,
-  cr_number TEXT,
-  address TEXT,
-  notes TEXT,
-  created_by UUID REFERENCES profiles(id),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
-);
-ALTER TABLE customers ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "allow_all" ON customers FOR ALL TO authenticated USING (true) WITH CHECK (true);`;
-  const win = window.open('','_blank','width=700,height=400');
-  win.document.write('<pre style="font-family:monospace;padding:20px;background:#1e1e2e;color:#cdd6f4;white-space:pre-wrap">'+sql+'</pre><button onclick="navigator.clipboard.writeText(document.querySelector(\'pre\').textContent);alert(\'Copied!\')" style="margin:10px;padding:8px 16px">Copy SQL</button>');
-}
 
 // ═══════════════════════════════════════════════════════════════
 // WHATSAPP SHARE

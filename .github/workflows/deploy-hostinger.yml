@@ -1,0 +1,57 @@
+# Builds the app and uploads it to Hostinger over FTP on every push to main.
+# One-time setup (GitHub → Settings → Secrets and variables → Actions → New repository secret):
+#   FTP_SERVER    e.g. ftp.yourdomain.com  (hPanel → Files → FTP Accounts)
+#   FTP_USERNAME  your FTP user
+#   FTP_PASSWORD  your FTP password
+# Optional variable FTP_DIR (default "public_html/") if the site lives in a sub-folder/subdomain.
+name: Deploy to Hostinger
+
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/deploy-hostinger.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hostinger
+  cancel-in-progress: true
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    env:
+      HAS_FTP: ${{ secrets.FTP_SERVER != '' }}
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - name: Upload to Hostinger
+        if: env.HAS_FTP == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: app/dist/
+          server-dir: ${{ vars.FTP_DIR || 'public_html/' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+      - name: Keep a downloadable copy of the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: barakah-ims-dist
+          path: app/dist
+          retention-days: 14
