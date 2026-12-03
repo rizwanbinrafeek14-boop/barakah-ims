@@ -122,5 +122,6 @@ body {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   tr, img { break-inside: avoid; }
   .no-print { display: none !important; }
-  .print-root { box-shadow: none !important; margin: 0 !important; max-width: none !important; }
+  .print-root { box-shadow: none !important; margin: 0 !important; max-width: none !important; zoom: 1 !important; }
+  html, body { width: 210mm; }
 }

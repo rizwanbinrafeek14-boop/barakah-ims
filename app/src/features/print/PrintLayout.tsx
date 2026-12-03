@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Button, Select } from '@/components/ui';
@@ -21,6 +21,25 @@ type Paper = 'letterhead' | 'uploaded' | 'plain';
 const PaperCtx = createContext<Paper>('letterhead');
 export const usePaper = () => useContext(PaperCtx);
 
+const A4_PX = 794; // 210mm at 96dpi
+
+/** Phones lay pages out at device width and then shrink to fit the paper; pin the viewport to A4 width while printing. */
+export function printA4() {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  const prev = meta?.content;
+  const restore = () => { if (meta && prev != null) meta.content = prev; window.removeEventListener('afterprint', restore); };
+  if (meta) { meta.content = `width=${A4_PX}`; window.addEventListener('afterprint', restore); }
+  setTimeout(() => { window.print(); if (!meta) return; setTimeout(restore, 60000); }, 250);
+}
+
+/** On screen, scale the A4 sheet down to fit narrow phones (printing always uses 100%). */
+function useFitZoom() {
+  const calc = () => Math.min(1, (window.innerWidth - 16) / A4_PX);
+  const [z, setZ] = useState(calc);
+  useEffect(() => { const f = () => setZ(calc()); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return z;
+}
+
 /** Screen toolbar + A4 sheet. Children receive the chosen company's letterhead info. */
 export function PrintLayout({ defaultCompany, title, children }: { defaultCompany: CompanyCode; title: string; children(info: CompanyInfo, co: CompanyCode): ReactNode }) {
   const nav = useNavigate();
@@ -31,6 +50,7 @@ export function PrintLayout({ defaultCompany, title, children }: { defaultCompan
   const uploaded = settings?.letterheadUrl;
   const mode: Paper = paper === 'uploaded' && !uploaded ? 'letterhead' : paper;
   const lh = LETTERHEADS[co];
+  const zoom = useFitZoom();
   const font = { fontFamily: '"Plus Jakarta Sans","IBM Plex Sans Arabic",Arial,sans-serif' };
   return (
     <PaperCtx.Provider value={mode}>
@@ -47,12 +67,12 @@ export function PrintLayout({ defaultCompany, title, children }: { defaultCompan
             {uploaded && <option value="uploaded">Uploaded letterhead</option>}
             <option value="plain">Plain paper (printed header)</option>
           </Select>
-          <Button variant="primary" className="ms-auto" onClick={() => window.print()}><Printer />Print / Save PDF</Button>
+          <Button variant="primary" className="ms-auto" onClick={printA4}><Printer />Print / Save PDF</Button>
         </div>
 
         {mode === 'letterhead' ? (
-          <div className="print-root relative mx-auto mt-6 w-[210mm] max-w-full bg-white text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0 print:w-auto"
-            style={{ ...font, minHeight: '297mm', backgroundImage: `url(${lh.src})`, backgroundSize: '210mm 297mm', backgroundRepeat: 'repeat-y' }}>
+          <div className="print-root relative mx-auto mt-6 w-[210mm] bg-white text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0 print:w-[210mm]"
+            style={{ ...font, zoom, minHeight: '297mm', backgroundImage: `url(${lh.src})`, backgroundSize: '210mm 297mm', backgroundRepeat: 'repeat-y' }}>
             {/* Repeats on every printed page (position: fixed in print). */}
             <img src={lh.src} alt="" data-letterhead={co} className="pointer-events-none absolute inset-x-0 top-0 hidden h-[297mm] w-[210mm] print:fixed print:block" />
             <table className="relative w-full border-collapse">
@@ -62,7 +82,7 @@ export function PrintLayout({ defaultCompany, title, children }: { defaultCompan
             </table>
           </div>
         ) : (
-          <div className="print-root mx-auto mt-6 w-full max-w-[210mm] bg-white px-[14mm] py-[12mm] text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0" style={{ ...font, minHeight: '297mm' }}>
+          <div className="print-root mx-auto mt-6 w-[210mm] bg-white px-[14mm] py-[12mm] text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0 print:w-[210mm]" style={{ ...font, zoom, minHeight: '297mm' }}>
             {mode === 'uploaded' && uploaded ? <img src={uploaded} alt="" className="mb-4 w-full" /> : <Letterhead info={info} />}
             {children(info, co)}
           </div>

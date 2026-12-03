@@ -8,6 +8,7 @@ import { COMPANIES } from '@/domain/types';
 import { COMPANY_INFO, companyInfo } from '@/domain/companies';
 import { totalQty } from '@/domain/stock';
 import { Logo } from '@/components/Logo';
+import { printA4 } from './PrintLayout';
 
 /** Customer-facing product catalogue / price list, grouped by category and sub-type. */
 export default function CataloguePrint() {
@@ -44,7 +45,7 @@ export default function CataloguePrint() {
         <Checkbox checked={onlyStock} onChange={setOnlyStock} label="Only in-stock items" />
         <Select value={cols} onChange={(e) => setCols(e.target.value)} className="w-32"><option value="2">2 columns</option><option value="3">3 columns</option><option value="4">4 columns</option></Select>
         <span className="text-sm text-muted">{count} products</span>
-        <Button variant="primary" className="ms-auto" onClick={() => window.print()}><Printer />Print / Save PDF</Button>
+        <Button variant="primary" className="ms-auto" onClick={printA4}><Printer />Print / Save PDF</Button>
       </div>
       <div className="print-root mx-auto my-6 w-full max-w-[210mm] bg-white px-[12mm] py-[10mm] text-[#111] shadow-pop print:my-0" style={{ fontFamily: '"Plus Jakarta Sans",Arial,sans-serif' }}>
         <header className="mb-6 flex items-end justify-between border-b-[3px] border-[#0f1f3d] pb-4">
