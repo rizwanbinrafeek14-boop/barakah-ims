@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowDownLeft, ArrowUpRight, Download, FileSpreadsheet, Mail, Scale, FileText } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, PageHeader, Select, StatCard, Table, Td } from '@/components/ui';
+import { Badge, Card, CardHeader, HeaderActions, PageHeader, Select, StatCard, Table, Td } from '@/components/ui';
 import { CompanyTag } from '@/components/shared';
 import { useMovements, useProducts, useQuotations, useSettings } from '@/data/queries';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
@@ -68,13 +68,15 @@ export default function Reports() {
   return (
     <div>
       <PageHeader title="Reports" subtitle={`${monthLabel(month)}${co ? ' · ' + COMPANY_NAMES[co] : ' · all companies'}`}
-        actions={<>
-          <Select value={month} onChange={(e) => setMonth(e.target.value)} className="w-32">{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select>
-          <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="w-40"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
-          <Button variant="ghost" onClick={() => downloadBlob(csv(), file, 'text/csv')}><Download />CSV</Button>
-          <Button variant="ghost" onClick={exportExcel}><FileSpreadsheet />Excel</Button>
-          <Button onClick={email}><Mail />Email</Button>
-        </>} />
+        actions={<HeaderActions items={[
+          { label: 'CSV', icon: Download, onClick: () => downloadBlob(csv(), file, 'text/csv') },
+          { label: 'Excel', icon: FileSpreadsheet, onClick: () => void exportExcel() },
+          { label: 'Email', icon: Mail, onClick: email },
+        ]} />} />
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:flex">
+        <Select value={month} onChange={(e) => setMonth(e.target.value)} className="sm:w-36">{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</Select>
+        <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="sm:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
+      </div>
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Units in" value={formatNum(totalIn)} icon={ArrowDownLeft} tone="ok" />
         <StatCard label="Units out" value={formatNum(totalOut)} icon={ArrowUpRight} tone="bad" />
