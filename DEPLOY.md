@@ -16,7 +16,7 @@ Do one of these:
 ## Step 2: Run the database updates (5 minutes)
 
 1. Open the Supabase SQL editor: <https://supabase.com/dashboard/project/cmxmqofpnwyftliwuvgp/sql/new>
-2. Paste each file from `supabase/migrations/` and click **Run**, in the order of the table below (005 goes last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
+2. Paste each file from `app/supabase/migrations/` and click **Run**, in the order of the table below (005 goes last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
 
 | File | What it does | Old app still works? |
 |---|---|---|
@@ -32,7 +32,7 @@ Every script only *adds* things and can safely be run twice.
 ## Step 2b: Create the main admin (admin@barakahims.com)
 
 1. Supabase → **Authentication → Users → Add user → Create new user**. Type `admin@barakahims.com`, choose the password, and tick **Auto confirm user**. If the account already exists there, use **Send password recovery** or **Reset password** on it instead.
-2. Run `supabase/snippets/make_admin.sql` in the SQL editor. It's also under Settings → Database setup → **Make an account admin**. It makes that account an admin with access to all three companies, and can safely be run again.
+2. Run `app/supabase/snippets/make_admin.sql` in the SQL editor. It's also under Settings → Database setup → **Make an account admin**. It makes that account an admin with access to all three companies, and can safely be run again.
 3. Sign in at **www.barakahims.com**. From now on, add and manage everyone else under **Users**.
 
 > Change this password after your first sign-in, because it was shared in a chat. Passwords live only in Supabase and never in the website's code.
