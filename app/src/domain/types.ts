@@ -1,0 +1,180 @@
+export type CompanyCode = 'bv' | 'is' | 'sw';
+export const COMPANIES: CompanyCode[] = ['bv', 'is', 'sw'];
+export type Role = 'admin' | 'manager' | 'viewer';
+
+export interface Product {
+  id: string;
+  name: string;
+  code: string | null;
+  material: string | null;
+  category: string | null;
+  sub_type: string | null;
+  unit: string | null;
+  size: string | null;
+  brand: string | null;
+  description: string | null;
+  price: number | null;
+  qty_bv: number | null;
+  qty_is: number | null;
+  qty_sw: number | null;
+  min_qty: number | null;
+  photo_url: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string | null;
+}
+
+export type MovementType = 'in' | 'out' | 'transfer' | 'adjustment';
+export interface StockMovement {
+  id: string;
+  product_id: string;
+  type: MovementType;
+  qty: number | null;
+  qty_change: number | null;
+  company: CompanyCode;
+  reference: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  profiles?: { full_name: string | null } | null;
+}
+
+export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'cancelled';
+export interface QuotationLine {
+  id?: string;
+  quotation_id?: string;
+  product_id: string | null;
+  custom_desc: string | null;
+  qty: number;
+  unit: string | null;
+  unit_price: number;
+  total?: number | null;
+  sort_order?: number | null;
+}
+export interface Quotation {
+  id: string;
+  quot_no: string;
+  company: CompanyCode;
+  client: string;
+  status: string;
+  contact: string | null;
+  client_ref: string | null;
+  delivery: string | null;
+  notes: string | null;
+  subtotal: number | null;
+  vat: number | null;
+  total: number | null;
+  quot_date: string | null;
+  customer_id: string | null;
+  created_by: string | null;
+  created_at: string;
+  quotation_lines?: QuotationLine[];
+}
+
+export interface Profile {
+  id: string;
+  username: string | null;
+  full_name: string | null;
+  email: string | null;
+  role: Role;
+  company_access: 'all' | CompanyCode | null;
+  status: 'active' | 'inactive' | null;
+  last_login: string | null;
+  created_at?: string;
+}
+
+export type PoStatus = 'pending' | 'partial' | 'received' | 'cancelled';
+export interface PurchaseOrderLine {
+  id?: string;
+  po_id?: string;
+  product_id: string | null;
+  product_name: string | null;
+  qty_ordered: number;
+  qty_received: number | null;
+  unit_price: number | null;
+}
+export interface PurchaseOrder {
+  id: string;
+  po_no: string;
+  supplier: string | null;
+  supplier_id?: string | null;
+  company: CompanyCode;
+  status: PoStatus;
+  expected_date: string | null;
+  reference: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string | null;
+  purchase_order_lines?: PurchaseOrderLine[];
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  email: string | null;
+  vat_number: string | null;
+  cr_number: string | null;
+  address: string | null;
+  notes: string | null;
+  created_at?: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contact_person: string | null;
+  phone: string | null;
+  email: string | null;
+  vat_number: string | null;
+  cr_number: string | null;
+  address: string | null;
+  payment_terms: string | null;
+  notes: string | null;
+  created_at?: string;
+}
+export interface SupplierProduct {
+  id: string;
+  supplier_id: string;
+  product_id: string;
+  supplier_code: string | null;
+  last_price: number | null;
+  lead_time_days: number | null;
+  notes: string | null;
+  updated_at: string | null;
+}
+
+export interface ProductDocument {
+  id: string;
+  product_id: string;
+  name: string;
+  type: string | null;
+  file_url: string;
+  file_size: number | null;
+  uploaded_by: string | null;
+  created_at: string;
+  products?: { name: string } | null;
+}
+export interface PhotoLibraryItem {
+  id: string;
+  name: string;
+  category: string | null;
+  file_url: string;
+  file_path: string | null;
+  uploaded_by: string | null;
+  created_at: string;
+}
+export interface ActivityEntry {
+  id: string;
+  user_id: string | null;
+  user_name: string | null;
+  user_role: string | null;
+  type: string;
+  details: string | null;
+  company: string | null;
+  product_id: string | null;
+  ref_id: string | null;
+  created_at: string;
+}

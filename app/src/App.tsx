@@ -1,0 +1,108 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
+import { AuthProvider, useAuth, usePerms } from '@/lib/auth';
+import { UIProvider } from '@/lib/ui-store';
+import { AppShell, MorePage } from '@/components/layout/AppShell';
+import { Login } from '@/features/auth/Login';
+import { Dashboard } from '@/features/dashboard/Dashboard';
+import { Inventory } from '@/features/inventory/Inventory';
+import type { Role } from '@/domain/types';
+
+const Catalogue = lazy(() => import('@/features/catalogue/Catalogue'));
+const Movements = lazy(() => import('@/features/stock/Movements'));
+const LowStock = lazy(() => import('@/features/stock/LowStock'));
+const Analysis = lazy(() => import('@/features/stock/Analysis'));
+const Quotations = lazy(() => import('@/features/quotations/Quotations'));
+const QuotationPrint = lazy(() => import('@/features/print/QuotationPrint'));
+const DeliveryNotePrint = lazy(() => import('@/features/print/DeliveryNotePrint'));
+const PoPrint = lazy(() => import('@/features/print/PoPrint'));
+const Customers = lazy(() => import('@/features/customers/Customers'));
+const PurchaseOrders = lazy(() => import('@/features/purchasing/PurchaseOrders'));
+const Suppliers = lazy(() => import('@/features/purchasing/Suppliers'));
+const SupplierDetail = lazy(() => import('@/features/purchasing/SupplierDetail'));
+const Documents = lazy(() => import('@/features/media/Documents'));
+const Photos = lazy(() => import('@/features/media/Photos'));
+const Reports = lazy(() => import('@/features/reports/Reports'));
+const Insights = lazy(() => import('@/features/reports/Insights'));
+const ActivityLog = lazy(() => import('@/features/admin/ActivityLog'));
+const Users = lazy(() => import('@/features/admin/Users'));
+const Settings = lazy(() => import('@/features/admin/Settings'));
+
+const qc = new QueryClient({
+  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
+});
+
+function Splash() {
+  return (
+    <div className="grid min-h-dvh place-items-center bg-bg">
+      <div className="flex flex-col items-center gap-4">
+        <img src="/icon.svg" alt="" className="size-14 animate-pulse rounded-2xl" />
+        <p className="text-sm font-semibold text-muted">Loading Barakah IMS…</p>
+      </div>
+    </div>
+  );
+}
+
+function PageFallback() {
+  return <div className="grid gap-3"><div className="skeleton h-8 w-56" /><div className="skeleton h-28" /><div className="skeleton h-64" /></div>;
+}
+
+function Guard({ role, children }: { role: Role; children: ReactNode }) {
+  const perms = usePerms();
+  return perms.at(role) ? <>{children}</> : <Navigate to="/" replace />;
+}
+
+function Gate() {
+  const { loading, session, profile } = useAuth();
+  if (loading) return <Splash />;
+  if (!session || !profile) return <Login />;
+  return (
+    <UIProvider>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route index element={<Dashboard />} />
+            <Route path="products" element={<Inventory />} />
+            <Route path="catalogue/:mat?/:cat?" element={<Catalogue />} />
+            <Route path="movements" element={<Movements />} />
+            <Route path="low-stock" element={<LowStock />} />
+            <Route path="analysis" element={<Analysis />} />
+            <Route path="quotations" element={<Quotations />} />
+            <Route path="quotations/:id/print" element={<QuotationPrint />} />
+            <Route path="quotations/:id/delivery-note" element={<DeliveryNotePrint />} />
+            <Route path="customers" element={<Guard role="manager"><Customers /></Guard>} />
+            <Route path="purchase-orders" element={<Guard role="manager"><PurchaseOrders /></Guard>} />
+            <Route path="purchase-orders/:id/print" element={<Guard role="manager"><PoPrint /></Guard>} />
+            <Route path="suppliers" element={<Guard role="admin"><Suppliers /></Guard>} />
+            <Route path="suppliers/:id" element={<Guard role="admin"><SupplierDetail /></Guard>} />
+            <Route path="documents" element={<Documents />} />
+            <Route path="photos" element={<Photos />} />
+            <Route path="reports" element={<Reports />} />
+            <Route path="insights" element={<Insights />} />
+            <Route path="activity" element={<Guard role="admin"><ActivityLog /></Guard>} />
+            <Route path="users" element={<Guard role="admin"><Users /></Guard>} />
+            <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
+            <Route path="more" element={<MorePage />} />
+            <Route path="mobile.html" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </UIProvider>
+  );
+}
+
+export function App() {
+  return (
+    <QueryClientProvider client={qc}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Gate />
+        </BrowserRouter>
+        <Toaster position="top-right" richColors closeButton toastOptions={{ style: { fontFamily: 'var(--font-sans)' } }} />
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
