@@ -29,9 +29,9 @@ Do one of these:
 
 Every script only *adds* things and can safely be run twice.
 
-## Step 2b: Create the main admin (admin@barakahims.com)
+## Step 2b: Create the main admin (admin@barakahgroup.com)
 
-1. Supabase → **Authentication → Users → Add user → Create new user**. Type `admin@barakahims.com`, choose the password, and tick **Auto confirm user**. If the account already exists there, use **Send password recovery** or **Reset password** on it instead.
+1. Supabase → **Authentication → Users → Add user → Create new user**. Type `admin@barakahgroup.com`, choose the password, and tick **Auto confirm user**. If the account already exists there, use **Send password recovery** or **Reset password** on it instead.
 2. Run `app/supabase/snippets/make_admin.sql` in the SQL editor. It's also under Settings → Database setup → **Make an account admin**. It makes that account an admin with access to all three companies, and can safely be run again.
 3. Sign in at **www.barakahims.com**. From now on, add and manage everyone else under **Users**.
 

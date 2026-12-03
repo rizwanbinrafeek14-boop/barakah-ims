@@ -4,7 +4,7 @@
 -- 2) Change the email below if needed, paste this into the SQL editor and click Run.
 DO $$
 DECLARE
-  target_email TEXT := 'admin@barakahims.com';
+  target_email TEXT := 'admin@barakahgroup.com';
   uid UUID;
 BEGIN
   SELECT id INTO uid FROM auth.users WHERE lower(email) = lower(target_email) LIMIT 1;
@@ -24,4 +24,4 @@ BEGIN
   RAISE NOTICE '% is now an admin with access to all companies.', target_email;
 END $$;
 
-SELECT email, full_name, role, company_access, status FROM public.profiles WHERE lower(email) = lower('admin@barakahims.com');
+SELECT email, full_name, role, company_access, status FROM public.profiles WHERE lower(email) = lower('admin@barakahgroup.com');
