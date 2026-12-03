@@ -2,27 +2,28 @@ import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { Bell, ChevronsLeft, ChevronsRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { ScanLine, Bell, ChevronsLeft, ChevronsRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
 import { cn, safeLocal } from '@/lib/utils';
+import { AppIcon, Logo } from '@/components/Logo';
 import { useProducts, useSettings } from '@/data/queries';
 import { isLowStock } from '@/domain/stock';
 import { Button } from '@/components/ui';
 import { CommandPalette } from './CommandPalette';
 import { GlobalDialogs } from '@/features/products/GlobalDialogs';
+import { useLive } from '@/lib/realtime';
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 px-2">
-      <img src="/icon.svg" alt="" className="size-9 rounded-xl shadow-soft" />
-      {!collapsed && (
+      {collapsed ? <AppIcon className="size-10" /> : (
         <div className="leading-tight">
-          <p className="text-[15px] font-extrabold tracking-tight text-white">Barakah Group</p>
-          <p className="text-[11px] font-medium text-white/50">Inventory System</p>
+          <Logo variant="white" className="h-6 w-auto" />
+          <p className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-white/45 uppercase">Inventory System</p>
         </div>
       )}
     </div>
@@ -145,6 +146,36 @@ function Notifications() {
   );
 }
 
+function OnlineNow() {
+  const { online, connected } = useLive();
+  const { profile } = useAuth();
+  const others = online.filter((u) => u.id !== profile?.id);
+  return (
+    <DM.Root>
+      <DM.Trigger asChild>
+        <button className="hidden items-center gap-1.5 rounded-xl px-2 py-1.5 hover:bg-surface-2 md:flex" aria-label="Who is online" title={connected ? 'Live sync on' : 'Live sync offline'}>
+          <span className={`size-2 rounded-full ${connected ? 'bg-ok shadow-[0_0_0_3px_var(--green-soft)]' : 'bg-line-strong'}`} />
+          <span className="flex -space-x-1.5 rtl:space-x-reverse">
+            {others.slice(0, 3).map((u) => <span key={u.id} className="grid size-6 place-items-center rounded-full border-2 border-bg bg-info text-[9px] font-bold text-white">{u.name.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase()}</span>)}
+          </span>
+          <span className="text-xs font-semibold text-muted">{connected ? (others.length ? `${others.length} online` : 'Live') : 'Offline'}</span>
+        </button>
+      </DM.Trigger>
+      <DM.Portal>
+        <DM.Content align="end" sideOffset={8} className="z-50 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+          <p className="px-2.5 py-2 text-sm font-bold text-ink">{connected ? 'Live — changes appear instantly' : 'Live sync is offline'}</p>
+          {online.map((u) => (
+            <div key={u.id} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm">
+              <span className="size-2 rounded-full bg-ok" /><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink">{u.name}{u.id === profile?.id && ' (you)'}</span><span className="block truncate text-xs text-muted">{u.page === '/' ? 'Dashboard' : u.page.replace(/^\//, '').split('/')[0].replace(/-/g, ' ')}</span></span>
+            </div>
+          ))}
+          {!connected && <p className="px-2.5 pb-2 text-xs text-muted">Run database update 006 to turn on live sync. Lists still refresh when you return to the tab.</p>}
+        </DM.Content>
+      </DM.Portal>
+    </DM.Root>
+  );
+}
+
 const MOBILE_TABS = [
   { to: '/', key: 'home', icon: LayoutDashboard },
   { to: '/products', key: 'inventory', icon: Package },
@@ -168,7 +199,7 @@ export function AppShell() {
   }, [setPaletteOpen]);
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
 
-  const isPrint = loc.pathname.includes('/print') || loc.pathname.includes('/delivery-note');
+  const isPrint = loc.pathname.includes('/print') || loc.pathname.includes('/delivery-note') || loc.pathname === '/labels' || loc.pathname === '/catalogue-print';
   if (isPrint) return <Outlet />;
 
   return (
@@ -185,12 +216,14 @@ export function AppShell() {
       <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-200', collapsed ? 'lg:ps-[76px]' : 'lg:ps-[256px]')}>
         {/* Top bar */}
         <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
-          <img src="/icon.svg" alt="" className="size-8 rounded-lg lg:hidden" />
+          <AppIcon className="size-9 rounded-lg lg:hidden" />
           <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 text-sm text-muted shadow-soft transition hover:border-line-strong sm:max-w-md">
             <Search className="size-4 shrink-0" /><span className="truncate">Search products, codes, pages…</span>
             <kbd className="ms-auto hidden rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] sm:block">Ctrl K</kbd>
           </button>
           <div className="ms-auto flex items-center gap-1">
+            <OnlineNow />
+            <Button variant="ghost" size="icon" aria-label="Scan barcode" title="Scan a QR label or barcode" onClick={() => open({ kind: 'scan' })}><ScanLine /></Button>
             {perms.canEdit && <Button variant="primary" size="sm" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Product</Button>}
             <Notifications />
             <UserMenu />

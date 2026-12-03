@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink } from 'lucide-react';
+import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
 import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
@@ -16,6 +16,8 @@ import sql002 from '../../../../supabase/migrations/002_suppliers.sql?raw';
 import sql003 from '../../../../supabase/migrations/003_movements_backfill.sql?raw';
 import sql004 from '../../../../supabase/migrations/004_doc_numbers.sql?raw';
 import sql005 from '../../../../supabase/migrations/005_security.sql?raw';
+import sql006 from '../../../../supabase/migrations/006_invoices_realtime.sql?raw';
+import makeAdminSql from '../../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
 
@@ -164,6 +166,8 @@ const MIGRATIONS = [
     check: async () => { const r = await sb.from('stock_movements').select('id', { count: 'exact', head: true }).is('qty', null).not('qty_change', 'is', null); return !r.error && (r.count ?? 0) === 0; } },
   { id: '004', title: 'Running document numbers', why: 'Quotations and POs get numbers like QT-BV-2026-0001 that can never clash.', sql: sql004,
     check: async () => { const r = await sb.rpc('next_doc_no', { p_prefix: 'invalid' }); return !!r.error && /Invalid prefix/i.test(r.error.message); } },
+  { id: '006', title: 'Tax invoices & live sync', why: 'Adds the invoices table (ZATCA QR invoices) and turns on instant updates across every open screen.', sql: sql006,
+    check: async () => !(await sb.from('invoices').select('id').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
@@ -185,7 +189,7 @@ function DatabaseSetup() {
         <ol className="mt-2 list-decimal space-y-1 ps-5">
           <li>Take a backup first (Backup tab, or Supabase → Database → Backups).</li>
           <li>Click <b>Copy SQL</b> on an update below that isn’t done yet.</li>
-          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order (001 → 005).</li>
+          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order: 001 → 004, then 006. Run 005 last, after everyone uses the new app.</li>
           <li>Come back and press <b>Check again</b>.</li>
         </ol>
         <p className="mt-2 text-xs text-muted">Every script only adds tables, columns and rules. None of them deletes or rewrites your data, and each can safely be run twice.</p>
@@ -194,6 +198,7 @@ function DatabaseSetup() {
           <Button size="sm" loading={checking} onClick={check}>Check again</Button>
         </div>
       </Card>
+      <MakeAdmin />
       {MIGRATIONS.map((m) => {
         const st = status[m.id];
         return (
@@ -212,7 +217,30 @@ function DatabaseSetup() {
   );
 }
 
-const BACKUP_TABLES = ['products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
+/** SQL that promotes an existing sign-in account to admin. Never contains a password. */
+export function makeAdminSqlFor(email: string): string {
+  const safe = email.trim().toLowerCase().replace(/'/g, "''");
+  return makeAdminSql.replaceAll("'admin@barakahims.com'", `'${safe}'`);
+}
+const EMAIL_RE = /^[^\s@']+@[^\s@']+\.[^\s@']+$/;
+
+function MakeAdmin() {
+  const [email, setEmail] = useState('admin@barakahims.com');
+  const ok = EMAIL_RE.test(email.trim());
+  return (
+    <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
+      <ShieldCheck className="size-6 shrink-0 text-gold sm:mb-2" />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold text-ink">Make an account admin</p>
+        <p className="mt-0.5 mb-2 text-[13px] text-muted">First create the account in Supabase → Authentication → Users → <b>Add user</b> (set the password there and tick “Auto confirm user”). Then copy this SQL and run it in the SQL editor.</p>
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Admin email" className="max-w-sm" />
+      </div>
+      <Button disabled={!ok} onClick={() => { void navigator.clipboard.writeText(makeAdminSqlFor(email)); toast.success(`SQL for ${email.trim()} copied — paste it in the Supabase SQL editor`); }}><Copy />Copy SQL</Button>
+    </Card>
+  );
+}
+
+const BACKUP_TABLES = ['invoices', 'products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
 
 function Backup() {
   const [busy, setBusy] = useState(false);

@@ -7,7 +7,8 @@ type DialogState =
   | { kind: 'product-detail'; id: string }
   | { kind: 'stock-update'; id: string }
   | { kind: 'transfer'; productId?: string }
-  | { kind: 'movement'; productId?: string };
+  | { kind: 'movement'; productId?: string }
+  | { kind: 'scan' };
 
 interface UI { dialog: DialogState; open(d: DialogState): void; close(): void; paletteOpen: boolean; setPaletteOpen(v: boolean): void }
 const Ctx = createContext<UI | null>(null);

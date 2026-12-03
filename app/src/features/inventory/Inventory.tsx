@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { CheckSquare, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
+import { QrCode, BookOpen, CheckSquare, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
@@ -29,6 +29,7 @@ export function Inventory() {
   const { open } = useUI();
   const invalidate = useInvalidate();
   const [params, setParams] = useSearchParams();
+  const nav = useNavigate();
   const threshold = settings?.lowStockThreshold ?? 10;
 
   const [q, setQ] = useState(params.get('q') || '');
@@ -95,7 +96,8 @@ export function Inventory() {
             { label: 'Duplicates', icon: Copy, onClick: () => setDups(true), show: perms.isAdmin },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
-            { label: selecting ? 'Done selecting' : 'Select', icon: CheckSquare, onClick: () => { setSelecting((x) => !x); setSel(new Set()); }, show: perms.isAdmin },
+            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(mat && { material: mat }), ...(cat && { category: cat }), ...(q && { q }) })}`) },
+            { label: selecting ? 'Done selecting' : 'Select', icon: CheckSquare, onClick: () => { setSelecting((x) => !x); setSel(new Set()); }, show: perms.canEdit },
           ]}
           primary={perms.canEdit && <Button variant="primary" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>} />} />
 
@@ -117,8 +119,9 @@ export function Inventory() {
           <Button size="sm" variant="ghost" onClick={() => setSel(new Set(filtered.map((p) => p.id)))}>Select all {formatNum(filtered.length)}</Button>
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
-            <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Edit category</Button>
-            <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>
+            <Button size="sm" disabled={!sel.size} onClick={() => nav(`/labels?ids=${[...sel].join(',')}`)}><QrCode />Labels</Button>
+            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Edit category</Button>}
+            {perms.isAdmin && <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>}
           </div>
         </div>
       )}

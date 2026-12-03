@@ -2,6 +2,10 @@
 Options -MultiViews -Indexes
 RewriteEngine On
 
+# barakahims.com → www.barakahims.com (one address for bookmarks and sign-ins)
+RewriteCond %{HTTP_HOST} ^barakahims\.com$ [NC]
+RewriteRule ^ https://www.barakahims.com%{REQUEST_URI} [L,R=301]
+
 # Always use HTTPS
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !https

@@ -1,34 +1,74 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { Button, Checkbox, Select } from '@/components/ui';
+import { Button, Select } from '@/components/ui';
+import { safeLocal } from '@/lib/utils';
 import { useSettings } from '@/data/queries';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_NAMES, companyInfo, type CompanyInfo } from '@/domain/companies';
+
+/**
+ * Official letterhead pages (rendered from the company PDFs in /brand). `top` / `bottom` are the
+ * header and footer bands measured on each page; content is kept between them on every printed page.
+ */
+export const LETTERHEADS: Record<CompanyCode, { src: string; top: string; bottom: string }> = {
+  bv: { src: '/letterheads/bv.jpg', top: '49mm', bottom: '26mm' },
+  is: { src: '/letterheads/is.jpg', top: '55mm', bottom: '24mm' },
+  sw: { src: '/letterheads/sw.jpg', top: '57mm', bottom: '27mm' },
+};
+
+type Paper = 'letterhead' | 'uploaded' | 'plain';
+const PaperCtx = createContext<Paper>('letterhead');
+export const usePaper = () => useContext(PaperCtx);
 
 /** Screen toolbar + A4 sheet. Children receive the chosen company's letterhead info. */
 export function PrintLayout({ defaultCompany, title, children }: { defaultCompany: CompanyCode; title: string; children(info: CompanyInfo, co: CompanyCode): ReactNode }) {
   const nav = useNavigate();
   const { data: settings } = useSettings();
   const [co, setCo] = useState<CompanyCode>(defaultCompany);
-  const [useLetterhead, setUseLetterhead] = useState(false);
+  const [paper, setPaper] = useState<Paper>(() => (safeLocal('bims_paper') as Paper) || 'letterhead');
   const info = companyInfo(co, settings?.company[co]);
-  const letterhead = settings?.letterheadUrl;
+  const uploaded = settings?.letterheadUrl;
+  const mode: Paper = paper === 'uploaded' && !uploaded ? 'letterhead' : paper;
+  const lh = LETTERHEADS[co];
+  const font = { fontFamily: '"Plus Jakarta Sans","IBM Plex Sans Arabic",Arial,sans-serif' };
   return (
-    <div className="min-h-dvh bg-surface-3 pb-10 print:bg-white print:pb-0">
-      <title>{title}</title>
-      <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
-        <Button variant="ghost" onClick={() => nav(-1)}><ArrowLeft className="rtl:rotate-180" />Back</Button>
-        <span className="text-sm text-muted">Print as</span>
-        <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-48">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
-        {letterhead && <Checkbox checked={useLetterhead} onChange={setUseLetterhead} label="Use uploaded letterhead" />}
-        <Button variant="primary" className="ms-auto" onClick={() => window.print()}><Printer />Print / Save PDF</Button>
+    <PaperCtx.Provider value={mode}>
+      <div className="min-h-dvh bg-surface-3 pb-10 print:bg-white print:pb-0">
+        <title>{title}</title>
+        {mode === 'letterhead' && <style>{'@media print { @page { size: A4; margin: 0; } }'}</style>}
+        <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
+          <Button variant="ghost" onClick={() => nav(-1)}><ArrowLeft className="rtl:rotate-180" />Back</Button>
+          <span className="text-sm text-muted">Print as</span>
+          <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-48" aria-label="Print as">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
+          <span className="text-sm text-muted">Paper</span>
+          <Select value={mode} onChange={(e) => { setPaper(e.target.value as Paper); safeLocal('bims_paper', e.target.value); }} className="w-52" aria-label="Paper">
+            <option value="letterhead">Company letterhead</option>
+            {uploaded && <option value="uploaded">Uploaded letterhead</option>}
+            <option value="plain">Plain paper (printed header)</option>
+          </Select>
+          <Button variant="primary" className="ms-auto" onClick={() => window.print()}><Printer />Print / Save PDF</Button>
+        </div>
+
+        {mode === 'letterhead' ? (
+          <div className="print-root relative mx-auto mt-6 w-[210mm] max-w-full bg-white text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0 print:w-auto"
+            style={{ ...font, minHeight: '297mm', backgroundImage: `url(${lh.src})`, backgroundSize: '210mm 297mm', backgroundRepeat: 'repeat-y' }}>
+            {/* Repeats on every printed page (position: fixed in print). */}
+            <img src={lh.src} alt="" data-letterhead={co} className="pointer-events-none absolute inset-x-0 top-0 hidden h-[297mm] w-[210mm] print:fixed print:block" />
+            <table className="relative w-full border-collapse">
+              <thead><tr><td style={{ height: lh.top, padding: 0 }} /></tr></thead>
+              <tfoot><tr><td style={{ height: lh.bottom, padding: 0 }} /></tr></tfoot>
+              <tbody><tr><td style={{ padding: '0 14mm' }}>{children(info, co)}</td></tr></tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="print-root mx-auto mt-6 w-full max-w-[210mm] bg-white px-[14mm] py-[12mm] text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0" style={{ ...font, minHeight: '297mm' }}>
+            {mode === 'uploaded' && uploaded ? <img src={uploaded} alt="" className="mb-4 w-full" /> : <Letterhead info={info} />}
+            {children(info, co)}
+          </div>
+        )}
       </div>
-      <div className="print-root mx-auto mt-6 w-full max-w-[210mm] bg-white px-[14mm] py-[12mm] text-[12px] leading-relaxed text-[#111] shadow-pop print:mt-0" style={{ minHeight: '297mm', fontFamily: '"Plus Jakarta Sans","IBM Plex Sans Arabic",Arial,sans-serif' }}>
-        {useLetterhead && letterhead ? <img src={letterhead} alt="" className="mb-4 w-full" /> : <Letterhead info={info} />}
-        {children(info, co)}
-      </div>
-    </div>
+    </PaperCtx.Provider>
   );
 }
 
@@ -77,10 +117,11 @@ export function InfoGrid({ rows }: { rows: [string, ReactNode][] }) {
 }
 
 export function PrintFooter({ info, children }: { info: CompanyInfo; children?: ReactNode }) {
+  const paper = usePaper();
   return (
     <footer className="mt-8 break-inside-avoid">
       {children}
-      <p className="mt-6 border-t border-[#ddd] pt-2 text-center text-[9.5px] text-[#777]">{info.address} · {info.addressAr}</p>
+      {paper !== 'letterhead' && <p className="mt-6 border-t border-[#ddd] pt-2 text-center text-[9.5px] text-[#777]">{info.address} · {info.addressAr}</p>}
     </footer>
   );
 }
