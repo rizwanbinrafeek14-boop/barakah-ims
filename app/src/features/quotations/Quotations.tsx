@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { Check, FileText, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Send, Trash2, Truck, X, Ban } from 'lucide-react';
+import { ReceiptText, Check, FileText, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Send, Trash2, Truck, X, Ban } from 'lucide-react';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, FilterPanel, PageHeader, SearchInput, Select, Skeleton, Table, Td } from '@/components/ui';
 import { CompanyTag, QuotStatusBadge } from '@/components/shared';
 import { useCustomers, useInvalidate, useProducts, useQuotations, useSettings, qk } from '@/data/queries';
@@ -15,6 +15,7 @@ import { formatSAR, lineTotal } from '@/domain/money';
 import { errMsg, fmtDate } from '@/lib/utils';
 import { QuotationEditor } from './QuotationEditor';
 import { openWhatsApp, whatsappText } from './whatsapp';
+import { CreateInvoiceDialog } from '@/features/invoices/CreateInvoiceDialog';
 
 export default function Quotations() {
   const { data: quotations = [], isLoading } = useQuotations();
@@ -32,6 +33,7 @@ export default function Quotations() {
   const [viewing, setViewing] = useState<Quotation | null>(null);
   const [deleting, setDeleting] = useState<Quotation | null>(null);
   const [busy, setBusy] = useState(false);
+  const [invoicing, setInvoicing] = useState<Quotation | null>(null);
   const pmap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const vatRate = settings?.vatRate ?? 15;
 
@@ -80,6 +82,7 @@ export default function Quotations() {
       { label: 'Print quotation', icon: Printer, on: () => nav(`/quotations/${x.id}/print`), show: true },
       { label: 'Delivery note', icon: Truck, on: () => nav(`/quotations/${x.id}/delivery-note`), show: true },
       { label: 'Share on WhatsApp', icon: MessageCircle, on: () => share(x), show: true },
+      { label: 'Issue tax invoice', icon: ReceiptText, on: () => setInvoicing(x), show: perms.canEdit && (s === 'accepted' || s === 'sent') },
       { label: 'Edit', icon: Pencil, on: () => setEditing(x), show: perms.canEdit && (s === 'draft' || s === 'sent' || perms.isAdmin) },
       { label: 'Mark sent', icon: Send, on: () => setStatus(x, 'sent'), show: perms.canEdit && s === 'draft' },
       { label: 'Mark accepted', icon: Check, on: () => setStatus(x, 'accepted'), show: perms.canEdit && (s === 'sent' || s === 'draft') },
@@ -141,6 +144,7 @@ export default function Quotations() {
           )}
       </Card>
 
+      {invoicing && <CreateInvoiceDialog quotation={invoicing} onClose={() => setInvoicing(null)} />}
       {editing && <QuotationEditor open onClose={() => setEditing(null)} quotation={editing === 'new' ? undefined : editing} />}
 
       {viewing && (

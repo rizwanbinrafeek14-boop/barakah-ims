@@ -8,7 +8,7 @@ const en = {
     dashboard: 'Dashboard', inventory: 'Products', catalogue: 'Catalogue', movements: 'Stock Movements', transfer: 'Stock Transfer',
     lowStock: 'Low Stock', analysis: 'Movement Analysis', quotations: 'Quotations', customers: 'Customers',
     purchaseOrders: 'Purchase Orders', suppliers: 'Suppliers', documents: 'Documents', reports: 'Reports', insights: 'Insights',
-    activity: 'Activity Log', users: 'Users', settings: 'Settings', photos: 'Photo Library', stock: 'Stock', more: 'More', home: 'Home', alerts: 'Alerts',
+    activity: 'Activity Log', users: 'Users', settings: 'Settings', photos: 'Photo Library', stockCount: 'Stock Count', invoices: 'Tax Invoices', stock: 'Stock', more: 'More', home: 'Home', alerts: 'Alerts',
   },
   common: {
     search: 'Search…', add: 'Add', save: 'Save', cancel: 'Cancel', delete: 'Delete', edit: 'Edit', close: 'Close', refresh: 'Refresh',
@@ -26,7 +26,7 @@ const ar: typeof en = {
     dashboard: 'لوحة التحكم', inventory: 'المنتجات', catalogue: 'الكتالوج', movements: 'حركات المخزون', transfer: 'تحويل مخزون',
     lowStock: 'مخزون منخفض', analysis: 'تحليل الحركة', quotations: 'عروض الأسعار', customers: 'العملاء',
     purchaseOrders: 'أوامر الشراء', suppliers: 'الموردون', documents: 'المستندات', reports: 'التقارير', insights: 'رؤى',
-    activity: 'سجل النشاط', users: 'المستخدمون', settings: 'الإعدادات', photos: 'مكتبة الصور', stock: 'المخزون', more: 'المزيد', home: 'الرئيسية', alerts: 'تنبيهات',
+    activity: 'سجل النشاط', users: 'المستخدمون', settings: 'الإعدادات', photos: 'مكتبة الصور', stockCount: 'جرد المخزون', invoices: 'الفواتير الضريبية', stock: 'المخزون', more: 'المزيد', home: 'الرئيسية', alerts: 'تنبيهات',
   },
   common: {
     search: 'بحث…', add: 'إضافة', save: 'حفظ', cancel: 'إلغاء', delete: 'حذف', edit: 'تعديل', close: 'إغلاق', refresh: 'تحديث',

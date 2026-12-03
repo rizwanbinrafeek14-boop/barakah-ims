@@ -4,8 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth, usePerms } from '@/lib/auth';
 import { UIProvider } from '@/lib/ui-store';
+import { LiveProvider } from '@/lib/realtime';
 import { AppShell, MorePage } from '@/components/layout/AppShell';
 import { Login } from '@/features/auth/Login';
+import { AppIcon } from '@/components/Logo';
 import { Dashboard } from '@/features/dashboard/Dashboard';
 import { Inventory } from '@/features/inventory/Inventory';
 import type { Role } from '@/domain/types';
@@ -29,6 +31,11 @@ const Insights = lazy(() => import('@/features/reports/Insights'));
 const ActivityLog = lazy(() => import('@/features/admin/ActivityLog'));
 const Users = lazy(() => import('@/features/admin/Users'));
 const Settings = lazy(() => import('@/features/admin/Settings'));
+const Labels = lazy(() => import('@/features/scan/Labels'));
+const StockCount = lazy(() => import('@/features/scan/StockCount'));
+const Invoices = lazy(() => import('@/features/invoices/Invoices'));
+const InvoicePrint = lazy(() => import('@/features/print/InvoicePrint'));
+const CataloguePrint = lazy(() => import('@/features/print/CataloguePrint'));
 
 const qc = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -38,7 +45,7 @@ function Splash() {
   return (
     <div className="grid min-h-dvh place-items-center bg-bg">
       <div className="flex flex-col items-center gap-4">
-        <img src="/icon.svg" alt="" className="size-14 animate-pulse rounded-2xl" />
+        <AppIcon className="size-16 animate-pulse rounded-2xl" />
         <p className="text-sm font-semibold text-muted">Loading Barakah IMS…</p>
       </div>
     </div>
@@ -60,6 +67,7 @@ function Gate() {
   if (!session || !profile) return <Login />;
   return (
     <UIProvider>
+      <LiveProvider>
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route element={<AppShell />}>
@@ -84,12 +92,18 @@ function Gate() {
             <Route path="activity" element={<Guard role="admin"><ActivityLog /></Guard>} />
             <Route path="users" element={<Guard role="admin"><Users /></Guard>} />
             <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
+            <Route path="labels" element={<Labels />} />
+            <Route path="stock-count" element={<Guard role="manager"><StockCount /></Guard>} />
+            <Route path="invoices" element={<Invoices />} />
+            <Route path="invoices/:id/print" element={<InvoicePrint />} />
+            <Route path="catalogue-print" element={<CataloguePrint />} />
             <Route path="more" element={<MorePage />} />
             <Route path="mobile.html" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </Suspense>
+      </LiveProvider>
     </UIProvider>
   );
 }

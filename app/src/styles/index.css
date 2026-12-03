@@ -119,6 +119,8 @@ body {
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  tr, img { break-inside: avoid; }
   .no-print { display: none !important; }
   .print-root { box-shadow: none !important; margin: 0 !important; max-width: none !important; }
 }

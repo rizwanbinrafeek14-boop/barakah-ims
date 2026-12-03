@@ -106,6 +106,8 @@ describe('status + companies', () => {
   it('settings override letterhead', () => {
     expect(companyInfo('bv', { name: 'Barakah Valves Co', cr: '111' }).nameEn).toBe('BARAKAH VALVES CO');
     expect(companyInfo('is').cr).toBe('2051162001');
+    expect(companyInfo('bv').cr).toBe('2051234523');
+    expect(companyInfo('bv').license).toBe('124074310150644');
   });
 });
 
@@ -129,5 +131,17 @@ describe('excel import heuristics', () => {
     expect(parseQty('abc')).toBe(0);
     expect(splitThree(10)).toEqual([4, 3, 3]);
     expect(splitThree(2)).toEqual([1, 1, 0]);
+  });
+});
+
+import { zatcaTLV } from './zatca';
+describe('ZATCA QR', () => {
+  it('matches the reference TLV encoding', () => {
+    expect(zatcaTLV({ seller: 'Bobs Records', vatNumber: '310122393500003', timestamp: '2022-04-25T15:30:00Z', total: 1000, vat: 150 }))
+      .toBe('AQxCb2JzIFJlY29yZHMCDzMxMDEyMjM5MzUwMDAwMwMUMjAyMi0wNC0yNVQxNTozMDowMFoEBzEwMDAuMDAFBjE1MC4wMA==');
+  });
+  it('counts UTF-8 bytes for Arabic names', () => {
+    const b = atob(zatcaTLV({ seller: 'شركة', vatNumber: '3', timestamp: 't', total: 1, vat: 0 }));
+    expect(b.charCodeAt(0)).toBe(1); expect(b.charCodeAt(1)).toBe(8); // 4 Arabic letters × 2 bytes
   });
 });

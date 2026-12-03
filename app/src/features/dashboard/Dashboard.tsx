@@ -12,6 +12,9 @@ import { formatNum, formatSAR } from '@/domain/money';
 import { useAuth, usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { relTime } from '@/lib/utils';
+import { InstallBanner } from '@/lib/install';
+import { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 
@@ -23,6 +26,8 @@ export function Dashboard() {
   const movements = useMovements();
   const quotations = useQuotations();
   const { data: settings } = useSettings();
+  const [params, setParams] = useSearchParams();
+  useEffect(() => { if (params.get('scan')) { open({ kind: 'scan' }); setParams({}, { replace: true }); } }, [params, open, setParams]);
   const threshold = settings?.lowStockThreshold ?? 10;
   const ps = useMemo(() => products.data || [], [products.data]);
   const loading = products.isLoading;
@@ -55,6 +60,7 @@ export function Dashboard() {
 
   return (
     <div className="grid gap-5">
+      <InstallBanner />
       <PageHeader title={`${greeting()}, ${(profile?.full_name || profile?.username || '').split(' ')[0]}`} subtitle="Here’s what’s happening across your companies today."
         actions={perms.canEdit && <div className="hidden gap-2 sm:flex">
           <Button onClick={() => open({ kind: 'movement' })}><ArrowDownLeft />Record movement</Button>

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, LayoutGrid, ArrowLeftRight, Repeat, TriangleAlert, Activity, FileText, Users, ShoppingCart,
-  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, type LucideIcon,
+  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/domain/types';
 
@@ -17,6 +17,7 @@ export const NAV: NavGroup[] = [
     { key: 'catalogue', to: '/catalogue', icon: LayoutGrid },
     { key: 'movements', to: '/movements', icon: ArrowLeftRight },
     { key: 'transfer', action: 'transfer', icon: Repeat, role: 'manager' },
+    { key: 'stockCount', to: '/stock-count', icon: ScanLine, role: 'manager' },
     { key: 'lowStock', to: '/low-stock', icon: TriangleAlert },
     { key: 'analysis', to: '/analysis', icon: Activity },
     { key: 'documents', to: '/documents', icon: FolderOpen },
@@ -24,6 +25,7 @@ export const NAV: NavGroup[] = [
   ] },
   { key: 'sales', items: [
     { key: 'quotations', to: '/quotations', icon: FileText },
+    { key: 'invoices', to: '/invoices', icon: ReceiptText },
     { key: 'customers', to: '/customers', icon: Users, role: 'manager' },
   ] },
   { key: 'procurement', items: [

@@ -178,3 +178,26 @@ export interface ActivityEntry {
   ref_id: string | null;
   created_at: string;
 }
+
+export interface InvoiceLine { product_id: string | null; desc: string; code: string | null; qty: number; unit: string; unit_price: number; total: number }
+export interface Invoice {
+  id: string;
+  inv_no: string;
+  quotation_id: string | null;
+  company: CompanyCode;
+  client: string;
+  client_vat: string | null;
+  client_address: string | null;
+  customer_id: string | null;
+  issued_at: string;
+  lines: InvoiceLine[];
+  subtotal: number;
+  vat: number;
+  total: number;
+  vat_rate: number;
+  status: 'issued' | 'paid' | 'void';
+  stock_deducted: boolean;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
