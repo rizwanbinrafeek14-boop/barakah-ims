@@ -11,13 +11,13 @@ import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
 import { CATALOGUE_MATERIALS, CATEGORIES, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
-import sql001 from '../../../../supabase/migrations/001_po_customers.sql?raw';
-import sql002 from '../../../../supabase/migrations/002_suppliers.sql?raw';
-import sql003 from '../../../../supabase/migrations/003_movements_backfill.sql?raw';
-import sql004 from '../../../../supabase/migrations/004_doc_numbers.sql?raw';
-import sql005 from '../../../../supabase/migrations/005_security.sql?raw';
-import sql006 from '../../../../supabase/migrations/006_invoices_realtime.sql?raw';
-import makeAdminSql from '../../../../supabase/snippets/make_admin.sql?raw';
+import sql001 from '../../../supabase/migrations/001_po_customers.sql?raw';
+import sql002 from '../../../supabase/migrations/002_suppliers.sql?raw';
+import sql003 from '../../../supabase/migrations/003_movements_backfill.sql?raw';
+import sql004 from '../../../supabase/migrations/004_doc_numbers.sql?raw';
+import sql005 from '../../../supabase/migrations/005_security.sql?raw';
+import sql006 from '../../../supabase/migrations/006_invoices_realtime.sql?raw';
+import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
 

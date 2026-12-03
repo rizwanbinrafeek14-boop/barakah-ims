@@ -31,4 +31,4 @@ node e2e/flows.mjs                       # all flows must pass
 node e2e/shots.mjs /tmp/shots / /products  # screenshots at desktop + phone sizes
 ```
 
-The migrations have their own test, run against a throwaway local Postgres: `bash ../supabase/test/run.sh`.
+The migrations have their own test, run against a throwaway local Postgres: `bash supabase/test/run.sh`.

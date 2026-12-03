@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: bash supabase/test/run.sh   — builds a throwaway Postgres DB that mimics the live schema,
+# Usage: bash app/supabase/test/run.sh   — builds a throwaway Postgres DB that mimics the live schema,
 # runs every migration twice, and checks data is untouched and the security rules behave.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; MIG="$HERE/../migrations"
