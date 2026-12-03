@@ -94,3 +94,28 @@ Sign in on the new address and tick off each item:
 - **“… needs a one-time database update”:** run the matching SQL from Settings → Database setup.
 - **Rolling back the website:** in GitHub Actions, re-run the last good deployment. Your data is unaffected because it lives in Supabase.
 - **A database update errored:** nothing was half-changed. Fix the cause (usually a typo while pasting) and run it again.
+
+---
+
+### Hostinger "Deployments" (Git-connected hosting)
+
+If you connected the GitHub repo in hPanel → Websites → barakahims.com → **Deployments**, use these settings. Then the FTP workflow isn't needed.
+
+| Setting | Value |
+|---|---|
+| Branch | `main` |
+| Root / app directory | `app` |
+| Install + build command | `npm ci && npm run build` |
+| Output / publish directory | `dist` |
+| Node version | 22 |
+
+The build downloads the Excel library from `cdn.sheetjs.com`, which is SheetJS's official, patched release. Hostinger and GitHub can both reach it.
+
+### Hostinger security scanner
+
+**Security → Vulnerabilities** reads `app/package-lock.json`. As of this version `npm audit` reports **0 vulnerabilities**:
+
+- `glob` and `minimatch` are pinned to patched versions through `overrides` in `app/package.json`. They are only used while building, never in the browser.
+- `xlsx` comes from SheetJS's official 0.20.3 build.
+
+After each deploy, press **Scan again** in hPanel. If a new alert appears later, run `npm audit` inside `app/` to see which package it comes from.

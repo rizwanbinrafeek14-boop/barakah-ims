@@ -36,10 +36,14 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
     try {
       const XLSX = await import('xlsx');
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const data = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: '' });
-      const det = detectColumns(data);
-      if (!det) { setErr('Could not find a "Name" or "Description" column in the first 30 rows. Add a header row and try again.'); return; }
+      // Use the first sheet that has a product header (exports from this app start with a "Summary" sheet)
+      let data: unknown[][] = []; let det: ReturnType<typeof detectColumns> = null;
+      for (const name of wb.SheetNames) {
+        const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, blankrows: false, defval: '' });
+        const d = detectColumns(rows);
+        if (d) { data = rows; det = d; break; }
+      }
+      if (!det) { setErr('Could not find a "Name" or "Description" column in the first 30 rows of any sheet. Add a header row and try again.'); return; }
       const c = det.cols;
       const get = (r: unknown[], k: keyof typeof c) => (c[k] === undefined ? '' : String(r[c[k]!] ?? '').trim());
       const out: Row[] = [];
@@ -100,7 +104,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !busy) { reset(); onClose(); } }} size="xl" title="Import products from Excel"
-      description="Reads the first sheet. Columns are detected from the header row (Description, Code, Size, Qty, Unit, Material, Brand, Price)."
+      description="Reads the first sheet with a product header. Columns are detected from the header row (Description, Code, Size, Qty, Unit, Material, Brand, Price)."
       footer={rows.length ? <>
         <Button onClick={reset} disabled={busy}>Choose another file</Button>
         <Button variant="primary" loading={busy} disabled={!chosen.length} onClick={save}>{busy ? `Importing… ${progress}%` : `Import ${chosen.length} products`}</Button>
