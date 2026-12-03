@@ -213,6 +213,17 @@ await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.getByRole('heading', { name: 'Product catalogue · CS' }).waitFor();
 });
 
+await flow('make-admin SQL contains the email and no password', async ({ page, db }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(BASE + '/settings?tab=database');
+  await page.getByLabel('Admin email').fill('boss@barakahims.com');
+  await page.getByText('Make an account admin').locator('..').locator('..').getByRole('button', { name: 'Copy SQL' }).click();
+  const sql = await page.evaluate(() => navigator.clipboard.readText());
+  assert.match(sql, /target_email TEXT := 'boss@barakahims\.com'/);
+  assert.doesNotMatch(sql, /password\s*[:=]|encrypted_password|crypt\(/i);
+  void db;
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);

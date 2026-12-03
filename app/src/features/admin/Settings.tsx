@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink } from 'lucide-react';
+import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
 import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
@@ -17,6 +17,7 @@ import sql003 from '../../../../supabase/migrations/003_movements_backfill.sql?r
 import sql004 from '../../../../supabase/migrations/004_doc_numbers.sql?raw';
 import sql005 from '../../../../supabase/migrations/005_security.sql?raw';
 import sql006 from '../../../../supabase/migrations/006_invoices_realtime.sql?raw';
+import makeAdminSql from '../../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
 
@@ -197,6 +198,7 @@ function DatabaseSetup() {
           <Button size="sm" loading={checking} onClick={check}>Check again</Button>
         </div>
       </Card>
+      <MakeAdmin />
       {MIGRATIONS.map((m) => {
         const st = status[m.id];
         return (
@@ -212,6 +214,29 @@ function DatabaseSetup() {
         );
       })}
     </div>
+  );
+}
+
+/** SQL that promotes an existing sign-in account to admin. Never contains a password. */
+export function makeAdminSqlFor(email: string): string {
+  const safe = email.trim().toLowerCase().replace(/'/g, "''");
+  return makeAdminSql.replaceAll("'admin@barakahims.com'", `'${safe}'`);
+}
+const EMAIL_RE = /^[^\s@']+@[^\s@']+\.[^\s@']+$/;
+
+function MakeAdmin() {
+  const [email, setEmail] = useState('admin@barakahims.com');
+  const ok = EMAIL_RE.test(email.trim());
+  return (
+    <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
+      <ShieldCheck className="size-6 shrink-0 text-gold sm:mb-2" />
+      <div className="min-w-0 flex-1">
+        <p className="font-bold text-ink">Make an account admin</p>
+        <p className="mt-0.5 mb-2 text-[13px] text-muted">First create the account in Supabase → Authentication → Users → <b>Add user</b> (set the password there and tick “Auto confirm user”). Then copy this SQL and run it in the SQL editor.</p>
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Admin email" className="max-w-sm" />
+      </div>
+      <Button disabled={!ok} onClick={() => { void navigator.clipboard.writeText(makeAdminSqlFor(email)); toast.success(`SQL for ${email.trim()} copied — paste it in the Supabase SQL editor`); }}><Copy />Copy SQL</Button>
+    </Card>
   );
 }
 

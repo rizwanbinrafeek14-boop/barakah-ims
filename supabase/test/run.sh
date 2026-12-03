@@ -21,5 +21,6 @@ done
 AFTER=$(snapshot); echo "after:  $AFTER"
 [ "$BEFORE" = "$AFTER" ] || { echo "FAIL: row counts / quantities changed"; exit 1; }
 $PSQL -f "$HERE/assertions.sql"
+$PSQL -f "$HERE/make_admin_test.sql"
 echo "ALL MIGRATION CHECKS PASSED"
 dropdb $DB
