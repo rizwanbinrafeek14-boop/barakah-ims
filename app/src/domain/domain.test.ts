@@ -106,6 +106,8 @@ describe('status + companies', () => {
   it('settings override letterhead', () => {
     expect(companyInfo('bv', { name: 'Barakah Valves Co', cr: '111' }).nameEn).toBe('BARAKAH VALVES CO');
     expect(companyInfo('is').cr).toBe('2051162001');
+    expect(companyInfo('bv').cr).toBe('2051234523');
+    expect(companyInfo('bv').license).toBe('124074310150644');
   });
 });
 

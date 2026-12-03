@@ -40,7 +40,8 @@ export default function InvoicePrint() {
           </div>
           <InfoGrid rows={[
             ['Seller · البائع', info.nameEn], ['Invoice date', fmtDate(inv.issued_at, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
-            ['Seller VAT', info.vat], ['Buyer · المشتري', inv.client],
+            ['Seller VAT', info.vat], ['Seller C.R.', info.cr + (info.license ? ` · Lic. ${info.license}` : '')],
+            ['Buyer · المشتري', inv.client],
             ['Buyer VAT', inv.client_vat], ['Buyer address', inv.client_address],
           ]} />
           <table className="mt-4 w-full border-collapse text-[11px]">

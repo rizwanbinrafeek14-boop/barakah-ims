@@ -9,6 +9,7 @@ import { useUI } from '@/lib/ui-store';
 import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
 import { cn, safeLocal } from '@/lib/utils';
+import { AppIcon, Logo } from '@/components/Logo';
 import { useProducts, useSettings } from '@/data/queries';
 import { isLowStock } from '@/domain/stock';
 import { Button } from '@/components/ui';
@@ -19,11 +20,10 @@ import { useLive } from '@/lib/realtime';
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
     <div className="flex items-center gap-2.5 px-2">
-      <img src="/icon.svg" alt="" className="size-9 rounded-xl shadow-soft" />
-      {!collapsed && (
+      {collapsed ? <AppIcon className="size-10" /> : (
         <div className="leading-tight">
-          <p className="text-[15px] font-extrabold tracking-tight text-white">Barakah Group</p>
-          <p className="text-[11px] font-medium text-white/50">Inventory System</p>
+          <Logo variant="white" className="h-6 w-auto" />
+          <p className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-white/45 uppercase">Inventory System</p>
         </div>
       )}
     </div>
@@ -216,7 +216,7 @@ export function AppShell() {
       <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-200', collapsed ? 'lg:ps-[76px]' : 'lg:ps-[256px]')}>
         {/* Top bar */}
         <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
-          <img src="/icon.svg" alt="" className="size-8 rounded-lg lg:hidden" />
+          <AppIcon className="size-9 rounded-lg lg:hidden" />
           <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 text-sm text-muted shadow-soft transition hover:border-line-strong sm:max-w-md">
             <Search className="size-4 shrink-0" /><span className="truncate">Search products, codes, pages…</span>
             <kbd className="ms-auto hidden rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] sm:block">Ctrl K</kbd>

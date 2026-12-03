@@ -7,6 +7,7 @@ import { CATEGORIES, normalizeCat } from '@/domain/catalogue';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_INFO, companyInfo } from '@/domain/companies';
 import { totalQty } from '@/domain/stock';
+import { Logo } from '@/components/Logo';
 
 /** Customer-facing product catalogue / price list, grouped by category and sub-type. */
 export default function CataloguePrint() {
@@ -48,7 +49,7 @@ export default function CataloguePrint() {
       <div className="print-root mx-auto my-6 w-full max-w-[210mm] bg-white px-[12mm] py-[10mm] text-[#111] shadow-pop print:my-0" style={{ fontFamily: '"Plus Jakarta Sans",Arial,sans-serif' }}>
         <header className="mb-6 flex items-end justify-between border-b-[3px] border-[#0f1f3d] pb-4">
           <div>
-            <p className="text-[11px] font-bold tracking-[0.3em] text-[#d97706]">BARAKAH GROUP</p>
+            <Logo variant="navy" className="mb-2 h-10 w-auto" />
             <h1 className="text-[26px] leading-tight font-extrabold text-[#0f1f3d]">{title}</h1>
             <p className="mt-1 text-[11px] text-[#555]">{COMPANIES.map((co) => companyInfo(co, settings?.company[co]).nameEn).join('  ·  ')}</p>
           </div>

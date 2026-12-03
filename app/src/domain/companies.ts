@@ -6,18 +6,20 @@ export const COMPANY_COLORS: Record<CompanyCode, string> = { bv: '#2563eb', is: 
 export interface CompanyInfo {
   nameEn: string; nameAr: string; taglineEn: string; taglineAr: string;
   cr: string; vat: string; address: string; addressAr: string; phone: string; email: string;
+  license?: string; mobile?: string; website?: string;
   accentColor: string; accentColor2: string; logoUrl?: string;
 }
 
 export const COMPANY_INFO: Record<CompanyCode, CompanyInfo> = {
   bv: {
-    nameEn: 'BARAKAH VALVES TRADING COMPANY', nameAr: 'شركة صمام البركة التجارية',
-    taglineEn: 'For all types of Carbon Steel & Stainless Steel Pipes, Fittings, Valves, Flanges, Electrical & Safety Solutions',
-    taglineAr: 'لجميع أنواع الأنابيب الفولاذية والمقاومة للصدأ، التركيبات، المحابس، والوصلات',
-    cr: '2050104479', vat: '300773565600003',
-    address: 'Prince Talal St. B/W Cross 2/3, Al Khobar Shamaliyah, Saudi Arabia',
-    addressAr: 'شارع الأمير طلال بين تقاطع ٢/٣، الخبر الشمالية، المملكة العربية السعودية',
-    phone: '+966 13 8941999 / +966 13 8939298', email: 'info@barakahvalves.com | sales@barakahvalves.com',
+    nameEn: 'BARAKAH VALVES TRADING CO.', nameAr: 'شركة صمام البركة التجارية',
+    taglineEn: 'Safety - Electro Mechanical - All kind of Pipes & Fittings',
+    taglineAr: 'سلامة - جميع الادوات الصحية - الكترونيات - وميكانيكية - مواسير جميع أنواع الأنابيب والتجهيزات',
+    cr: '2051234523', vat: '300773565600003', license: '124074310150644',
+    address: 'P.O.Box 3525, Prince Talal St. Cross 2, Al-Khobar 34427 - KSA',
+    addressAr: 'ص.ب ٣٥٢٥، شارع الأمير طلال تقاطع ٢، الخبر ٣٤٤٢٧ - المملكة العربية السعودية',
+    phone: '+966 13 8941999 / +966 13 8939298', mobile: '+966 50 8877 528 / +966 50 9252 686',
+    email: 'info@barakahvalves.com | sales@barakahvalves.com', website: 'www.barakahvalves.com',
     accentColor: '#1e3a5f', accentColor2: '#2563eb',
   },
   is: {
@@ -25,18 +27,18 @@ export const COMPANY_INFO: Record<CompanyCode, CompanyInfo> = {
     taglineEn: 'Electro - Mechanical - Pipe & Fittings', taglineAr: 'جميع الادوات الصحية - الكترونيات - وميكانيكية - مواسير',
     cr: '2051162001', vat: '300400015800003',
     address: 'Prince Talal St. Cross 4/5, Al-Khobar, Kingdom of Saudi Arabia',
-    addressAr: 'شارع الأمير طلال تقاطع ٤/٥، الخبر، المملكة العربية السعودية',
-    phone: '013 8952399', email: 'ironspring786@gmail.com',
+    addressAr: 'شارع الأمير تلال تقاطع ٤/٥ الخبر المملكة العربية السعودية',
+    phone: 'Telefax 013 8952399', email: 'ironspring786@gmail.com',
     accentColor: '#8b1c1c', accentColor2: '#dc2626',
   },
   sw: {
-    nameEn: 'STABLE WAY TRADING', nameAr: 'الطريق المستقر التجارية',
+    nameEn: 'STABLE WAY TRD EST.', nameAr: 'مؤسسة الطريق المستقر التجارية',
     taglineEn: 'For all types of Carbon Steel & Stainless Steel Pipes, Fittings, Valves, Flanges, Electrical & Safety Solutions',
     taglineAr: 'لجميع أنواع الأنابيب الفولاذية والمقاومة للصدأ، التركيبات والمحابس',
     cr: '2051256696', vat: '312016296800003',
-    address: 'St. B/W Cross 4/5, Al Khobar Shamaliyah, Saudi Arabia',
-    addressAr: 'شارع بين تقاطع ٤/٥، الخبر الشمالية، المملكة العربية السعودية',
-    phone: '013-8952399 / 013-8944434', email: 'sales@stablewayksa.com',
+    address: 'Prince Mohammed Street, Cross Between 4/5, Al-Khobar, Saudi Arabia',
+    addressAr: 'شارع الأمير محمد تقاطع ٤/٥، الخبر، المملكة العربية السعودية',
+    phone: '013-8952399 / 013-8944344', email: 'sales@stablewayksa.com',
     accentColor: '#1c3b47', accentColor2: '#2a5f75',
   },
 };

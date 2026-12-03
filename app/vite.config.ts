@@ -11,7 +11,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon-32.png', 'apple-touch-icon.png', 'brand/*.png'],
       manifest: {
         name: 'Barakah Group IMS',
         short_name: 'Barakah IMS',
@@ -26,7 +26,6 @@ export default defineConfig({
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' },
         ],
         shortcuts: [
           { name: 'Scan a product', url: '/?scan=1', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
@@ -36,7 +35,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        globIgnores: ['**/og-image.png'],
+        globIgnores: ['**/og-image.png', '**/letterheads/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live
         runtimeCaching: [],

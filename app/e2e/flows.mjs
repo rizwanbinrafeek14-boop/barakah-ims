@@ -224,6 +224,16 @@ await flow('make-admin SQL contains the email and no password', async ({ page, d
   void db;
 });
 
+await flow('prints on the chosen company letterhead', async ({ page }) => {
+  await page.goto(BASE + '/quotations/q0/print');
+  assert.equal(await page.locator('img[data-letterhead]').getAttribute('src'), '/letterheads/bv.jpg');
+  await page.getByLabel('Print as').selectOption('is');
+  assert.equal(await page.locator('img[data-letterhead]').getAttribute('src'), '/letterheads/is.jpg');
+  await page.getByLabel('Paper').selectOption('plain');
+  assert.equal(await page.locator('img[data-letterhead]').count(), 0);
+  await page.getByText('IRON SPRING TRADING EST.').first().waitFor();
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);

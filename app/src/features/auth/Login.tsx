@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
 import { Button, Field, Input } from '@/components/ui';
+import { Logo } from '@/components/Logo';
 
 export function Login() {
   const { t, i18n } = useTranslation();
@@ -28,9 +29,9 @@ export function Login() {
       <aside className="relative hidden overflow-hidden bg-navy p-12 text-white lg:flex lg:flex-col">
         <div className="pointer-events-none absolute -end-40 -top-40 size-[520px] rounded-full bg-gold/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-48 -start-24 size-[420px] rounded-full bg-blue-500/10 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <img src="/icon.svg" alt="" className="size-11 rounded-xl" />
-          <div><p className="text-lg font-extrabold">Barakah Group</p><p className="text-xs text-white/50">Inventory Management System</p></div>
+        <div className="relative">
+          <Logo variant="white" mark={false} className="h-24 w-auto" />
+          <p className="mt-3 text-xs font-semibold tracking-[0.18em] text-white/50 uppercase">Barakah Group · Inventory Management System</p>
         </div>
         <div className="relative mt-auto max-w-lg">
           <h2 className="text-4xl leading-tight font-extrabold tracking-tight">Every valve, fitting and flange — <span className="text-gold-2">accounted for.</span></h2>
@@ -49,7 +50,7 @@ export function Login() {
           <Button variant="ghost" size="icon-sm" onClick={toggle} aria-label="Theme">{dark ? <Sun /> : <Moon />}</Button>
         </div>
         <form onSubmit={submit} className="m-auto w-full max-w-sm animate-fade-up">
-          <img src="/icon.svg" alt="" className="mb-6 size-12 rounded-2xl shadow-card lg:hidden" />
+          <Logo className="mb-8 h-10 w-auto lg:hidden" />
           <h1 className="text-3xl font-extrabold tracking-tight text-ink">{t('login.title')}</h1>
           <p className="mt-1.5 text-sm text-muted">{t('login.subtitle')}</p>
           <div className="mt-8 grid gap-4">

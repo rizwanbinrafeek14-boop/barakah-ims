@@ -7,6 +7,7 @@ import { UIProvider } from '@/lib/ui-store';
 import { LiveProvider } from '@/lib/realtime';
 import { AppShell, MorePage } from '@/components/layout/AppShell';
 import { Login } from '@/features/auth/Login';
+import { AppIcon } from '@/components/Logo';
 import { Dashboard } from '@/features/dashboard/Dashboard';
 import { Inventory } from '@/features/inventory/Inventory';
 import type { Role } from '@/domain/types';
@@ -44,7 +45,7 @@ function Splash() {
   return (
     <div className="grid min-h-dvh place-items-center bg-bg">
       <div className="flex flex-col items-center gap-4">
-        <img src="/icon.svg" alt="" className="size-14 animate-pulse rounded-2xl" />
+        <AppIcon className="size-16 animate-pulse rounded-2xl" />
         <p className="text-sm font-semibold text-muted">Loading Barakah IMS…</p>
       </div>
     </div>
