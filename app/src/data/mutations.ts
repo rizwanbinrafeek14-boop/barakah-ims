@@ -10,7 +10,7 @@ export async function uploadPublic(bucket: string, path: string, file: File): Pr
   return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 function ext(f: File) { return (f.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, ''); }
-function safeName(n: string) { return n.replace(/[^\w.\-]+/g, '_').slice(-80); }
+function safeName(n: string) { return n.replace(/[^\w.-]+/g, '_').slice(-80); }
 
 export type ProductInput = Omit<Product, 'id' | 'created_at' | 'updated_at' | 'created_by'>;
 

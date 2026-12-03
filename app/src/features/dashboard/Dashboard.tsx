@@ -24,7 +24,7 @@ export function Dashboard() {
   const quotations = useQuotations();
   const { data: settings } = useSettings();
   const threshold = settings?.lowStockThreshold ?? 10;
-  const ps = products.data || [];
+  const ps = useMemo(() => products.data || [], [products.data]);
   const loading = products.isLoading;
 
   const stats = useMemo(() => {

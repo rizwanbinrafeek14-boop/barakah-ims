@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { DatabaseZap } from 'lucide-react';
+import { NotSetUpError } from '@/data/queries';
 import { Package } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui';
@@ -48,4 +51,18 @@ export function PoStatusBadge({ status }: { status: string }) {
 
 export function QtyCell({ n, low }: { n: number; low?: boolean }) {
   return <span className={cn('font-semibold tabular', n === 0 ? 'text-muted' : low ? 'text-bad' : 'text-ink')}>{n.toLocaleString()}</span>;
+}
+
+
+/** Shown when a table from a migration hasn't been created yet. */
+export function SetupNotice({ error, feature }: { error: unknown; feature: string }) {
+  const notSetUp = error instanceof NotSetUpError;
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-14 text-center">
+      <span className="grid size-12 place-items-center rounded-2xl bg-warn-soft text-warn"><DatabaseZap className="size-6" /></span>
+      <p className="text-[15px] font-bold text-ink">{notSetUp ? `${feature} needs a one-time database update` : `Could not load ${feature.toLowerCase()}`}</p>
+      <p className="max-w-md text-sm text-muted">{notSetUp ? 'An admin opens Settings → Database setup, copies the SQL and runs it in Supabase. It only adds tables and columns — existing data is never touched.' : String((error as Error)?.message || error)}</p>
+      {notSetUp && <Link to="/settings?tab=database" className="mt-1 inline-flex h-9 items-center rounded-xl bg-gold px-4 text-sm font-semibold text-white dark:text-navy">Open database setup</Link>}
+    </div>
+  );
 }

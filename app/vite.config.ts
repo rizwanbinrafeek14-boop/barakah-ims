@@ -32,6 +32,7 @@ export default defineConfig({
       },
     }),
   ],
+  server: { fs: { allow: ['..'] } },
   build: {
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
