@@ -201,3 +201,16 @@ export interface Invoice {
   created_by: string | null;
   created_at: string;
 }
+
+export type EnquiryStatus = 'new' | 'sourcing' | 'quoted' | 'won' | 'lost';
+export interface EnquiryLine { id: string; desc: string; qty: number; unit: string; sell: number | null; pick: string | null; markup?: number | null }
+export interface Enquiry {
+  id: string; enq_no: string; company: CompanyCode; customer_id: string | null; client: string; contact: string | null; client_ref: string | null;
+  received_date: string | null; due_date: string | null; status: EnquiryStatus; lines: EnquiryLine[]; notes: string | null; quotation_id: string | null; created_at: string;
+}
+export type RfqStatus = 'draft' | 'sent' | 'replied' | 'declined';
+export interface RfqLine { line_id: string; desc: string; qty: number; unit: string; price: number | null }
+export interface Rfq {
+  id: string; rfq_no: string; enquiry_id: string; company: CompanyCode; supplier_id: string | null; supplier_name: string; supplier_phone: string | null; supplier_email: string | null;
+  status: RfqStatus; lines: RfqLine[]; reply_notes: string | null; sent_at: string | null; created_at: string;
+}

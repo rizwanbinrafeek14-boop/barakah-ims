@@ -17,6 +17,9 @@ const Movements = lazy(() => import('@/features/stock/Movements'));
 const LowStock = lazy(() => import('@/features/stock/LowStock'));
 const Analysis = lazy(() => import('@/features/stock/Analysis'));
 const Quotations = lazy(() => import('@/features/quotations/Quotations'));
+const Enquiries = lazy(() => import('@/features/enquiries/Enquiries'));
+const EnquiryDetail = lazy(() => import('@/features/enquiries/EnquiryDetail'));
+const RfqPrint = lazy(() => import('@/features/print/RfqPrint'));
 const QuotationPrint = lazy(() => import('@/features/print/QuotationPrint'));
 const DeliveryNotePrint = lazy(() => import('@/features/print/DeliveryNotePrint'));
 const PoPrint = lazy(() => import('@/features/print/PoPrint'));
@@ -77,6 +80,9 @@ function Gate() {
             <Route path="movements" element={<Movements />} />
             <Route path="low-stock" element={<LowStock />} />
             <Route path="analysis" element={<Analysis />} />
+            <Route path="enquiries" element={<Guard role="manager"><Enquiries /></Guard>} />
+            <Route path="enquiries/:id" element={<Guard role="manager"><EnquiryDetail /></Guard>} />
+            <Route path="rfqs/:id/print" element={<Guard role="manager"><RfqPrint /></Guard>} />
             <Route path="quotations" element={<Quotations />} />
             <Route path="quotations/:id/print" element={<QuotationPrint />} />
             <Route path="quotations/:id/delivery-note" element={<DeliveryNotePrint />} />

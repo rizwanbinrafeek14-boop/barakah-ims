@@ -25,6 +25,7 @@ Do one of these:
 | `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
 | `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
 | `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
+| `007_enquiries_rfq.sql` | Customer enquiries, supplier RFQs with price comparison, ENQ-/RFQ- numbers | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.
