@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { AuthProvider, useAuth, usePerms } from '@/lib/auth';
 import { UIProvider } from '@/lib/ui-store';
 import { LiveProvider } from '@/lib/realtime';
+import { ChatProvider } from '@/data/chat';
 import { AppShell, MorePage } from '@/components/layout/AppShell';
 import { Login } from '@/features/auth/Login';
 import { AppIcon } from '@/components/Logo';
@@ -17,6 +18,7 @@ const Movements = lazy(() => import('@/features/stock/Movements'));
 const LowStock = lazy(() => import('@/features/stock/LowStock'));
 const Analysis = lazy(() => import('@/features/stock/Analysis'));
 const Quotations = lazy(() => import('@/features/quotations/Quotations'));
+const Chat = lazy(() => import('@/features/chat/Chat'));
 const Enquiries = lazy(() => import('@/features/enquiries/Enquiries'));
 const EnquiryDetail = lazy(() => import('@/features/enquiries/EnquiryDetail'));
 const RfqPrint = lazy(() => import('@/features/print/RfqPrint'));
@@ -71,6 +73,7 @@ function Gate() {
   return (
     <UIProvider>
       <LiveProvider>
+      <ChatProvider>
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route element={<AppShell />}>
@@ -80,6 +83,7 @@ function Gate() {
             <Route path="movements" element={<Movements />} />
             <Route path="low-stock" element={<LowStock />} />
             <Route path="analysis" element={<Analysis />} />
+            <Route path="chat" element={<Chat />} />
             <Route path="enquiries" element={<Guard role="manager"><Enquiries /></Guard>} />
             <Route path="enquiries/:id" element={<Guard role="manager"><EnquiryDetail /></Guard>} />
             <Route path="rfqs/:id/print" element={<Guard role="manager"><RfqPrint /></Guard>} />
@@ -109,6 +113,7 @@ function Gate() {
           </Route>
         </Routes>
       </Suspense>
+      </ChatProvider>
       </LiveProvider>
     </UIProvider>
   );

@@ -21,11 +21,13 @@ Do one of these:
 | File | What it does | Old app still works? |
 |---|---|---|
 | `001_po_customers.sql` | Fixes *“Could not find the 'expected_date' column”* and adds the customer columns | ✅ yes |
+| `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `002_suppliers.sql` | Adds the admin-only supplier list, filled from the supplier names on your POs | ✅ yes |
 | `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
 | `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
 | `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
 | `007_enquiries_rfq.sql` | Customer enquiries, supplier RFQs with price comparison, ENQ-/RFQ- numbers | ✅ yes |
+| `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.

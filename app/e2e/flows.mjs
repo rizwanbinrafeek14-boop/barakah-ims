@@ -334,6 +334,16 @@ await flow('excel column mapping can be corrected', async ({ page }) => {
   assert.equal(await page.getByLabel('Unit').first().inputValue(), 'MTR');
 });
 
+await flow('team chat: open channel and send a message', async ({ page, writes }) => {
+  await page.goto(BASE + '/chat');
+  await page.getByText('General').first().click();
+  const box = page.getByPlaceholder(/Type a message/);
+  await box.fill('Shipment arrived, please check the valves');
+  await box.press('Enter');
+  await page.getByText('Shipment arrived, please check the valves').first().waitFor();
+  assert.ok(writes.some((w) => w.table === 'chat_messages' && w.method === 'POST' && w.body.body.includes('Shipment arrived')));
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);

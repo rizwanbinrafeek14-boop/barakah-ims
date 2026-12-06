@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, Check, FileSpreadsheet, FileText, Mail, MessageCircle, Plus, Printer, Send, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Check, FileSpreadsheet, FileText, Mail, MessageCircle, MessageSquare, Plus, Printer, Send, Trash2, Upload } from 'lucide-react';
 import { Badge, Button, Card, ConfirmDialog, Dialog, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { CompanyTag } from '@/components/shared';
 import { useEnquiries, useInvalidate, useRfqs, useSuppliers, qk } from '@/data/queries';
@@ -102,6 +102,11 @@ export default function EnquiryDetail() {
     } catch (e) { toast.error('Only an admin can delete RFQs', { description: errMsg(e) }); }
   };
 
+  const discuss = async () => {
+    const { data, error } = await sb.rpc('chat_thread', { p_ref_type: 'enquiry', p_ref_id: enq!.id, p_name: `${enq!.enq_no} · ${enq!.client || 'Enquiry'}` });
+    if (error) return void toast.error(error.message.includes('chat_thread') ? 'Run the Team chat database step first (Settings → Database setup).' : error.message);
+    nav(`/chat?room=${data}`);
+  };
   const startQuote = async () => { if (dirty && !(await persist())) return; setQuoting(true); };
   const prefill = {
     client_ref: enq.client_ref || '', client: enq.client, contact: enq.contact || '', customer_id: enq.customer_id || '', company: enq.company, enquiryId: enq.id,
@@ -208,6 +213,7 @@ export default function EnquiryDetail() {
             <div className="flex gap-2"><dt className="text-muted">Selling (excl. VAT)</dt><dd className="font-bold text-ink tabular">{formatSAR(totSell)}</dd></div>
             <div className="flex gap-2"><dt className="text-muted">Profit</dt><dd className="font-bold tabular">{totCost && totSell ? `${formatSAR(totSell - totCost)} (${(((totSell - totCost) / totSell) * 100).toFixed(1)}%)` : '—'}</dd></div>
           </dl>
+          <Button onClick={() => void discuss()}><MessageSquare />Discuss</Button>
           <Button variant="primary" onClick={() => (unpriced ? setConfirmQuote(true) : void startQuote())}><FileText />{enq.quotation_id ? 'Create another quotation' : 'Create quotation'}</Button>
         </div>
       </Card>
