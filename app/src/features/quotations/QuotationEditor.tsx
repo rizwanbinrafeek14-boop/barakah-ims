@@ -45,7 +45,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
   );
 }
 
-export function QuotationEditor({ open, onClose, quotation }: { open: boolean; onClose(): void; quotation?: Quotation }) {
+export function QuotationEditor({ open, onClose, quotation, prefill }: { open: boolean; onClose(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string } | null }) {
   const { data: products = [] } = useProducts();
   const { data: settings } = useSettings();
   const customers = useCustomers();
@@ -64,10 +64,10 @@ export function QuotationEditor({ open, onClose, quotation }: { open: boolean; o
       const ls = [...(quotation.quotation_lines || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
       setLines(ls.length ? ls.map((l) => ({ key: l.id || Math.random().toString(36), product_id: l.product_id, custom_desc: l.custom_desc || '', qty: String(l.qty ?? 1), unit: l.unit || 'PCS', unit_price: String(l.unit_price ?? '') })) : [newLine()]);
     } else {
-      setH((x) => ({ ...x, company: perms.companies[0] || 'bv', quot_date: todayISO(), client: '', customer_id: '', contact: '', client_ref: '' }));
-      setLines([newLine()]);
+      setH((x) => ({ ...x, company: perms.companies[0] || 'bv', quot_date: todayISO(), client: '', customer_id: '', contact: '', client_ref: prefill?.client_ref || '' }));
+      setLines(prefill?.lines.length ? prefill.lines.map((l) => ({ ...l, key: Math.random().toString(36).slice(2) })) : [newLine()]);
     }
-  }, [open, quotation]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, quotation, prefill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const t = totals(lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), vatRate);
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
