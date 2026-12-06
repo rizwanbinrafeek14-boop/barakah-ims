@@ -203,7 +203,7 @@ export interface Invoice {
 }
 
 export type EnquiryStatus = 'new' | 'sourcing' | 'quoted' | 'won' | 'lost';
-export interface EnquiryLine { id: string; desc: string; qty: number; unit: string; sell: number | null; pick: string | null; markup?: number | null }
+export interface EnquiryLine { id: string; desc: string; qty: number; unit: string; sell: number | null; pick: string | null; markup?: number | null; unsure?: boolean }
 export interface Enquiry {
   id: string; enq_no: string; company: CompanyCode; customer_id: string | null; client: string; contact: string | null; client_ref: string | null;
   received_date: string | null; due_date: string | null; status: EnquiryStatus; lines: EnquiryLine[]; notes: string | null; quotation_id: string | null; created_at: string;
@@ -213,4 +213,17 @@ export interface RfqLine { line_id: string; desc: string; qty: number; unit: str
 export interface Rfq {
   id: string; rfq_no: string; enquiry_id: string; company: CompanyCode; supplier_id: string | null; supplier_name: string; supplier_phone: string | null; supplier_email: string | null;
   status: RfqStatus; lines: RfqLine[]; reply_notes: string | null; sent_at: string | null; created_at: string;
+}
+
+export type RoomKind = 'channel' | 'group' | 'dm' | 'thread';
+export interface Attachment { name: string; path: string; type: string; size: number; kind: 'image' | 'voice' | 'file'; duration?: number }
+export interface RecordLink { type: 'enquiry' | 'quotation' | 'po' | 'invoice' | 'product'; id: string; label: string; sub?: string }
+export interface ChatMember { user_id: string; last_read_at: string; muted: boolean }
+export interface ChatRoom {
+  id: string; kind: RoomKind; name: string | null; is_public: boolean; min_role: string | null; dm_key: string | null; ref_type: string | null; ref_id: string | null;
+  created_by: string | null; created_at: string; last_message_at: string | null; last_message_preview: string | null; last_message_by: string | null; chat_members?: ChatMember[];
+}
+export interface ChatMessage {
+  id: string; room_id: string; sender_id: string; body: string | null; attachments: Attachment[]; reply_to: string | null; mentions: string[]; record: RecordLink | null;
+  pinned: boolean; pinned_by: string | null; edited_at: string | null; deleted_at: string | null; created_at: string;
 }

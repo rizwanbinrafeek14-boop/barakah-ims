@@ -5,10 +5,10 @@ import { fixtures, installMock } from './mock.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE || 'http://localhost:4173';
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let failures = 0;
 async function flow(name, fn, opts = {}) {
-  const ctx = await browser.newContext({ viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
+  const ctx = await browser.newContext({ permissions: ['microphone'], viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -255,6 +255,8 @@ await flow('enquiry → RFQ → supplier price → markup → quotation (exact w
   const dlg = page.getByRole('dialog');
   await dlg.getByPlaceholder('Company or person').fill('Portland Contracting');
   await dlg.locator('input[type=file]').setInputFiles(csv);
+  await page.getByText(/Match columns/).waitFor();
+  await page.getByRole('button', { name: 'Use 2 items' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
   assert.match(await dlg.getByLabel('Description').first().inputValue(), /Ball Valve SS316 flanged, as per API 608/);
   await dlg.getByRole('button', { name: /Create enquiry/ }).click();
@@ -282,6 +284,77 @@ await flow('enquiry → RFQ → supplier price → markup → quotation (exact w
   assert.equal(await ed.getByPlaceholder('Company or person').inputValue(), 'Portland Contracting');
   assert.match(await ed.getByPlaceholder('Search product or type a description').first().inputValue(), /2" Ball Valve SS316 flanged/);
   assert.equal(await ed.getByLabel('Unit price').first().inputValue(), '120');
+});
+
+await flow('enquiry photo: AI reader fills lines + header, flags unsure', async ({ page }) => {
+  let body;
+  await page.route(/functions\/v1\/extract-enquiry/, async (route) => {
+    body = JSON.parse(route.request().postData());
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: [{ desc: 'Gate valve 4" 150# CS A216 WCB, flanged RF', qty: 6, unit: 'NOS', unsure: false }, { desc: 'Gasket spiral wound 4" 150#', qty: 12, unit: 'PCS', unsure: true }], client: 'Al Rashed Co.', reference: 'PR-5521', reply_by: '2026-12-20' }) });
+  });
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
+  assert.equal(body.files[0].media_type, 'image/jpeg');
+  assert.equal(await dlg.getByPlaceholder('Company or person').inputValue(), 'Al Rashed Co.');
+  assert.equal(await dlg.getByPlaceholder('RFQ / PR no.').inputValue(), 'PR-5521');
+  assert.equal(await dlg.getByLabel('Description').first().inputValue(), 'Gate valve 4" 150# CS A216 WCB, flanged RF');
+  assert.equal(await dlg.getByLabel('Unit').first().inputValue(), 'NOS');
+  assert.equal(await dlg.locator('[title^="Not sure"]').count(), 1);
+});
+
+await flow('enquiry photo: falls back to basic reader when AI is not set up', async ({ page }) => {
+  await page.route(/functions\/v1\/extract-enquiry/, (route) => route.fulfill({ status: 404, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"NOT_FOUND"}' }));
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await page.getByText(/AI reader is not set up yet/).waitFor({ timeout: 60000 });
+  assert.ok((await dlg.getByLabel('Description').count()) >= 2);
+});
+
+await flow('excel column mapping can be corrected', async ({ page }) => {
+  const fs = await import('node:fs');
+  const csv = '/tmp/claude-0/enq-odd.csv';
+  fs.writeFileSync(csv, 'Customer enquiry,,,\nPlease quote,,,\nPos,Item details,Needed,Measure\n10,"Pipe seamless 6"" SCH40 A106-B",120,Mtr\n20,"Flange WN 6"" 150# RF A105",8,Nos\n');
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles(csv);
+  const map = page.getByRole('dialog').filter({ hasText: 'Match columns' });
+  await map.waitFor();
+  await map.getByLabel('Column 3 meaning').selectOption('qty');
+  await map.getByLabel('Column 4 meaning').selectOption('unit');
+  await map.getByLabel('Column 2 meaning').selectOption('desc');
+  await map.getByRole('button', { name: 'Use 2 items' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
+  assert.equal(await page.getByLabel('Qty').first().inputValue(), '120');
+  assert.equal(await page.getByLabel('Unit').first().inputValue(), 'MTR');
+});
+
+await flow('team chat: open channel and send a message', async ({ page, writes }) => {
+  await page.goto(BASE + '/chat');
+  await page.getByText('General').first().click();
+  const box = page.getByPlaceholder(/Type a message/);
+  await box.fill('Shipment arrived, please check the valves');
+  await box.press('Enter');
+  await page.getByText('Shipment arrived, please check the valves').first().waitFor();
+  assert.ok(writes.some((w) => w.table === 'chat_messages' && w.method === 'POST' && w.body.body.includes('Shipment arrived')));
+});
+
+await flow('team chat: voice call shows calling screen and can be cancelled', async ({ page, db, writes }) => {
+  db.chat_rooms.push({ id: 'r2', kind: 'dm', name: null, is_public: false, last_message_at: null, last_message_preview: null, created_at: '2026-01-02T00:00:00Z', chat_members: [{ user_id: 'u1', last_read_at: null, muted: false }, { user_id: 'u2', last_read_at: null, muted: false }] });
+  await page.goto(BASE + '/chat?room=r2');
+  await page.getByRole('button', { name: 'Voice call' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Voice call' });
+  await dlg.getByText('Calling…').waitFor();
+  assert.ok(await dlg.getByText('Sara Sales').count());
+  await dlg.getByRole('button', { name: 'End call' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => true);
+  assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed call')));
 });
 
 await browser.close();
