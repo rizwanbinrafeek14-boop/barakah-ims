@@ -34,6 +34,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Notifications (public/push-sw.js) run inside the generated service worker.
+        importScripts: ['push-sw.js'],
         navigateFallback: '/index.html',
         // Only the app's own pages fall back to the app shell. Public pages (/about/, /llms.txt, …) and missing URLs go to the server.
         // Keep in step with the routes in src/App.tsx and public/.htaccess.

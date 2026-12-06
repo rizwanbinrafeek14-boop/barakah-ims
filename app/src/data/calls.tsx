@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { must, sb } from '@/lib/supabase';
+import { notifyCall } from '@/lib/push';
 import { useAuth } from '@/lib/auth';
 import { sendMessage, ck } from '@/data/chat';
 
@@ -166,13 +167,19 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   // ── Call history (best-effort: a call still works if migration 009 isn't run) ──
   const logInvite = async (peer: string, room: string, kind: CallKind) => {
-    const r = await sb.from('call_logs').insert({ call_id: callId.current, room_id: room || null, caller_id: me, callee_id: peer, kind, status: 'ringing' });
-    if (!r.error) logged.current.add(peer);
+    const id = callId.current;
+    const r = await sb.from('call_logs').insert({ call_id: id, room_id: room || null, caller_id: me, callee_id: peer, kind, status: 'ringing' });
+    if (!r.error) { logged.current.add(peer); if (id) notifyCall(id, peer, 'ring'); }
     refreshLists();
   };
   const logUpdate = (peer: string, patch: Partial<CallLog>) => {
-    if (!logged.current.has(peer) || !callId.current) return;
-    void sb.from('call_logs').update(patch).eq('call_id', callId.current).eq('callee_id', peer).eq('caller_id', me!).then(() => refreshLists());
+    const id = callId.current;
+    if (!logged.current.has(peer) || !id) return;
+    void sb.from('call_logs').update(patch).eq('call_id', id).eq('callee_id', peer).eq('caller_id', me!).then((r) => {
+      refreshLists();
+      // Their phone rang while the app was closed: turn that into a missed-call notification.
+      if (!r.error && (patch.status === 'missed' || patch.status === 'cancelled')) notifyCall(id, peer, 'missed');
+    });
   };
   const logEnd = (p: Peer) => {
     if (p.invitedByMe && p.answeredAt) logUpdate(p.id, { ended_at: new Date().toISOString(), duration_s: Math.round((Date.now() - p.answeredAt) / 1000) || null });

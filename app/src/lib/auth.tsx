@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { sb } from './supabase';
+import { forgetPushUser } from './push';
 import type { CompanyCode, Profile, Role } from '@/domain/types';
 
 interface AuthState {
@@ -90,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const signOut = useCallback(async () => {
+    await forgetPushUser(); // this device stops getting their notifications
     await sb.auth.signOut();
     userIdRef.current = null;
     setSession(null); setProfile(null);
