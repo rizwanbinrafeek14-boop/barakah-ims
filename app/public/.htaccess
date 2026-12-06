@@ -51,7 +51,7 @@ ErrorDocument 404 /404.html
   Header set X-Robots-Tag "noindex" env=APP_PAGE
   Header set X-Robots-Tag "noindex" env=REDIRECT_APP_PAGE
   # Hashed build files never change → cache for a year
-  <FilesMatch "\.(js|css|woff2?|svg|png|jpg|webp)$">
+  <FilesMatch "\.(m?js|css|woff2?|svg|png|jpg|webp)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   # The app shell and service worker must always be fresh so updates arrive
@@ -67,6 +67,8 @@ ErrorDocument 404 /404.html
 # The offline text-reader language file is a real .gz that the app unzips itself — don't let the server mark it as already-decoded
 <IfModule mod_mime.c>
   RemoveEncoding .gz
+  # Some hosts don't know .mjs; browsers refuse to run JavaScript sent with the wrong type (nosniff)
+  AddType application/javascript .mjs
   AddType text/markdown .md
   AddType text/plain .txt
   AddCharset utf-8 .md .txt .html .xml
