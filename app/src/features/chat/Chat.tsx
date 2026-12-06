@@ -6,7 +6,7 @@ import { Phone, Video, ArrowLeft, Bell, BellOff, Bell as BellOn, Eye, Hash, Mess
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, SearchInput } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
 import { ck, downloadAttachment, useChat, useChatRooms, useChatUnread, useMessages } from '@/data/chat';
-import { useCall } from '@/data/calls';
+import { MAX_PEOPLE, useCall, type CallKind, type Person } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
 import { must, sb } from '@/lib/supabase';
 import { useAuth, usePerms } from '@/lib/auth';
@@ -150,6 +150,15 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
   const toggleMute = async () => { await sb.from('chat_members').update({ muted: !mine?.muted }).eq('room_id', room.id).eq('user_id', me); void qc.invalidateQueries({ queryKey: ck.rooms }); void qc.invalidateQueries({ queryKey: ck.unread }); };
   const sub = room.kind === 'dm' ? (other && online.has(other) ? 'Online' : 'Offline') : `${members.length || ''} ${room.kind === 'channel' ? 'members' : 'people'}${room.kind === 'thread' ? ' · managers & admins' : ''}`;
   const canAdd = room.kind === 'group' && (isAdmin || room.created_by === me);
+  // Calls: a direct message rings the other person; a group rings everyone in it (or you pick, if there are more than 3).
+  const group = room.kind === 'group';
+  const callable: Person[] = room.kind === 'dm' ? (other ? [{ id: other, name: title }] : [])
+    : group ? members.filter((m) => m.user_id !== me && pm.get(m.user_id)?.status !== 'inactive').map((m) => ({ id: m.user_id, name: nameOf(pm.get(m.user_id)) })) : [];
+  const [picking, setPicking] = useState<CallKind | null>(null);
+  const startCall = (kind: CallKind) => {
+    if (callable.length <= MAX_PEOPLE - 1) void call.start({ room: room.id, kind, people: callable, title: group ? title : undefined });
+    else setPicking(kind);
+  };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" onDragOver={(e) => { if (canPost) { e.preventDefault(); setDrag(true); } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={(e) => { e.preventDefault(); setDrag(false); if (canPost) setDropped(Array.from(e.dataTransfer.files)); }}>
@@ -160,11 +169,12 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
         <div className="flex items-center rounded-lg bg-surface-2 p-0.5 text-xs font-semibold">
           {([['chat', 'Chat', null], ['files', 'Files', FolderOpen], ['pinned', 'Pinned', Pin]] as const).map(([k, l, I]) => <button key={k} type="button" onClick={() => setTab(k)} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1.5', tab === k ? 'bg-surface text-ink shadow-soft' : 'text-muted')}>{I && <I className="size-3.5" />}<span className={I ? 'hidden sm:inline' : ''}>{l}</span>{k === 'pinned' && pinned.length > 0 && <Badge tone="gold">{pinned.length}</Badge>}</button>)}
         </div>
-        {other && <Button size="icon-sm" variant="ghost" aria-label="Voice call" title="Voice call" onClick={() => void call.start(other, title, room.id, 'voice')}><Phone /></Button>}
-        {other && <Button size="icon-sm" variant="ghost" aria-label="Video call" title="Video call" onClick={() => void call.start(other, title, room.id, 'video')}><Video /></Button>}
+        {callable.length > 0 && <Button size="icon-sm" variant="ghost" aria-label={group ? 'Group voice call' : 'Voice call'} title={group ? 'Group voice call' : 'Voice call'} onClick={() => startCall('voice')}><Phone /></Button>}
+        {callable.length > 0 && <Button size="icon-sm" variant="ghost" aria-label={group ? 'Group video call' : 'Video call'} title={group ? 'Group video call' : 'Video call'} onClick={() => startCall('video')}><Video /></Button>}
         {canAdd && <Button size="icon-sm" variant="ghost" aria-label="Add people" onClick={() => setAdding(true)}><UserPlus /></Button>}
         {mine && <Button size="icon-sm" variant="ghost" aria-label={mine.muted ? 'Unmute' : 'Mute'} title={mine.muted ? 'Unmute' : 'Mute notifications'} onClick={() => void toggleMute()}>{mine.muted ? <BellOff /> : <BellOn />}</Button>}
       </header>
+      {picking && <CallPicker people={callable} kind={picking} onClose={() => setPicking(null)} onStart={(people) => { setPicking(null); void call.start({ room: room.id, kind: picking, people, title }); }} />}
       {!canPost && <p className="flex items-center gap-2 bg-info-soft px-4 py-2 text-xs font-semibold text-info"><Eye className="size-4" />You are viewing this chat as an admin. You can read it but not write in it.</p>}
 
       {tab === 'chat' && (
@@ -191,6 +201,32 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
       {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-gold bg-gold-soft/80 text-lg font-bold text-gold-ink">Drop files to share</div>}
       {adding && <AddPeople room={room} profiles={profiles} onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+/** A group with more than 3 other people: choose who to ring (a call holds up to 4 people). */
+function CallPicker({ people, kind, onClose, onStart }: { people: Person[]; kind: CallKind; onClose(): void; onStart(p: Person[]): void }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const max = MAX_PEOPLE - 1;
+  const { online } = useLive();
+  const on = new Set(online.map((o) => o.id));
+  const sorted = [...people].sort((a, b) => Number(on.has(b.id)) - Number(on.has(a.id)) || a.name.localeCompare(b.name));
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()} title={kind === 'video' ? 'Group video call' : 'Group voice call'} description={`Choose up to ${max} people to call. A call holds up to ${MAX_PEOPLE} people, you included.`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!sel.size} onClick={() => onStart(people.filter((p) => sel.has(p.id)))}>{kind === 'video' ? <Video /> : <Phone />}Call {sel.size || ''}</Button></>}>
+      <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+        {sorted.map((p) => {
+          const checked = sel.has(p.id), full = !checked && sel.size >= max;
+          return (
+            <label key={p.id} className={cn('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-2', full && 'cursor-not-allowed opacity-50')}>
+              <Checkbox checked={checked} onChange={() => { const n = new Set(sel); if (n.has(p.id)) n.delete(p.id); else if (n.size < max) n.add(p.id); setSel(n); }} />
+              <Avatar name={p.name} online={on.has(p.id)} className="size-8 text-[11px]" />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{p.name}</span>
+            </label>
+          );
+        })}
+      </div>
+    </Dialog>
   );
 }
 
