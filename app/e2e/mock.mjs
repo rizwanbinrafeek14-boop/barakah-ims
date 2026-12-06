@@ -37,7 +37,7 @@ export function fixtures(nProducts = 400) {
   const supplier_products = [{ id: 'sp1', supplier_id: 's1', product_id: 'p0', supplier_code: 'GV-150-2', last_price: 410, lead_time_days: 7, notes: null, updated_at: new Date().toISOString() }, { id: 'sp2', supplier_id: 's2', product_id: 'p0', supplier_code: null, last_price: 395, lead_time_days: 14, notes: null, updated_at: new Date().toISOString() }];
   const purchase_orders = [{ id: 'po1', po_no: 'PO-BV-2026-0001', supplier: 'Gulf Valve Supply', supplier_id: 's1', company: 'bv', status: 'pending', expected_date: '2026-12-20', reference: 'INV-778', notes: null, created_by: 'u1', created_at: new Date().toISOString(), updated_at: null, purchase_order_lines: [{ id: 'pol1', po_id: 'po1', product_id: 'p0', product_name: products[0].name, qty_ordered: 20, qty_received: 0, unit_price: 410 }] }];
   const activity_log = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, user_id: 'u1', user_name: 'Rizwan Admin', user_role: 'admin', type: ['login', 'product_add', 'stock_transfer', 'po_create'][i % 4], details: ['Logged in', 'Added CS Gate Valve 2"', 'Transferred 5 × SS Elbow', 'PO PO-BV-2026-0001'][i % 4], company: 'bv', product_id: null, ref_id: null, created_at: new Date(now - i * 3600e3).toISOString() }));
-  return { products, stock_movements, quotations, settings, profiles, customers, suppliers, supplier_products, purchase_orders, activity_log, invoices: [], enquiries: [], rfqs: [], product_documents: [], photo_library: [], quotation_lines: [], purchase_order_lines: [], doc_counters: [] };
+  return { products, stock_movements, quotations, settings, profiles, customers, suppliers, supplier_products, purchase_orders, activity_log, invoices: [], enquiries: [], rfqs: [], chat_rooms: [{ id: 'r1', kind: 'channel', name: 'General', is_public: true, min_role: 'viewer', last_message_at: null, last_message_preview: null, created_at: '2026-01-01T00:00:00Z', chat_members: [{ user_id: 'u1', last_read_at: null, muted: false }] }], chat_messages: [], chat_members: [], product_documents: [], photo_library: [], quotation_lines: [], purchase_order_lines: [], doc_counters: [] };
 }
 
 export function sessionStorageEntry() {
@@ -120,6 +120,7 @@ export async function installMock(page, db, opts = {}) {
   await page.route(/supabase\.co\/rest\/v1\/rpc\/.*/, async (route) => {
     const fn = route.request().url().split('/rpc/')[1];
     if (fn.startsWith('next_doc_no')) { const b = JSON.parse(route.request().postData() || '{}'); db._seq = (db._seq || 0) + 1; return route.fulfill({ json: `${b.p_prefix}-${String(db._seq).padStart(4, '0')}` }); }
+    if (fn.startsWith('chat_unread') || fn.startsWith('chat_search')) return route.fulfill({ json: [] });
     return route.fulfill({ json: null });
   });
   return writes;
