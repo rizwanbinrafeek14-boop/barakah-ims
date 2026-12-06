@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
+import { BellRing, Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
 import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
@@ -11,6 +11,7 @@ import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
 import { CATALOGUE_MATERIALS, CATEGORIES, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
+import { enablePush, generatePushKeys, pushPublicKey } from '@/lib/push';
 import sql001 from '../../../supabase/migrations/001_po_customers.sql?raw';
 import sql002 from '../../../supabase/migrations/002_suppliers.sql?raw';
 import sql003 from '../../../supabase/migrations/003_movements_backfill.sql?raw';
@@ -20,6 +21,7 @@ import sql006 from '../../../supabase/migrations/006_invoices_realtime.sql?raw';
 import sql007 from '../../../supabase/migrations/007_enquiries_rfq.sql?raw';
 import sql008 from '../../../supabase/migrations/008_chat.sql?raw';
 import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
+import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
@@ -72,6 +74,7 @@ function General() {
           <Button variant="primary" loading={busy} onClick={save} className="sm:col-span-2 sm:justify-self-start">Save</Button>
         </div>
       </Card>
+      <PushSetup />
       <Card>
         <CardHeader title="Letterhead image" subtitle="Optional — used instead of the generated header when printing" />
         <div className="flex items-center gap-4 p-5">
@@ -82,6 +85,38 @@ function General() {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Turn on phone/desktop notifications for the whole team: make the signing keys once. */
+function PushSetup() {
+  const [key, setKey] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void pushPublicKey().then(setKey); }, []);
+  const make = async () => {
+    if (key && !confirm('Make new keys? Everyone (you too) will need to turn notifications on again in My profile.')) return;
+    setBusy(true);
+    try {
+      const k = await generatePushKeys();
+      const { error } = await sb.rpc('push_set_keys', { p_public: k.publicKey, p_private: k.privateKey });
+      if (error) throw new Error(/push_set_keys|schema cache|does not exist/i.test(error.message) ? 'Run database update 010 first (Database setup tab).' : error.message);
+      setKey(k.publicKey); logActivity('settings', key ? 'Replaced the notification keys' : 'Turned on notifications');
+      toast.success('Notifications are on for the team', { description: 'Each person turns them on for their phone in My profile.' });
+      try { await enablePush(); } catch { /* the admin can do this from My profile */ }
+    } catch (e) { toast.error('Could not turn on notifications', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <CardHeader title="Notifications" icon={BellRing} subtitle="Rings phones for team calls, even when the app is closed" />
+      <div className="grid gap-3 p-5">
+        <div className="flex items-center gap-2 text-sm">
+          {key === undefined ? <span className="text-muted">Checking…</span> : key ? <><Badge tone="ok" dot>On</Badge><span className="text-ink-2">Each person turns them on for their own phone in My profile.</span></>
+            : <><Badge tone="neutral" dot>Off</Badge><span className="text-ink-2">Needs database update 010 and the team-actions function (see DEPLOY.md).</span></>}
+        </div>
+        <p className="text-xs text-muted">iPhone and iPad: the app must be added to the Home Screen first (Share → Add to Home Screen, iOS 16.4 or newer). Notifications play the phone’s normal alert sound.</p>
+        <Button variant={key ? 'outline' : 'primary'} size="sm" loading={busy} disabled={key === undefined} onClick={make} className="justify-self-start">{key ? 'Make new keys' : 'Turn on notifications'}</Button>
+      </div>
+    </Card>
   );
 }
 
@@ -177,6 +212,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('chat_rooms').select('id').limit(1)).error },
   { id: '009', title: 'Call history', why: 'Keeps a history of team voice calls (missed, incoming, outgoing) and shows a missed-call badge. Needs 008 first.', sql: sql009,
     check: async () => !(await sb.from('call_logs').select('id').limit(1)).error },
+  { id: '010', title: 'Profiles & notifications', why: 'Profile pictures, display names, email/password change requests that an admin approves, and phone notifications for calls. Needs 002 and 009 first, then deploy the team-actions function (DEPLOY.md).', sql: sql010,
+    check: async () => !(await sb.from('account_requests').select('id').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

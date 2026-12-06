@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, PageHeader, Segmented } from '@/components/ui
 import { SetupNotice } from '@/components/shared';
 import { callKeys, isMissed, useCall, useCallHistory, useMissedCalls, type CallKind, type CallLog } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useChatRooms } from '@/data/chat';
 import { must, sb } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -16,7 +17,6 @@ import { cn, errMsg } from '@/lib/utils';
 import { dayLabel, hhmm } from './Messages';
 
 const nameOf = (p?: Profile) => p?.full_name || p?.username || 'Unknown';
-const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
 const dur = (s: number | null) => (!s ? '' : s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
 
 /** How a call reads from your side, e.g. "Missed", "Outgoing · 2m 05s". */
@@ -103,10 +103,9 @@ export default function Calls() {
                 const inGroup = c.room_id ? groupRooms.get(c.room_id) : undefined;
                 return (
                   <li key={c.id} className="flex items-center gap-3 px-4 py-3">
-                    <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-gold-soft text-[13px] font-bold text-gold-ink">
-                      {initials(name)}
+                    <UserAvatar name={name} url={pm.get(peer)?.avatar_url} className="size-11 bg-gold-soft text-[13px] text-gold-ink">
                       {onlineIds.has(peer) && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-ok" title="Online" />}
-                    </span>
+                    </UserAvatar>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block truncate text-[14.5px] font-semibold', d.tone === 'bad' ? 'text-bad' : 'text-ink')}>{name}</span>
                       <span className={cn('flex items-center gap-1.5 text-[13px]', d.tone === 'bad' ? 'text-bad' : 'text-muted')}><d.Icon className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{d.text}{inGroup ? ` · in ${inGroup}` : ''}</span></span>

@@ -5,12 +5,12 @@ import {
 } from 'lucide-react';
 import { MAX_PEOPLE, canShareScreen, nameList, useCall, type PeerView, type Quality } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
+import { UserAvatar } from '@/components/UserAvatar';
 import { useAuth } from '@/lib/auth';
 import { useLive } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-const initialsOf = (s: string) => s.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 const Q: Record<Quality, { label: string; cls: string; Icon: typeof Signal }> = {
   good: { label: 'Good connection', cls: 'text-green-400', Icon: Signal },
   fair: { label: 'Fair connection', cls: 'text-amber-400', Icon: SignalMedium },
@@ -43,11 +43,11 @@ function RoundBtn({ on, danger, size = 'lg', label, onClick, children }: { on?: 
 }
 
 /** One person in the call: their video, or their initials when the camera is off. */
-function Tile({ name, avatar, stream, mirror, screen, muted, status, small, className }: { name: string; avatar?: string; stream: MediaStream | null; mirror?: boolean; screen?: boolean; muted?: boolean; status?: string; small?: boolean; className?: string }) {
+function Tile({ name, avatar, photo, stream, mirror, screen, muted, status, small, className }: { name: string; avatar?: string; photo?: string | null; stream: MediaStream | null; mirror?: boolean; screen?: boolean; muted?: boolean; status?: string; small?: boolean; className?: string }) {
   return (
     <div className={cn('relative grid min-h-0 place-items-center overflow-hidden rounded-2xl bg-[#16294d] ring-1 ring-white/10', className)}>
       {stream ? <VideoView stream={stream} mirror={mirror} fit={screen ? 'contain' : 'cover'} className="absolute inset-0 size-full" /> : (
-        <div className={cn('flex items-center justify-center rounded-full bg-gold font-bold text-navy', small ? 'size-12 text-base' : 'size-20 text-2xl sm:size-24 sm:text-3xl', status === 'Ringing…' && 'animate-pulse')}>{initialsOf(avatar || name)}</div>
+        <UserAvatar name={avatar || name} url={photo} className={cn('bg-gold text-navy', small ? 'size-12 text-base' : 'size-20 text-2xl sm:size-24 sm:text-3xl', status === 'Ringing…' && 'animate-pulse')} />
       )}
       <span className="absolute start-2 bottom-2 flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-lg bg-black/55 px-2 py-0.5 text-xs font-semibold text-white">
         {muted && <MicOff className="size-3.5 shrink-0 text-red-400" aria-label="Muted" />}
@@ -67,7 +67,7 @@ function AddPeople({ inCall, slots, onPick, onClose }: { inCall: Set<string>; sl
   const onlineIds = useMemo(() => new Set(online.map((o) => o.id)), [online]);
   const rows = profiles
     .filter((p) => p.id !== profile?.id && p.status !== 'inactive' && !inCall.has(p.id))
-    .map((p) => ({ id: p.id, name: p.full_name || p.username || 'Unknown', role: p.role, on: onlineIds.has(p.id) }))
+    .map((p) => ({ id: p.id, name: p.full_name || p.username || 'Unknown', role: p.role, on: onlineIds.has(p.id), photo: p.avatar_url }))
     .filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name));
   return (
@@ -80,7 +80,7 @@ function AddPeople({ inCall, slots, onPick, onClose }: { inCall: Set<string>; sl
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
         {rows.map((p) => (
           <button key={p.id} type="button" onClick={() => onPick(p)} className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-white/10">
-            <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-gold text-xs font-bold text-navy">{initialsOf(p.name)}{p.on && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}</span>
+            <UserAvatar name={p.name} url={p.photo} className="size-9 bg-gold text-xs text-navy">{p.on && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}</UserAvatar>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{p.name}</span><span className="text-xs text-white/60 capitalize">{p.on ? 'Online' : p.role}</span></span>
             <Phone className="size-4 text-white/60" />
           </button>
@@ -97,6 +97,9 @@ export function CallOverlay() {
   const c = useCall();
   const { profile } = useAuth();
   const { state, peers, muted, quality, mics, speakers, cams, micId, speakerId, localVideo, mine, facingUser } = c;
+  const { data: profiles = [] } = useProfiles();
+  const photos = useMemo(() => new Map(profiles.map((p) => [p.id, p.avatar_url])), [profiles]);
+  const photoOf = (id?: string) => (id ? photos.get(id) : null);
   const [now, setNow] = useState(Date.now());
   const [mini, setMini] = useState(false);
   const [devices, setDevices] = useState(false);
@@ -127,7 +130,8 @@ export function CallOverlay() {
     return (
       <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[200] flex items-center justify-center bg-navy/90 p-6 backdrop-blur-sm">
         <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#16294d] p-8 text-center text-white shadow-2xl ring-1 ring-white/10">
-          <div className="flex size-24 animate-pulse items-center justify-center rounded-full bg-gold text-3xl font-bold text-navy">{state.group ? <Users className="size-10" /> : initialsOf(state.fromName)}</div>
+          {state.group ? <div className="flex size-24 animate-pulse items-center justify-center rounded-full bg-gold text-navy"><Users className="size-10" /></div>
+            : <UserAvatar name={state.fromName} url={photoOf(state.from)} className="size-24 animate-pulse bg-gold text-3xl text-navy" />}
           <p className="text-xl font-bold">{title}</p>
           {state.others.length > 0 && <p className="text-sm text-white/80">{state.group ? `${state.fromName} is calling` : 'Calling'} with {nameList(state.others)}</p>}
           <p className="flex items-center gap-1.5 text-sm text-white/70" aria-live="polite">{video ? <Video className="size-4" /> : <Phone className="size-4" />}{label}</p>
@@ -175,10 +179,13 @@ export function CallOverlay() {
         )}
         <div role="region" aria-label={`Call with ${group ? nameList(peers.map((p) => p.name)) : title}`} className="flex items-center gap-2.5 rounded-full bg-[#16294d] py-1.5 ps-1.5 pe-2 text-white shadow-2xl ring-1 ring-white/15">
           <button type="button" onClick={() => setMini(false)} aria-label="Open call screen" className="flex min-w-0 items-center gap-2.5 rounded-full text-start">
-            <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-gold text-[13px] font-bold text-navy">
-              {group ? <Users className="size-4" /> : initialsOf(title)}
-              {state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}
-            </span>
+            {group ? (
+              <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-gold text-navy"><Users className="size-4" />{state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}</span>
+            ) : (
+              <UserAvatar name={title} url={photoOf(peers[0]?.id)} className="size-9 bg-gold text-[13px] text-navy">
+                {state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}
+              </UserAvatar>
+            )}
             <span className="min-w-0">
               <span className="block max-w-36 truncate text-[13px] leading-tight font-semibold">{title}{group ? ` (${people})` : ''}</span>
               <span className="tabular flex items-center gap-1.5 text-[11.5px] text-white/70" aria-live="polite">{mine.screen ? 'Sharing screen · ' : ''}{label}{state.phase === 'live' && <QualityBadge q={quality} compact />}</span>
@@ -229,8 +236,8 @@ export function CallOverlay() {
   );
 
   if (stageMode) {
-    const me = <Tile name="You" avatar={profile?.full_name || profile?.username || 'You'} stream={localVideo} mirror={!mine.screen && facingUser} screen={mine.screen} muted={muted} small={!!spotlight} className={spotlight ? 'aspect-video w-40 shrink-0 sm:w-48' : undefined} />;
-    const tileOf = (p: PeerView, small?: boolean) => <Tile key={p.id} name={p.name} stream={showsVideo(p) ? p.video : null} screen={p.theirs.screen} muted={p.theirs.muted} status={statusOf(p)} small={small} className={small ? 'aspect-video w-40 shrink-0 sm:w-48' : undefined} />;
+    const me = <Tile name="You" avatar={profile?.full_name || profile?.username || 'You'} photo={profile?.avatar_url} stream={localVideo} mirror={!mine.screen && facingUser} screen={mine.screen} muted={muted} small={!!spotlight} className={spotlight ? 'aspect-video w-40 shrink-0 sm:w-48' : undefined} />;
+    const tileOf = (p: PeerView, small?: boolean) => <Tile key={p.id} name={p.name} photo={photoOf(p.id)} stream={showsVideo(p) ? p.video : null} screen={p.theirs.screen} muted={p.theirs.muted} status={statusOf(p)} small={small} className={small ? 'aspect-video w-40 shrink-0 sm:w-48' : undefined} />;
     const n = group ? people : 1; // in a group you get a tile too; one-to-one shows you in the corner
     return (
       <div ref={stage} role="dialog" aria-modal="true" aria-label={group ? 'Group call' : video ? 'Video call' : 'Call'} className="fixed inset-0 z-[200] flex flex-col bg-[#0b1426] text-white">
@@ -282,7 +289,7 @@ export function CallOverlay() {
       <div className="relative flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#16294d] px-6 py-8 text-center text-white shadow-2xl ring-1 ring-white/10">
         <div className="absolute inset-x-3 top-3 flex items-center gap-2">{top}</div>
         {addPanel && <div className="absolute inset-x-3 top-14 z-10 flex justify-center">{addPanel}</div>}
-        <div className={cn('mt-2 flex size-24 items-center justify-center rounded-full bg-gold text-3xl font-bold text-navy', state.phase === 'calling' && 'animate-pulse')}>{initialsOf(title)}</div>
+        <UserAvatar name={title} url={photoOf(peers[0]?.id)} className={cn('mt-2 size-24 bg-gold text-3xl text-navy', state.phase === 'calling' && 'animate-pulse')} />
         <p className="text-xl font-bold">{title}</p>
         <p className="tabular flex items-center gap-1.5 text-sm text-white/70" aria-live="polite">{peers[0]?.theirs.muted && state.phase === 'live' && <MicOff className="size-4 text-red-400" aria-label={`${title} is muted`} />}{label}</p>
         {state.phase === 'live' && <QualityBadge q={quality} />}

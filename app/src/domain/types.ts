@@ -80,6 +80,8 @@ export interface Profile {
   company_access: 'all' | CompanyCode | null;
   status: 'active' | 'inactive' | null;
   last_login: string | null;
+  /** Profile picture (migration 010). */
+  avatar_url?: string | null;
   created_at?: string;
 }
 
