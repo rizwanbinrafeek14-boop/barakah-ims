@@ -18,10 +18,19 @@
     <meta property="og:url" content="https://www.barakahims.com/" />
     <meta property="og:image" content="https://www.barakahims.com/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="robots" content="noindex" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="alternate" type="text/plain" href="/llms.txt" title="LLM-readable site summary" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" /></noscript>
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@graph":[
+      {"@type":"WebSite","@id":"https://www.barakahims.com/#site","url":"https://www.barakahims.com/","name":"Barakah Group IMS","inLanguage":["en","ar"]},
+      {"@type":"Organization","@id":"https://www.barakahims.com/#org","name":"Barakah Group","url":"https://www.barakahims.com/","logo":"https://www.barakahims.com/icon-512.png","brand":[{"@type":"Brand","name":"Barakah Valves"},{"@type":"Brand","name":"Iron Spring"},{"@type":"Brand","name":"Stable Way"}]},
+      {"@type":"SoftwareApplication","name":"Barakah Group IMS","applicationCategory":"BusinessApplication","operatingSystem":"Web, iOS, Android (installable PWA)","description":"Inventory, quotations, tax invoices and purchasing system for Barakah Valves, Iron Spring and Stable Way. Access is by invitation; sign-in required.","url":"https://www.barakahims.com/","publisher":{"@id":"https://www.barakahims.com/#org"}}
+    ]}
+    </script>
     <title>Barakah Group IMS</title>
     <script>
       try {
@@ -33,7 +42,14 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="font-family:system-ui,sans-serif;max-width:40rem;margin:12vh auto;padding:0 1rem;color:#0f1f3d">
+        <h1>Barakah Group IMS</h1>
+        <p>Inventory, quotations, tax invoices and purchasing for <strong>Barakah Valves</strong>, <strong>Iron Spring</strong> and <strong>Stable Way</strong>.</p>
+        <p>This is a private business system for Barakah Group staff. Sign in is by invitation only. Loading&hellip;</p>
+        <noscript>JavaScript is required to use the Barakah Group IMS.</noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

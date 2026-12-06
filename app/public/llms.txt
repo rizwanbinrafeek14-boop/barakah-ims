@@ -1,0 +1,17 @@
+# Barakah Group IMS
+
+> Inventory, quotations, tax invoices and purchasing system for Barakah Valves, Iron Spring and Stable Way.
+
+Barakah Group IMS is a private, invitation-only web app (installable on phones and desktops) used by Barakah Group staff. It is available in English and Arabic.
+
+## What it does
+- Live stock across the three companies, with barcode scanning and stock counts
+- Customer enquiries, supplier RFQs with price comparison, and quotations
+- Purchase orders and receiving
+- Tax invoices with ZATCA QR codes
+- Team chat and document storage
+
+## Access
+Sign-in is required. There is no public catalogue, pricing or customer data on this site.
+
+- App: https://www.barakahims.com/

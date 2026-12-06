@@ -1,2 +1,23 @@
+# Barakah Group IMS: the sign-in page is public; everything behind it requires an account.
 User-agent: *
-Disallow: /
+Allow: /$
+Allow: /llms.txt
+Allow: /sitemap.xml
+Disallow: /products
+Disallow: /catalogue
+Disallow: /movements
+Disallow: /quotations
+Disallow: /invoices
+Disallow: /customers
+Disallow: /purchase-orders
+Disallow: /suppliers
+Disallow: /enquiries
+Disallow: /documents
+Disallow: /photos
+Disallow: /chat
+Disallow: /users
+Disallow: /settings
+Disallow: /ocr/
+Disallow: /letterheads/
+
+Sitemap: https://www.barakahims.com/sitemap.xml
