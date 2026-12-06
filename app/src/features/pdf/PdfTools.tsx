@@ -1,11 +1,13 @@
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Combine, FileImage, FileStack, Images, Scissors, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Combine, FilePen, FileImage, FileStack, Images, Scissors, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { Button, Card, PageHeader } from '@/components/ui';
+import { EditorTool } from './editor/Editor';
 import { ImagesToPdfTool, MergeTool, OrganiseTool, PdfToImagesTool, SplitTool } from './tools';
 
-type ToolKey = 'pdf-to-images' | 'images-to-pdf' | 'merge' | 'split' | 'organise';
+type ToolKey = 'edit' | 'pdf-to-images' | 'images-to-pdf' | 'merge' | 'split' | 'organise';
 
 const TOOLS: { key: ToolKey; title: string; desc: string; icon: LucideIcon; Comp: () => React.ReactElement }[] = [
+  { key: 'edit', title: 'Edit & sign PDF', desc: 'Change text, add text, signatures, stamps, white-out and highlights', icon: FilePen, Comp: EditorTool },
   { key: 'pdf-to-images', title: 'PDF to images', desc: 'Turn each page into a JPG or PNG', icon: FileImage, Comp: PdfToImagesTool },
   { key: 'images-to-pdf', title: 'Images to PDF', desc: 'Combine photos or scans into one PDF', icon: Images, Comp: ImagesToPdfTool },
   { key: 'merge', title: 'Merge PDFs', desc: 'Join several PDFs into one file', icon: Combine, Comp: MergeTool },
@@ -29,7 +31,7 @@ export default function PdfTools() {
 
   return (
     <div>
-      <PageHeader title="PDF Tools" subtitle="Convert, merge, split and fix PDFs" />
+      <PageHeader title="PDF Tools" subtitle="Edit, sign, convert, merge, split and fix PDFs" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {TOOLS.map((t) => (
           <button key={t.key} onClick={() => setParams({ tool: t.key })} className="text-start">
