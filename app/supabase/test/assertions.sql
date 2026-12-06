@@ -136,3 +136,25 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'chat-files'; RESET ROLE; ASSERT n = 1, 'private files hidden from others, got ' || n;
   RAISE NOTICE 'chat checks passed';
 END $$;
+
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c'; other text := '00000000-0000-0000-0000-00000000000d';
+  r text; n int; c1 uuid := uuid_generate_v4(); c2 uuid := uuid_generate_v4(); c3 uuid := uuid_generate_v4();
+BEGIN
+  -- 009: the caller writes the call; only the two people on it can see it
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id, status) VALUES (%L, %L, %L, 'missed')$q$, c1, viewer, mgr)); ASSERT r = 'ok', 'caller logs a call: ' || r;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id) VALUES (%L, %L, %L)$q$, c2, mgr, viewer)); ASSERT r LIKE 'denied%', 'cannot log a call as someone else';
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id, status) VALUES (%L, %L, %L, 'answered')$q$, c3, viewer, mgr)); ASSERT r = 'ok', 'second call: ' || r;
+  INSERT INTO call_logs (call_id, caller_id, callee_id, status, started_at) VALUES (c2, viewer::uuid, mgr::uuid, 'ringing', now() - interval '5 minutes'); -- caller's app died mid-ring
+  PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM call_logs; RESET ROLE; ASSERT n = 0, 'outsider sees no calls';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM call_logs; RESET ROLE; ASSERT n = 3, 'callee sees their calls, got ' || n;
+  -- the person rung cannot rewrite the outcome, only mark missed calls seen
+  r := pg_temp.as_user(mgr, format($q$UPDATE call_logs SET status = 'answered' WHERE call_id = %L$q$, c1)); ASSERT r = 'ok', 'update runs: ' || r;
+  SELECT count(*) INTO n FROM call_logs WHERE call_id = c1 AND status = 'missed'; ASSERT n = 1, 'callee cannot change a call';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; n := public.call_missed_count(); RESET ROLE; ASSERT n = 2, 'missed + stale ringing count, got ' || n;
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; n := public.call_missed_count(); RESET ROLE; ASSERT n = 0, 'caller has no missed calls';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; PERFORM public.call_mark_seen(); n := public.call_missed_count(); RESET ROLE; ASSERT n = 0, 'mark seen clears the badge';
+  r := pg_temp.as_user(viewer, format($q$UPDATE call_logs SET status = 'answered', duration_s = 12 WHERE call_id = %L$q$, c3)); ASSERT r = 'ok', 'caller updates the call: ' || r;
+  SELECT duration_s INTO n FROM call_logs WHERE call_id = c3; ASSERT n = 12, 'caller update saved';
+  RAISE NOTICE 'call history checks passed';
+END $$;

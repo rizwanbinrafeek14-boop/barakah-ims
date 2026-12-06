@@ -28,6 +28,7 @@ Do one of these:
 | `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
 | `007_enquiries_rfq.sql` | Customer enquiries, supplier RFQs with price comparison, ENQ-/RFQ- numbers | ✅ yes |
 | `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
+| `009_calls.sql` | Call history for team voice calls (missed, incoming, outgoing) and the missed-call badge | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.

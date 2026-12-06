@@ -19,6 +19,7 @@ import sql005 from '../../../supabase/migrations/005_security.sql?raw';
 import sql006 from '../../../supabase/migrations/006_invoices_realtime.sql?raw';
 import sql007 from '../../../supabase/migrations/007_enquiries_rfq.sql?raw';
 import sql008 from '../../../supabase/migrations/008_chat.sql?raw';
+import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
@@ -174,6 +175,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('enquiries').select('id').limit(1)).error },
   { id: '008', title: 'Team chat', why: 'Adds the employee chat: channels, groups, direct messages, file sharing (25 MB), record threads and read ticks.', sql: sql008,
     check: async () => !(await sb.from('chat_rooms').select('id').limit(1)).error },
+  { id: '009', title: 'Call history', why: 'Keeps a history of team voice calls (missed, incoming, outgoing) and shows a missed-call badge. Needs 008 first.', sql: sql009,
+    check: async () => !(await sb.from('call_logs').select('id').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
