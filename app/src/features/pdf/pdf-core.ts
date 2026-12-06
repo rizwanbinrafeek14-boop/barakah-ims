@@ -4,11 +4,13 @@
  */
 import { PDFDocument, degrees } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 import JSZip from 'jszip';
 import { baseName } from './ranges';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// Vite builds the worker as an ordinary .js file. Loading the package's .mjs file by URL failed on the
+// live server, which sends .mjs with a type browsers refuse to run as a script.
+pdfjs.GlobalWorkerOptions.workerPort ??= new PdfWorker();
 
 /** iOS Safari refuses canvases above ~16.7 megapixels; stay under it. */
 const MAX_CANVAS_PIXELS = 16_000_000;

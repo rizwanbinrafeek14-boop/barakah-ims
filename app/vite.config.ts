@@ -41,13 +41,15 @@ export default defineConfig({
           /^\/(\?.*)?$/,
           /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(\/.*)?$/,
         ],
-        globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**'],
+        globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**', '**/pdf.worker*'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live
         runtimeCaching: [],
       },
     }),
   ],
+  // Module workers, so the PDF engine's worker (an ES module) is bundled as-is.
+  worker: { format: 'es' },
   server: { fs: { allow: ['..'] } },
   build: {
     chunkSizeWarningLimit: 1500,
