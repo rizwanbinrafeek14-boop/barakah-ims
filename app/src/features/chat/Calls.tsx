@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, PageHeader, Segmented } from '@/components/ui
 import { SetupNotice } from '@/components/shared';
 import { callKeys, isMissed, useCall, useCallHistory, useMissedCalls, type CallKind, type CallLog } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
+import { useChatRooms } from '@/data/chat';
 import { must, sb } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useLive } from '@/lib/realtime';
@@ -46,6 +47,8 @@ export default function Calls() {
   const { data: calls = [], isLoading, error } = useCallHistory();
   const { data: missed = 0 } = useMissedCalls();
   const { data: profiles = [] } = useProfiles();
+  const { data: rooms = [] } = useChatRooms();
+  const groupRooms = useMemo(() => new Map(rooms.filter((r) => r.kind === 'group').map((r) => [r.id, r.name || 'Group'])), [rooms]);
   const [filter, setFilter] = useState<'all' | 'missed'>('all');
   const [busy, setBusy] = useState<string | null>(null);
   const pm = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
@@ -67,7 +70,7 @@ export default function Calls() {
   const dm = async (peer: string) => must(await sb.rpc('chat_open_dm', { p_other: peer })) as string;
   const callBack = async (peer: string, kind: CallKind) => {
     setBusy(peer);
-    try { const room = await dm(peer); await call.start(peer, nameOf(pm.get(peer)), room, kind); }
+    try { const room = await dm(peer); await call.start({ room, kind, people: [{ id: peer, name: nameOf(pm.get(peer)) }] }); }
     catch (e) { toast.error(errMsg(e)); }
     finally { setBusy(null); }
   };
@@ -97,6 +100,7 @@ export default function Calls() {
                 const peer = c.caller_id === me ? c.callee_id : c.caller_id;
                 const name = nameOf(pm.get(peer));
                 const d = describe(c, me);
+                const inGroup = c.room_id ? groupRooms.get(c.room_id) : undefined;
                 return (
                   <li key={c.id} className="flex items-center gap-3 px-4 py-3">
                     <span className="relative grid size-11 shrink-0 place-items-center rounded-full bg-gold-soft text-[13px] font-bold text-gold-ink">
@@ -105,7 +109,7 @@ export default function Calls() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn('block truncate text-[14.5px] font-semibold', d.tone === 'bad' ? 'text-bad' : 'text-ink')}>{name}</span>
-                      <span className={cn('flex items-center gap-1.5 text-[13px]', d.tone === 'bad' ? 'text-bad' : 'text-muted')}><d.Icon className="size-3.5 shrink-0" aria-hidden />{d.text}</span>
+                      <span className={cn('flex items-center gap-1.5 text-[13px]', d.tone === 'bad' ? 'text-bad' : 'text-muted')}><d.Icon className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{d.text}{inGroup ? ` · in ${inGroup}` : ''}</span></span>
                     </span>
                     <span className="tabular shrink-0 text-xs text-muted">{hhmm(c.started_at)}</span>
                     <Button size="icon-sm" variant="ghost" aria-label={`Message ${name}`} title="Message" onClick={() => void message(c, peer)}><MessageSquare /></Button>
