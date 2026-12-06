@@ -24,6 +24,7 @@ Disallow: /low-stock
 Disallow: /more
 Disallow: /movements
 Disallow: /photos
+Disallow: /pdf-tools
 Disallow: /products
 Disallow: /purchase-orders
 Disallow: /quotations

@@ -13,6 +13,7 @@ const LABELS: Record<string, [string, 'neutral' | 'ok' | 'bad' | 'info' | 'gold'
   quotation_accept: ['Quote accepted', 'ok'], quotation_rejected: ['Quote rejected', 'bad'], quotation_sent: ['Quote sent', 'info'], quotation_cancelled: ['Quote cancelled', 'warn'],
   quotation_delete: ['Quote deleted', 'bad'], po_create: ['PO created', 'gold'], po_edit: ['PO edited', 'gold'], po_receive: ['PO received', 'ok'], po_delete: ['PO deleted', 'bad'],
   customer_save: ['Customer', 'info'], supplier_save: ['Supplier', 'info'], photo_assign: ['Photos', 'ai'], user_create: ['User added', 'ok'], user_update: ['User changed', 'warn'], settings: ['Settings', 'warn'],
+  pdf_tools: ['PDF Tools', 'info'],
 };
 
 export default function ActivityLog() {
