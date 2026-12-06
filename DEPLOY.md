@@ -135,3 +135,15 @@ Enquiries → New enquiry → Upload reads Excel by matching columns, which need
 4. Try it: Enquiries → New enquiry → upload a photo. If the yellow notice "The AI reader is not set up yet" appears, steps 2–3 are not finished.
 
 Only signed-in managers and admins can use it. To change the model later, add a secret `ANTHROPIC_MODEL`.
+
+---
+
+## Search engines and AI agents
+
+The site has a small public front that search engines and AI agents may read: the homepage, `/about/`, `/contact/`, `/terms/`, `/llms.txt` and `/sitemap.xml`, plus Markdown copies (`/index.md`, `/about/index.md`, …). The text comes from the letterheads in `app/src/domain/companies.ts`. If a phone number or address changes, update these files in `app/public/` and the JSON-LD in `app/index.html`.
+
+- **Every app page stays private.** They need a sign-in, are `Disallow`ed in `robots.txt` and send `X-Robots-Tag: noindex`. When you add a page to `src/App.tsx`, add it to `public/.htaccess`, `vite.config.ts` and `public/robots.txt` too. `npm test` fails until all four match.
+- **Content signals:** `search=yes, ai-input=yes, ai-train=no`: content may be used for search and to answer questions, not to train AI models. Change the `Content-Signal` line in `robots.txt` to change this.
+- **Unknown addresses return a real 404** (`404.html`), not the app.
+- **Bot protection:** if a scanner reports that AI agents are blocked, the block comes from hPanel, not from this code. Check **Security** (bot protection / firewall) and the **CDN** settings for the website, allow verified AI crawlers (GPTBot, ClaudeBot, PerplexityBot, …), then scan again.
+- **Social profiles:** add LinkedIn, Google Business and similar profile URLs to the `sameAs` lists in the JSON-LD in `app/index.html` once you have them.

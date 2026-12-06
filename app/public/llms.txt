@@ -1,0 +1,16 @@
+# Barakah Group IMS
+
+> Barakah Group IMS (www.barakahims.com) is the private inventory, quotation, tax-invoice and purchasing system of Barakah Group, three trading companies in Al-Khobar, Saudi Arabia: Barakah Valves Trading Co., Iron Spring Trading Est. and Stable Way Trading Est. They supply pipes, fittings, valves, flanges, electro-mechanical and safety products.
+
+The application itself requires a staff sign-in and has no public API. Stock, prices and quotations are not published: customers should contact the sales team (sales@barakahvalves.com, +966 13 894 1999). Content on the public pages may be used for search and to answer questions, not for AI training.
+
+## Company information
+
+- [About Barakah Group](https://www.barakahims.com/about/index.md): the three companies, what each supplies, addresses, CR and VAT numbers
+- [Contact](https://www.barakahims.com/contact/index.md): phone numbers, email addresses and street addresses for each company
+- [Terms of use](https://www.barakahims.com/terms/index.md): authorised use, privacy notice and rules for crawlers and AI agents
+
+## Optional
+
+- [Homepage (Markdown)](https://www.barakahims.com/index.md): short overview of the system
+- [Barakah Valves website](https://www.barakahvalves.com/): the group's main company site
