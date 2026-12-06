@@ -35,6 +35,12 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        // Only the app's own pages fall back to the app shell. Public pages (/about/, /llms.txt, …) and missing URLs go to the server.
+        // Keep in step with the routes in src/App.tsx and public/.htaccess.
+        navigateFallbackAllowlist: [
+          /^\/(\?.*)?$/,
+          /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(\/.*)?$/,
+        ],
         globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live

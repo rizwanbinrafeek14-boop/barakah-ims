@@ -8,6 +8,9 @@
     <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="canonical" href="https://www.barakahims.com/" />
+    <link rel="alternate" type="text/markdown" href="/index.md" title="Markdown version" />
+    <link rel="help" type="text/plain" href="/llms.txt" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <meta name="description" content="Barakah Group IMS — live inventory, quotations, tax invoices and purchasing for Barakah Valves, Iron Spring and Stable Way." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Barakah IMS" />
@@ -18,11 +21,88 @@
     <meta property="og:url" content="https://www.barakahims.com/" />
     <meta property="og:image" content="https://www.barakahims.com/og-image.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="robots" content="noindex" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <title>Barakah Group IMS</title>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://www.barakahims.com/#org",
+          "name": "Barakah Group",
+          "url": "https://www.barakahims.com/",
+          "logo": "https://www.barakahims.com/icon-512.png",
+          "description": "Group of trading companies in Al-Khobar, Saudi Arabia, supplying pipes, fittings, valves, flanges, electro-mechanical and safety products.",
+          "email": "info@barakahvalves.com",
+          "telephone": "+966138941999",
+          "address": { "@type": "PostalAddress", "streetAddress": "P.O. Box 3525, Prince Talal St. Cross 2", "addressLocality": "Al-Khobar", "postalCode": "34427", "addressCountry": "SA" },
+          "contactPoint": [{ "@type": "ContactPoint", "contactType": "sales", "email": "sales@barakahvalves.com", "telephone": "+966138941999", "areaServed": "SA", "availableLanguage": ["en", "ar"] }],
+          "sameAs": ["https://www.barakahvalves.com/"],
+          "subOrganization": [{ "@id": "https://www.barakahims.com/#barakah-valves" }, { "@id": "https://www.barakahims.com/#iron-spring" }, { "@id": "https://www.barakahims.com/#stable-way" }]
+        },
+        {
+          "@type": "LocalBusiness",
+          "@id": "https://www.barakahims.com/#barakah-valves",
+          "name": "Barakah Valves Trading Co.",
+          "alternateName": "شركة صمام البركة التجارية",
+          "description": "Safety, electro-mechanical, and all kinds of pipes and fittings.",
+          "url": "https://www.barakahvalves.com/",
+          "sameAs": ["https://www.barakahvalves.com/"],
+          "email": "info@barakahvalves.com",
+          "telephone": "+966138941999",
+          "vatID": "300773565600003",
+          "address": { "@type": "PostalAddress", "streetAddress": "P.O. Box 3525, Prince Talal St. Cross 2", "addressLocality": "Al-Khobar", "postalCode": "34427", "addressCountry": "SA" },
+          "parentOrganization": { "@id": "https://www.barakahims.com/#org" }
+        },
+        {
+          "@type": "LocalBusiness",
+          "@id": "https://www.barakahims.com/#iron-spring",
+          "name": "Iron Spring Trading Est.",
+          "alternateName": "مؤسسة ربيع الحديد للتجارة",
+          "description": "Electro-mechanical products, pipes and fittings.",
+          "email": "ironspring786@gmail.com",
+          "telephone": "+966138952399",
+          "vatID": "300400015800003",
+          "address": { "@type": "PostalAddress", "streetAddress": "Prince Talal St. Cross 4/5", "addressLocality": "Al-Khobar", "addressCountry": "SA" },
+          "parentOrganization": { "@id": "https://www.barakahims.com/#org" }
+        },
+        {
+          "@type": "LocalBusiness",
+          "@id": "https://www.barakahims.com/#stable-way",
+          "name": "Stable Way Trading Est.",
+          "alternateName": "مؤسسة الطريق المستقر التجارية",
+          "description": "Carbon steel and stainless steel pipes, fittings, valves, flanges, electrical and safety solutions.",
+          "email": "sales@stablewayksa.com",
+          "telephone": "+966138952399",
+          "vatID": "312016296800003",
+          "address": { "@type": "PostalAddress", "streetAddress": "Prince Mohammed Street, Cross 4/5", "addressLocality": "Al-Khobar", "addressCountry": "SA" },
+          "parentOrganization": { "@id": "https://www.barakahims.com/#org" }
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://www.barakahims.com/#website",
+          "url": "https://www.barakahims.com/",
+          "name": "Barakah Group IMS",
+          "inLanguage": ["en", "ar"],
+          "publisher": { "@id": "https://www.barakahims.com/#org" }
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://www.barakahims.com/#app",
+          "name": "Barakah Group IMS",
+          "url": "https://www.barakahims.com/",
+          "applicationCategory": "BusinessApplication",
+          "operatingSystem": "Any (web browser, installable PWA)",
+          "description": "Private inventory, quotation, tax-invoice and purchasing system for the Barakah Group companies. Staff sign-in required.",
+          "isAccessibleForFree": false,
+          "provider": { "@id": "https://www.barakahims.com/#org" }
+        }
+      ]
+    }
+    </script>
     <script>
       try {
         var t = localStorage.getItem('bims_theme');
@@ -33,7 +113,19 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app loads (and to agents that don't run JavaScript). React replaces it. -->
+      <main style="font-family:'Plus Jakarta Sans',system-ui,sans-serif;max-width:40rem;margin:0 auto;padding:12vh 1.5rem 2rem;color:#334155;line-height:1.6;text-align:center">
+        <img src="/icon-192.png" alt="" width="64" height="64" style="border-radius:14px;display:block;margin:0 auto" />
+        <h1 style="color:#0f1f3d;font-size:1.75rem;margin:1rem 0 .5rem">Barakah Group IMS</h1>
+        <p style="margin:0 0 1rem">The inventory, quotation, tax-invoice and purchasing system of the Barakah Group: <strong>Barakah Valves Trading Co.</strong>, <strong>Iron Spring Trading Est.</strong> and <strong>Stable Way Trading Est.</strong>, trading companies in Al-Khobar, Saudi Arabia that supply pipes, fittings, valves, flanges, electro-mechanical and safety products.</p>
+        <p style="margin:0 0 1rem">This system is for Barakah Group staff and needs a sign-in. For prices, stock and quotations, contact our sales team at <a href="mailto:sales@barakahvalves.com">sales@barakahvalves.com</a> or <a href="tel:+966138941999">+966 13 894 1999</a>.</p>
+        <nav aria-label="Company information" style="margin-top:1.5rem;font-size:.9rem">
+          <style>#root main a{color:#2563eb;text-decoration:underline}</style>
+          <a href="/about/">About us</a> · <a href="/contact/">Contact</a> · <a href="/terms/">Terms of use</a>
+        </nav>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
