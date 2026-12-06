@@ -33,6 +33,7 @@ const Suppliers = lazy(() => import('@/features/purchasing/Suppliers'));
 const SupplierDetail = lazy(() => import('@/features/purchasing/SupplierDetail'));
 const Documents = lazy(() => import('@/features/media/Documents'));
 const Photos = lazy(() => import('@/features/media/Photos'));
+const PdfTools = lazy(() => import('@/features/pdf/PdfTools'));
 const Reports = lazy(() => import('@/features/reports/Reports'));
 const Insights = lazy(() => import('@/features/reports/Insights'));
 const ActivityLog = lazy(() => import('@/features/admin/ActivityLog'));
@@ -101,6 +102,7 @@ function Gate() {
             <Route path="suppliers/:id" element={<Guard role="admin"><SupplierDetail /></Guard>} />
             <Route path="documents" element={<Documents />} />
             <Route path="photos" element={<Photos />} />
+            <Route path="pdf-tools" element={<PdfTools />} />
             <Route path="reports" element={<Reports />} />
             <Route path="insights" element={<Insights />} />
             <Route path="activity" element={<Guard role="admin"><ActivityLog /></Guard>} />
