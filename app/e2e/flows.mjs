@@ -5,10 +5,10 @@ import { fixtures, installMock } from './mock.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE || 'http://localhost:4173';
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let failures = 0;
 async function flow(name, fn, opts = {}) {
-  const ctx = await browser.newContext({ viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
+  const ctx = await browser.newContext({ permissions: ['microphone'], viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -342,6 +342,19 @@ await flow('team chat: open channel and send a message', async ({ page, writes }
   await box.press('Enter');
   await page.getByText('Shipment arrived, please check the valves').first().waitFor();
   assert.ok(writes.some((w) => w.table === 'chat_messages' && w.method === 'POST' && w.body.body.includes('Shipment arrived')));
+});
+
+await flow('team chat: voice call shows calling screen and can be cancelled', async ({ page, db, writes }) => {
+  db.chat_rooms.push({ id: 'r2', kind: 'dm', name: null, is_public: false, last_message_at: null, last_message_preview: null, created_at: '2026-01-02T00:00:00Z', chat_members: [{ user_id: 'u1', last_read_at: null, muted: false }, { user_id: 'u2', last_read_at: null, muted: false }] });
+  await page.goto(BASE + '/chat?room=r2');
+  await page.getByRole('button', { name: 'Voice call' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Voice call' });
+  await dlg.getByText('Calling…').waitFor();
+  assert.ok(await dlg.getByText('Sara Sales').count());
+  await dlg.getByRole('button', { name: 'End call' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => true);
+  assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed call')));
 });
 
 await browser.close();

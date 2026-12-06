@@ -6,6 +6,8 @@ import { AuthProvider, useAuth, usePerms } from '@/lib/auth';
 import { UIProvider } from '@/lib/ui-store';
 import { LiveProvider } from '@/lib/realtime';
 import { ChatProvider } from '@/data/chat';
+import { CallProvider } from '@/data/calls';
+import { CallOverlay } from '@/features/chat/CallOverlay';
 import { AppShell, MorePage } from '@/components/layout/AppShell';
 import { Login } from '@/features/auth/Login';
 import { AppIcon } from '@/components/Logo';
@@ -74,6 +76,8 @@ function Gate() {
     <UIProvider>
       <LiveProvider>
       <ChatProvider>
+      <CallProvider>
+      <CallOverlay />
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route element={<AppShell />}>
@@ -113,6 +117,7 @@ function Gate() {
           </Route>
         </Routes>
       </Suspense>
+      </CallProvider>
       </ChatProvider>
       </LiveProvider>
     </UIProvider>
