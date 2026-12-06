@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, Invoice, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Enquiry, Rfq, Invoice, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
@@ -23,6 +23,8 @@ export const qk = {
   photos: ['photo_library'] as const,
   activity: ['activity_log'] as const,
   invoices: ['invoices'] as const,
+  enquiries: ['enquiries'] as const,
+  rfqs: ['rfqs'] as const,
 };
 
 /** Fetch every row, 1000 at a time (Supabase caps a single response). */
@@ -107,6 +109,21 @@ export function usePurchaseOrders() {
   return useQuery({
     queryKey: qk.pos,
     queryFn: () => optional('purchase_orders', () => fetchAll<PurchaseOrder>((a, b) => sb.from('purchase_orders').select('*, purchase_order_lines(*)').order('created_at', { ascending: false }).range(a, b))),
+    retry: false,
+  });
+}
+
+export function useEnquiries() {
+  return useQuery({
+    queryKey: qk.enquiries,
+    queryFn: () => optional('enquiries', () => fetchAll<Enquiry>((a, b) => sb.from('enquiries').select('*').order('created_at', { ascending: false }).range(a, b))),
+    retry: false,
+  });
+}
+export function useRfqs() {
+  return useQuery({
+    queryKey: qk.rfqs,
+    queryFn: () => optional('rfqs', () => fetchAll<Rfq>((a, b) => sb.from('rfqs').select('*').order('created_at', { ascending: true }).range(a, b))),
     retry: false,
   });
 }
