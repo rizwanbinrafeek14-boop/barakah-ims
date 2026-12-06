@@ -203,7 +203,7 @@ export interface Invoice {
 }
 
 export type EnquiryStatus = 'new' | 'sourcing' | 'quoted' | 'won' | 'lost';
-export interface EnquiryLine { id: string; desc: string; qty: number; unit: string; sell: number | null; pick: string | null; markup?: number | null }
+export interface EnquiryLine { id: string; desc: string; qty: number; unit: string; sell: number | null; pick: string | null; markup?: number | null; unsure?: boolean }
 export interface Enquiry {
   id: string; enq_no: string; company: CompanyCode; customer_id: string | null; client: string; contact: string | null; client_ref: string | null;
   received_date: string | null; due_date: string | null; status: EnquiryStatus; lines: EnquiryLine[]; notes: string | null; quotation_id: string | null; created_at: string;

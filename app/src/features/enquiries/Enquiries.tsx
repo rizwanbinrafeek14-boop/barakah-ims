@@ -11,7 +11,8 @@ import { useAuth, usePerms, logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode, type Enquiry, type EnquiryLine, type EnquiryStatus } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { errMsg, fmtDate, todayISO } from '@/lib/utils';
-import { extractItems } from './extract';
+import { extractVisual, isImage, isPdf, isSheet, readSheets, type SheetData } from './extract';
+import { SheetMapper } from './SheetMapper';
 
 export const ENQ_STATUS: Record<EnquiryStatus, { label: string; tone: 'neutral' | 'info' | 'gold' | 'ok' | 'bad' }> = {
   new: { label: 'New', tone: 'info' }, sourcing: { label: 'Sourcing', tone: 'gold' }, quoted: { label: 'Quoted', tone: 'neutral' }, won: { label: 'Won', tone: 'ok' }, lost: { label: 'Lost', tone: 'bad' },
@@ -89,14 +90,26 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
+  const [queue, setQueue] = useState<{ file: string; sheets: SheetData[] }[]>([]);
+  const [notice, setNotice] = useState('');
+  const add = (items: { desc: string; qty: number; unit: string; unsure?: boolean }[]) => setLines((ls) => [...ls, ...items.map((i) => ({ id: uid(), desc: i.desc, qty: i.qty, unit: i.unit, sell: null, pick: null, unsure: i.unsure }))]);
   const read = async (files: File[]) => {
     if (!files.length) return;
-    setErr('');
+    setErr(''); setNotice('');
     if (!h.client_ref) setH((x) => ({ ...x, client_ref: files[0].name.replace(/\.[^.]+$/, '') }));
     try {
-      const items = await extractItems(files, setBusy);
-      if (!items.length) setErr('No items found. For photos, use a clear, straight, well-lit picture; for Excel, add a header row with Description and Qty. You can also type the items below.');
-      setLines((ls) => [...ls, ...items.map((i) => ({ id: uid(), desc: i.desc, qty: i.qty, unit: i.unit, sell: null, pick: null }))]);
+      const sheets = files.filter(isSheet), visual = files.filter((f) => isImage(f) || isPdf(f));
+      if (files.length > sheets.length + visual.length) setErr('Some files were skipped. Use Excel, CSV, photos, screenshots or PDF.');
+      const qs: { file: string; sheets: SheetData[] }[] = [];
+      for (const f of sheets) { setBusy(`Reading ${f.name}…`); qs.push({ file: f.name, sheets: await readSheets(f) }); }
+      setQueue((q) => [...q, ...qs.filter((x) => x.sheets.length)]);
+      if (visual.length) {
+        const r = await extractVisual(visual, setBusy);
+        if (!r.items.length) setErr('No items found in the picture. Use a clear, straight, well-lit photo, or type the items below.');
+        add(r.items);
+        if (r.notice) setNotice(r.notice);
+        setH((x) => ({ ...x, client: x.client || r.client || '', client_ref: r.reference || x.client_ref, due_date: x.due_date || r.reply_by || '' }));
+      }
     } catch (e) { setErr('Could not read the enquiry: ' + errMsg(e)); } finally { setBusy(''); }
   };
   const pickCustomer = (id: string) => {
@@ -114,7 +127,7 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
       const no = await nextDocNo('ENQ', h.company);
       const row = must(await sb.from('enquiries').insert({
         enq_no: no, company: h.company, customer_id: h.customer_id || null, client: h.client.trim(), contact: h.contact || null, client_ref: h.client_ref || null,
-        received_date: h.received_date || null, due_date: h.due_date || null, notes: h.notes || null, status: 'new', lines: valid.map((l) => ({ ...l, desc: l.desc.trim() })), created_by: profile?.id ?? null,
+        received_date: h.received_date || null, due_date: h.due_date || null, notes: h.notes || null, status: 'new', lines: valid.map(({ unsure: _u, ...l }) => ({ ...l, desc: l.desc.trim() })), created_by: profile?.id ?? null,
       }).select().single()) as Enquiry;
       logActivity('enquiry_create', `Created enquiry ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.enquiries); toast.success(`Enquiry ${no} created`); onCreated(row.id);
@@ -122,7 +135,9 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
   };
 
   return (
-    <Dialog open onOpenChange={(v) => !v && onClose()} size="xl" title="New enquiry" description="Upload what the customer sent, or type the items. The customer's exact wording is kept, so your quotation can reply to it line by line."
+    <>
+    {queue[0] && <SheetMapper file={queue[0].file} sheets={queue[0].sheets} onCancel={() => setQueue((q) => q.slice(1))} onDone={(items) => { add(items); setQueue((q) => q.slice(1)); }} />}
+    <Dialog open onOpenChange={(v) => !v && !queue.length && onClose()} size="xl" title="New enquiry" description="Upload what the customer sent, or type the items. The customer's exact wording is kept, so your quotation can reply to it line by line."
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={saving} disabled={!!busy} onClick={save}>Create enquiry{valid.length ? ` with ${valid.length} items` : ''}</Button></>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-4">
@@ -138,17 +153,18 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
         </div>
         <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-line-strong p-4 hover:border-gold">
           <UploadCloud className="size-6 shrink-0 text-gold" />
-          <span className="text-sm"><b className="text-ink-2">Upload enquiry</b> — Excel / CSV, or photos & screenshots (text is read automatically)<br /><span className="text-xs text-muted">Check the result: photo reading is only as good as the picture.</span></span>
-          <input type="file" multiple accept=".xlsx,.xls,.csv,image/*" className="hidden" disabled={!!busy} onChange={(e) => { void read(Array.from(e.target.files || [])); e.target.value = ''; }} />
+          <span className="text-sm"><b className="text-ink-2">Upload enquiry</b> — Excel / CSV, photos, screenshots or PDF<br /><span className="text-xs text-muted">Photos and PDFs are read by AI; Excel lets you confirm the columns. Always check the lines.</span></span>
+          <input type="file" multiple accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" disabled={!!busy} onChange={(e) => { void read(Array.from(e.target.files || [])); e.target.value = ''; }} />
         </label>
         {busy && <p className="text-sm font-semibold text-gold" role="status">{busy}</p>}
         {err && <p className="rounded-lg bg-bad/10 px-3 py-2 text-sm text-bad">{err}</p>}
+        {notice && <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{notice}</p>}
         <div className="rounded-2xl border border-line">
           <div className="max-h-[40vh] divide-y divide-line overflow-y-auto">
             {lines.map((l, i) => (
-              <div key={l.id} className="grid grid-cols-[28px_minmax(0,1fr)_72px_84px_36px] items-center gap-2 px-3 py-2">
+              <div key={l.id} className={`grid grid-cols-[28px_minmax(0,1fr)_72px_84px_36px] items-center gap-2 px-3 py-2 ${l.unsure ? 'bg-warn-soft/60' : ''}`} title={l.unsure ? 'Not sure about this line — please check' : undefined}>
                 <span className="text-xs text-muted tabular">{i + 1}</span>
-                <Input value={l.desc} onChange={(e) => setLine(i, { desc: e.target.value })} aria-label="Description" />
+                <Input value={l.desc} onChange={(e) => setLine(i, { desc: e.target.value, unsure: false })} aria-label="Description" />
                 <Input type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} aria-label="Qty" className="tabular" />
                 <Input value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value.toUpperCase() })} aria-label="Unit" />
                 <Button size="icon-sm" variant="ghost" aria-label="Remove" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 /></Button>
@@ -160,5 +176,6 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
         <Field label="Notes"><Textarea rows={2} value={h.notes} onChange={(e) => setH({ ...h, notes: e.target.value })} placeholder="Anything special the customer asked for" /></Field>
       </div>
     </Dialog>
+    </>
   );
 }

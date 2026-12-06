@@ -255,6 +255,8 @@ await flow('enquiry → RFQ → supplier price → markup → quotation (exact w
   const dlg = page.getByRole('dialog');
   await dlg.getByPlaceholder('Company or person').fill('Portland Contracting');
   await dlg.locator('input[type=file]').setInputFiles(csv);
+  await page.getByText(/Match columns/).waitFor();
+  await page.getByRole('button', { name: 'Use 2 items' }).click();
   await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
   assert.match(await dlg.getByLabel('Description').first().inputValue(), /Ball Valve SS316 flanged, as per API 608/);
   await dlg.getByRole('button', { name: /Create enquiry/ }).click();
@@ -282,6 +284,54 @@ await flow('enquiry → RFQ → supplier price → markup → quotation (exact w
   assert.equal(await ed.getByPlaceholder('Company or person').inputValue(), 'Portland Contracting');
   assert.match(await ed.getByPlaceholder('Search product or type a description').first().inputValue(), /2" Ball Valve SS316 flanged/);
   assert.equal(await ed.getByLabel('Unit price').first().inputValue(), '120');
+});
+
+await flow('enquiry photo: AI reader fills lines + header, flags unsure', async ({ page }) => {
+  let body;
+  await page.route(/functions\/v1\/extract-enquiry/, async (route) => {
+    body = JSON.parse(route.request().postData());
+    await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: [{ desc: 'Gate valve 4" 150# CS A216 WCB, flanged RF', qty: 6, unit: 'NOS', unsure: false }, { desc: 'Gasket spiral wound 4" 150#', qty: 12, unit: 'PCS', unsure: true }], client: 'Al Rashed Co.', reference: 'PR-5521', reply_by: '2026-12-20' }) });
+  });
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
+  assert.equal(body.files[0].media_type, 'image/jpeg');
+  assert.equal(await dlg.getByPlaceholder('Company or person').inputValue(), 'Al Rashed Co.');
+  assert.equal(await dlg.getByPlaceholder('RFQ / PR no.').inputValue(), 'PR-5521');
+  assert.equal(await dlg.getByLabel('Description').first().inputValue(), 'Gate valve 4" 150# CS A216 WCB, flanged RF');
+  assert.equal(await dlg.getByLabel('Unit').first().inputValue(), 'NOS');
+  assert.equal(await dlg.locator('[title^="Not sure"]').count(), 1);
+});
+
+await flow('enquiry photo: falls back to basic reader when AI is not set up', async ({ page }) => {
+  await page.route(/functions\/v1\/extract-enquiry/, (route) => route.fulfill({ status: 404, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"NOT_FOUND"}' }));
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await page.getByText(/AI reader is not set up yet/).waitFor({ timeout: 60000 });
+  assert.ok((await dlg.getByLabel('Description').count()) >= 2);
+});
+
+await flow('excel column mapping can be corrected', async ({ page }) => {
+  const fs = await import('node:fs');
+  const csv = '/tmp/claude-0/enq-odd.csv';
+  fs.writeFileSync(csv, 'Customer enquiry,,,\nPlease quote,,,\nPos,Item details,Needed,Measure\n10,"Pipe seamless 6"" SCH40 A106-B",120,Mtr\n20,"Flange WN 6"" 150# RF A105",8,Nos\n');
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.locator('input[type=file]').setInputFiles(csv);
+  const map = page.getByRole('dialog').filter({ hasText: 'Match columns' });
+  await map.waitFor();
+  await map.getByLabel('Column 3 meaning').selectOption('qty');
+  await map.getByLabel('Column 4 meaning').selectOption('unit');
+  await map.getByLabel('Column 2 meaning').selectOption('desc');
+  await map.getByRole('button', { name: 'Use 2 items' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
+  assert.equal(await page.getByLabel('Qty').first().inputValue(), '120');
+  assert.equal(await page.getByLabel('Unit').first().inputValue(), 'MTR');
 });
 
 await browser.close();

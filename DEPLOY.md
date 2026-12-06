@@ -120,3 +120,16 @@ The build downloads the Excel library from `cdn.sheetjs.com`, which is SheetJS's
 - `xlsx` comes from SheetJS's official 0.20.3 build.
 
 After each deploy, press **Scan again** in hPanel. If a new alert appears later, run `npm audit` inside `app/` to see which package it comes from.
+
+---
+
+## Optional: AI reading of customer enquiries (photos, screenshots, PDFs)
+
+Enquiries → New enquiry → Upload reads Excel by matching columns, which needs no setup. For **photos, screenshots and PDFs** the app can use Claude to read the file much more accurately. Without this setup it falls back to a basic text reader, which is weaker.
+
+1. Create an API key at <https://console.anthropic.com> (Settings → API keys) and add a few dollars of credit. Reading one enquiry costs a few cents.
+2. In Supabase: **Edge Functions → Deploy a new function**, name it exactly `extract-enquiry`, paste the whole of `app/supabase/functions/extract-enquiry/index.ts` and deploy. Leave "Verify JWT" **on**.
+3. In Supabase: **Edge Functions → Secrets → Add new secret**: name `ANTHROPIC_API_KEY`, value your key. The key lives only in Supabase and is never in the website.
+4. Try it: Enquiries → New enquiry → upload a photo. If the yellow notice "The AI reader is not set up yet" appears, steps 2–3 are not finished.
+
+Only signed-in managers and admins can use it. To change the model later, add a secret `ANTHROPIC_MODEL`.
