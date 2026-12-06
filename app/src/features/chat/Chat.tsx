@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Phone, ArrowLeft, Bell, BellOff, Bell as BellOn, Eye, Hash, MessageSquarePlus, Pin, Users, FolderOpen, Download, UserPlus } from 'lucide-react';
+import { Phone, Video, ArrowLeft, Bell, BellOff, Bell as BellOn, Eye, Hash, MessageSquarePlus, Pin, Users, FolderOpen, Download, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, SearchInput } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
 import { ck, downloadAttachment, useChat, useChatRooms, useChatUnread, useMessages } from '@/data/chat';
@@ -160,7 +160,8 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
         <div className="flex items-center rounded-lg bg-surface-2 p-0.5 text-xs font-semibold">
           {([['chat', 'Chat', null], ['files', 'Files', FolderOpen], ['pinned', 'Pinned', Pin]] as const).map(([k, l, I]) => <button key={k} type="button" onClick={() => setTab(k)} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1.5', tab === k ? 'bg-surface text-ink shadow-soft' : 'text-muted')}>{I && <I className="size-3.5" />}<span className={I ? 'hidden sm:inline' : ''}>{l}</span>{k === 'pinned' && pinned.length > 0 && <Badge tone="gold">{pinned.length}</Badge>}</button>)}
         </div>
-        {other && <Button size="icon-sm" variant="ghost" aria-label="Voice call" title="Voice call" onClick={() => void call.start(other, title, room.id)}><Phone /></Button>}
+        {other && <Button size="icon-sm" variant="ghost" aria-label="Voice call" title="Voice call" onClick={() => void call.start(other, title, room.id, 'voice')}><Phone /></Button>}
+        {other && <Button size="icon-sm" variant="ghost" aria-label="Video call" title="Video call" onClick={() => void call.start(other, title, room.id, 'video')}><Video /></Button>}
         {canAdd && <Button size="icon-sm" variant="ghost" aria-label="Add people" onClick={() => setAdding(true)}><UserPlus /></Button>}
         {mine && <Button size="icon-sm" variant="ghost" aria-label={mine.muted ? 'Unmute' : 'Mute'} title={mine.muted ? 'Unmute' : 'Mute notifications'} onClick={() => void toggleMute()}>{mine.muted ? <BellOff /> : <BellOn />}</Button>}
       </header>
