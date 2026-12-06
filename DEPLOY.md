@@ -21,11 +21,13 @@ Do one of these:
 | File | What it does | Old app still works? |
 |---|---|---|
 | `001_po_customers.sql` | Fixes *“Could not find the 'expected_date' column”* and adds the customer columns | ✅ yes |
+| `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `002_suppliers.sql` | Adds the admin-only supplier list, filled from the supplier names on your POs | ✅ yes |
 | `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
 | `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
 | `006_invoices_realtime.sql` | Tax invoices (ZATCA QR) and live sync across screens | ✅ yes |
 | `007_enquiries_rfq.sql` | Customer enquiries, supplier RFQs with price comparison, ENQ-/RFQ- numbers | ✅ yes |
+| `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.
@@ -120,3 +122,16 @@ The build downloads the Excel library from `cdn.sheetjs.com`, which is SheetJS's
 - `xlsx` comes from SheetJS's official 0.20.3 build.
 
 After each deploy, press **Scan again** in hPanel. If a new alert appears later, run `npm audit` inside `app/` to see which package it comes from.
+
+---
+
+## Optional: AI reading of customer enquiries (photos, screenshots, PDFs)
+
+Enquiries → New enquiry → Upload reads Excel by matching columns, which needs no setup. For **photos, screenshots and PDFs** the app can use Claude to read the file much more accurately. Without this setup it falls back to a basic text reader, which is weaker.
+
+1. Create an API key at <https://console.anthropic.com> (Settings → API keys) and add a few dollars of credit. Reading one enquiry costs a few cents.
+2. In Supabase: **Edge Functions → Deploy a new function**, name it exactly `extract-enquiry`, paste the whole of `app/supabase/functions/extract-enquiry/index.ts` and deploy. Leave "Verify JWT" **on**.
+3. In Supabase: **Edge Functions → Secrets → Add new secret**: name `ANTHROPIC_API_KEY`, value your key. The key lives only in Supabase and is never in the website.
+4. Try it: Enquiries → New enquiry → upload a photo. If the yellow notice "The AI reader is not set up yet" appears, steps 2–3 are not finished.
+
+Only signed-in managers and admins can use it. To change the model later, add a secret `ANTHROPIC_MODEL`.
