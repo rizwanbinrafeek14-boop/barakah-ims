@@ -38,8 +38,8 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   const { unreadTotal } = useChat();
   const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute end-1 top-0.5 min-w-4 px-1 text-[9px]' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
   const cls = (active: boolean) => cn(
-    'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition',
-    active ? 'bg-white/10 text-white shadow-[inset_2px_0_0_var(--gold-2)] rtl:shadow-[inset_-2px_0_0_var(--gold-2)]' : 'text-white/60 hover:bg-white/5 hover:text-white',
+    'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200',
+    active ? 'bg-white/[.11] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/10 [&_svg]:text-gold-2' : 'text-white/60 hover:bg-white/[.06] hover:text-white',
     collapsed && 'justify-center px-0',
   );
   const label = t(`nav.${item.key}`);
@@ -93,7 +93,7 @@ function UserMenu() {
         </button>
       </DM.Trigger>
       <DM.Portal>
-        <DM.Content align="end" sideOffset={8} className="z-50 min-w-[220px] rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+        <DM.Content align="end" sideOffset={8} className="z-50 min-w-[220px] rounded-2xl border border-line/70 bg-surface/95 p-1.5 shadow-pop backdrop-blur-xl">
           <div className="px-2.5 py-2">
             <p className="truncate text-sm font-semibold text-ink">{profile?.full_name}</p>
             <p className="truncate text-xs text-muted">{profile?.email}</p>
@@ -139,7 +139,7 @@ function Notifications() {
         </Button>
       </DM.Trigger>
       <DM.Portal>
-        <DM.Content align="end" sideOffset={8} className="z-50 w-[320px] rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+        <DM.Content align="end" sideOffset={8} className="z-50 w-[320px] rounded-2xl border border-line/70 bg-surface/95 p-1.5 shadow-pop backdrop-blur-xl">
           <p className="px-2.5 py-2 text-sm font-bold text-ink">Alerts</p>
           {low.length === 0 ? <p className="px-2.5 pb-3 text-sm text-muted">All stock levels are healthy.</p> : (
             <>
@@ -176,7 +176,7 @@ function OnlineNow() {
         </button>
       </DM.Trigger>
       <DM.Portal>
-        <DM.Content align="end" sideOffset={8} className="z-50 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+        <DM.Content align="end" sideOffset={8} className="z-50 w-64 rounded-2xl border border-line/70 bg-surface/95 p-1.5 shadow-pop backdrop-blur-xl">
           <p className="px-2.5 py-2 text-sm font-bold text-ink">{connected ? 'Live — changes appear instantly' : 'Live sync is offline'}</p>
           {online.map((u) => (
             <div key={u.id} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm">
@@ -219,7 +219,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh">
       {/* Desktop sidebar */}
-      <aside className={cn('fixed inset-y-0 start-0 z-30 hidden flex-col bg-navy transition-[width] duration-200 lg:flex', collapsed ? 'w-[76px]' : 'w-[256px]')}>
+      <aside className={cn('fixed inset-y-0 start-0 z-30 hidden flex-col bg-gradient-to-b from-[#12254a] via-navy to-[#0b1830] transition-[width] duration-300 ease-[var(--ease-smooth)] lg:flex', collapsed ? 'w-[76px]' : 'w-[256px]')}>
         <div className="flex h-16 items-center border-b border-white/5 px-3"><Brand collapsed={collapsed} /></div>
         <div className="flex-1 overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent]"><SidebarNav collapsed={collapsed} /></div>
         <button onClick={() => setCollapsed((c) => !c)} className="m-3 flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold text-white/50 transition hover:bg-white/5 hover:text-white">
@@ -227,11 +227,11 @@ export function AppShell() {
         </button>
       </aside>
 
-      <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-200', collapsed ? 'lg:ps-[76px]' : 'lg:ps-[256px]')}>
+      <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-300 ease-[var(--ease-smooth)]', collapsed ? 'lg:ps-[76px]' : 'lg:ps-[256px]')}>
         {/* Top bar */}
-        <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line bg-bg/80 px-4 backdrop-blur-xl sm:px-6">
+        <header className="glass sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line/60 px-4 sm:px-6">
           <AppIcon className="size-9 rounded-lg lg:hidden" />
-          <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 text-sm text-muted shadow-soft transition hover:border-line-strong sm:max-w-md">
+          <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line/70 bg-surface/70 px-4 text-sm text-muted shadow-soft transition hover:border-line-strong hover:bg-surface sm:max-w-md">
             <Search className="size-4 shrink-0" /><span className="truncate">Search products, codes, pages…</span>
             <kbd className="ms-auto hidden rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] sm:block">Ctrl K</kbd>
           </button>
@@ -251,12 +251,12 @@ export function AppShell() {
       </div>
 
       {/* Phone bottom tabs */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur-xl lg:hidden">
+      <nav className="glass glass-top safe-bottom fixed inset-x-0 bottom-0 z-30 border-t lg:hidden">
         <div className="relative mx-auto grid max-w-lg grid-cols-5 items-end">
           {MOBILE_TABS.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
           <div className="flex justify-center">
             {perms.canEdit ? (
-              <button onClick={() => open({ kind: 'product-form' })} aria-label="Add product" className="-mt-5 grid size-14 place-items-center rounded-2xl bg-gradient-to-b from-gold-2 to-gold text-white shadow-pop">
+              <button onClick={() => open({ kind: 'product-form' })} aria-label="Add product" className="-mt-5 grid size-14 place-items-center rounded-full bg-gradient-to-b from-gold-2 to-gold text-white shadow-pop ring-4 ring-bg/70 transition-transform duration-150 active:scale-95">
                 <Plus className="size-6" />
               </button>
             ) : <span />}
