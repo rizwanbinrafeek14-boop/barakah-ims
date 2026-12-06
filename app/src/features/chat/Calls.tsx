@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MessageSquare, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing } from 'lucide-react';
+import { MessageSquare, Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOff, PhoneOutgoing, Video } from 'lucide-react';
 import { Button, Card, EmptyState, PageHeader, Segmented } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
-import { callKeys, isMissed, useCall, useCallHistory, useMissedCalls, type CallLog } from '@/data/calls';
+import { callKeys, isMissed, useCall, useCallHistory, useMissedCalls, type CallKind, type CallLog } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
 import { must, sb } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -20,6 +20,10 @@ const dur = (s: number | null) => (!s ? '' : s < 60 ? `${s}s` : `${Math.floor(s 
 
 /** How a call reads from your side, e.g. "Missed", "Outgoing · 2m 05s". */
 function describe(c: CallLog, me: string): { text: string; tone: 'bad' | 'muted'; Icon: typeof Phone } {
+  const d = describeStatus(c, me);
+  return c.kind === 'video' ? { ...d, text: `Video · ${d.text}`, Icon: d.tone === 'bad' ? d.Icon : Video } : d;
+}
+function describeStatus(c: CallLog, me: string): { text: string; tone: 'bad' | 'muted'; Icon: typeof Phone } {
   const out = c.caller_id === me;
   if (c.status === 'answered') return { text: `${out ? 'Outgoing' : 'Incoming'}${c.duration_s ? ` · ${dur(c.duration_s)}` : ''}`, tone: 'muted', Icon: out ? PhoneOutgoing : PhoneIncoming };
   if (c.status === 'failed') return { text: 'Couldn’t connect', tone: 'muted', Icon: PhoneOff };
@@ -61,9 +65,9 @@ export default function Calls() {
   }, [rows]);
 
   const dm = async (peer: string) => must(await sb.rpc('chat_open_dm', { p_other: peer })) as string;
-  const callBack = async (peer: string) => {
+  const callBack = async (peer: string, kind: CallKind) => {
     setBusy(peer);
-    try { const room = await dm(peer); await call.start(peer, nameOf(pm.get(peer)), room); }
+    try { const room = await dm(peer); await call.start(peer, nameOf(pm.get(peer)), room, kind); }
     catch (e) { toast.error(errMsg(e)); }
     finally { setBusy(null); }
   };
@@ -75,7 +79,7 @@ export default function Calls() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-4">
-      <PageHeader title="Calls" subtitle="Voice calls with your team. Start one from any direct message in Team Chat."
+      <PageHeader title="Calls" subtitle="Voice and video calls with your team. Start one here or from any direct message in Team Chat."
         actions={<Segmented value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'missed', label: 'Missed' }]} />} />
       <Card className="overflow-hidden p-0">
         {isLoading && <div className="grid gap-2 p-4">{Array.from({ length: 6 }).map((_, i) => <div key={i} className="skeleton h-14" />)}</div>}
@@ -105,7 +109,8 @@ export default function Calls() {
                     </span>
                     <span className="tabular shrink-0 text-xs text-muted">{hhmm(c.started_at)}</span>
                     <Button size="icon-sm" variant="ghost" aria-label={`Message ${name}`} title="Message" onClick={() => void message(c, peer)}><MessageSquare /></Button>
-                    <Button size="icon-sm" variant="secondary" aria-label={`Call ${name}`} title="Call back" disabled={busy === peer || call.state.phase !== 'idle'} onClick={() => void callBack(peer)}><Phone /></Button>
+                    <Button size="icon-sm" variant="ghost" aria-label={`Video call ${name}`} title="Video call" disabled={busy === peer || call.state.phase !== 'idle'} onClick={() => void callBack(peer, 'video')}><Video /></Button>
+                    <Button size="icon-sm" variant="secondary" aria-label={`Call ${name}`} title="Voice call" disabled={busy === peer || call.state.phase !== 'idle'} onClick={() => void callBack(peer, 'voice')}><Phone /></Button>
                   </li>
                 );
               })}
