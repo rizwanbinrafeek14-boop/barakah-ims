@@ -11,10 +11,10 @@ import { CallOverlay } from '@/features/chat/CallOverlay';
 import { AppShell, MorePage } from '@/components/layout/AppShell';
 import { Login } from '@/features/auth/Login';
 import { AppIcon } from '@/components/Logo';
-import { Dashboard } from '@/features/dashboard/Dashboard';
 import { Inventory } from '@/features/inventory/Inventory';
 import type { Role } from '@/domain/types';
 
+const Dashboard = lazy(() => import('@/features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 const Catalogue = lazy(() => import('@/features/catalogue/Catalogue'));
 const Movements = lazy(() => import('@/features/stock/Movements'));
 const LowStock = lazy(() => import('@/features/stock/LowStock'));
