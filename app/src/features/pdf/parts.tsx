@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Download, FileArchive, FileText, FolderPlus, GripVertical, Image as ImageIcon, Share2, Trash2, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FileArchive, FileText, FolderPlus, GripVertical, Image as ImageIcon, PencilLine, Share2, Trash2, Upload, X } from 'lucide-react';
 import { Badge, Button, Card, Dialog, Field, Select } from '@/components/ui';
 import { ProductPicker } from '@/features/products/StockDialogs';
 import { useInvalidate, useProducts, qk } from '@/data/queries';
@@ -94,7 +94,7 @@ function canShareFiles(files: File[]) {
   catch { return false; }
 }
 
-export function Results({ files, zipName, onReset, note }: { files: OutFile[]; zipName: string; onReset(): void; note?: ReactNode }) {
+export function Results({ files, zipName, onReset, note, onBack }: { files: OutFile[]; zipName: string; onReset(): void; note?: ReactNode; onBack?: () => void }) {
   const perms = usePerms();
   const [save, setSave] = useState(false);
   const [zipping, setZipping] = useState(false);
@@ -141,6 +141,7 @@ export function Results({ files, zipName, onReset, note }: { files: OutFile[]; z
         <Button variant="primary" loading={zipping} onClick={downloadAll}>{files.length > 1 ? <FileArchive /> : <Download />}{files.length > 1 ? 'Download all (ZIP)' : 'Download'}</Button>
         {canShareFiles(asFiles) && <Button onClick={share}><Share2 />Share</Button>}
         {perms.canEdit && <Button onClick={() => setSave(true)}><FolderPlus />Save to Documents</Button>}
+        {onBack && <Button onClick={onBack}><PencilLine />Keep editing</Button>}
         <Button variant="ghost" onClick={onReset}><Trash2 />Start over</Button>
       </div>
       <SaveToDocsDialog open={save} onOpenChange={setSave} files={asFiles} />
