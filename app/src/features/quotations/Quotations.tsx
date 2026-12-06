@@ -14,7 +14,6 @@ import { normalizeQuotStatus, QUOTATION_STATUSES } from '@/domain/status';
 import { formatSAR, lineTotal } from '@/domain/money';
 import { errMsg, fmtDate } from '@/lib/utils';
 import { QuotationEditor } from './QuotationEditor';
-import { EnquiryImport, type Prefill } from './EnquiryImport';
 import { openWhatsApp, whatsappText } from './whatsapp';
 import { CreateInvoiceDialog } from '@/features/invoices/CreateInvoiceDialog';
 
@@ -34,8 +33,6 @@ export default function Quotations() {
   const [viewing, setViewing] = useState<Quotation | null>(null);
   const [deleting, setDeleting] = useState<Quotation | null>(null);
   const [busy, setBusy] = useState(false);
-  const [enquiry, setEnquiry] = useState(false);
-  const [prefill, setPrefill] = useState<Prefill | null>(null);
   const [invoicing, setInvoicing] = useState<Quotation | null>(null);
   const pmap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const vatRate = settings?.vatRate ?? 15;
@@ -110,7 +107,7 @@ export default function Quotations() {
   return (
     <div>
       <PageHeader title="Quotations" subtitle={`${list.length} quotations · ${formatSAR(pipeline, { compact: true })} open · ${formatSAR(won, { compact: true })} won`}
-        actions={perms.canEdit && <><Button onClick={() => setEnquiry(true)}><ScanText /><span className="hidden sm:inline">From enquiry</span></Button><Button variant="primary" onClick={() => { setPrefill(null); setEditing('new'); }}><Plus />New quotation</Button></>} />
+        actions={perms.canEdit && <>{perms.at('manager') && <Button onClick={() => nav('/enquiries')}><ScanText /><span className="hidden sm:inline">Enquiries</span></Button>}<Button variant="primary" onClick={() => setEditing('new')}><Plus />New quotation</Button></>} />
       <FilterPanel active={[co, st].filter(Boolean).length} search={<SearchInput value={q} onChange={setQ} placeholder="Search client, number, reference…" />}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-40"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
         <Select value={st} onChange={(e) => setSt(e.target.value as QuotationStatus | '')} className="lg:w-36"><option value="">All statuses</option>{QUOTATION_STATUSES.map((s) => <option key={s} value={s} className="capitalize">{s[0].toUpperCase() + s.slice(1)}</option>)}</Select>
@@ -148,8 +145,7 @@ export default function Quotations() {
       </Card>
 
       {invoicing && <CreateInvoiceDialog quotation={invoicing} onClose={() => setInvoicing(null)} />}
-      {editing && <QuotationEditor open onClose={() => { setEditing(null); setPrefill(null); }} quotation={editing === 'new' ? undefined : editing} prefill={prefill} />}
-      <EnquiryImport open={enquiry} onClose={() => setEnquiry(false)} onDone={(p) => { setEnquiry(false); setPrefill(p); setEditing('new'); }} />
+      {editing && <QuotationEditor open onClose={() => setEditing(null)} quotation={editing === 'new' ? undefined : editing} />}
 
       {viewing && (
         <Dialog open onOpenChange={(v) => !v && setViewing(null)} size="lg" title={viewing.client} description={<span className="font-mono">{viewing.quot_no} · {COMPANY_NAMES[viewing.company]}</span>}

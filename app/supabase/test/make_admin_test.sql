@@ -4,7 +4,7 @@ CREATE TEMP TABLE before_counts AS SELECT (SELECT count(*) FROM profiles) AS pro
 \ir ../snippets/make_admin.sql
 DO $$ BEGIN ASSERT (SELECT count(*) FROM profiles) = (SELECT profiles FROM before_counts), 'no profile created for missing account'; END $$;
 -- Account exists (auth trigger from 005 creates a viewer profile) → snippet promotes it, twice is fine
-INSERT INTO auth.users (id, email) VALUES ('00000000-0000-0000-0000-0000000000ee', 'Admin@BarakahIMS.com');
+INSERT INTO auth.users (id, email) VALUES ('00000000-0000-0000-0000-0000000000ee', 'Admin@BarakahGroup.com');
 DO $$ BEGIN ASSERT (SELECT role FROM profiles WHERE id = '00000000-0000-0000-0000-0000000000ee') = 'viewer', 'starts as viewer'; END $$;
 \ir ../snippets/make_admin.sql
 \ir ../snippets/make_admin.sql

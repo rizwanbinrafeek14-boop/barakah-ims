@@ -246,6 +246,44 @@ await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, d
   await page.getByText(`${db.products.length} codes already exist (unticked)`).waitFor();
 });
 
+await flow('enquiry → RFQ → supplier price → markup → quotation (exact wording kept)', async ({ page, writes }) => {
+  const fs = await import('node:fs');
+  const csv = '/tmp/claude-0/enq-test.csv';
+  fs.writeFileSync(csv, 'Sr,Description,Qty,Unit\n1,"2"" Ball Valve SS316 flanged, as per API 608",10,Nos\n2,Elbow 90 deg LR CS A234 WPB 4",25,Nos\n');
+  await page.goto(BASE + '/enquiries');
+  await page.getByRole('button', { name: 'New enquiry' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Company or person').fill('Portland Contracting');
+  await dlg.locator('input[type=file]').setInputFiles(csv);
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
+  assert.match(await dlg.getByLabel('Description').first().inputValue(), /Ball Valve SS316 flanged, as per API 608/);
+  await dlg.getByRole('button', { name: /Create enquiry/ }).click();
+  await page.getByText('Supplier RFQs').waitFor();
+  await page.getByRole('button', { name: 'Send RFQ to suppliers' }).click();
+  const send = page.getByRole('dialog');
+  await send.getByPlaceholder('Supplier name').fill('Test Supplier');
+  await send.getByPlaceholder('WhatsApp / phone').fill('+966500000000');
+  await send.getByRole('button', { name: 'Add', exact: true }).click();
+  await send.getByRole('button', { name: /Create 1 RFQ/ }).click();
+  await page.getByText(/RFQ created/).first().waitFor();
+  await page.getByLabel('Test Supplier price').first().waitFor();
+  assert.equal(w(writes, 'rfqs', 'POST').length, 1);
+  await page.getByLabel('Test Supplier price').first().fill('100');
+  await page.getByRole('button', { name: 'Use this supplier' }).first().click();
+  await page.getByLabel('Markup on cost').first().selectOption('20');
+  assert.equal(await page.getByLabel('Selling price').first().inputValue(), '120');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByText('Saved', { exact: true }).first().waitFor();
+  await page.getByRole('button', { name: /^Create quotation|Continue/ }).first().click();
+  const cont = page.getByRole('button', { name: 'Continue' });
+  if (await cont.isVisible().catch(() => false)) await cont.click();
+  const ed = page.getByRole('dialog');
+  await ed.getByPlaceholder('Company or person').waitFor();
+  assert.equal(await ed.getByPlaceholder('Company or person').inputValue(), 'Portland Contracting');
+  assert.match(await ed.getByPlaceholder('Search product or type a description').first().inputValue(), /2" Ball Valve SS316 flanged/);
+  assert.equal(await ed.getByLabel('Unit price').first().inputValue(), '120');
+});
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);

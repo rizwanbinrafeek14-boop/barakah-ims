@@ -83,3 +83,18 @@ BEGIN
   ASSERT n = 3, 'realtime tables published, got ' || n;
   RAISE NOTICE 'invoice & realtime checks passed';
 END $$;
+
+DO $$
+DECLARE n int; r text; admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+BEGIN
+  ASSERT public.next_doc_no('ENQ-BV-2026') = 'ENQ-BV-2026-0001', 'enquiry numbers';
+  ASSERT public.next_doc_no('RFQ-BV-2026') = 'RFQ-BV-2026-0001', 'rfq numbers';
+  r := pg_temp.as_user(mgr, $q$INSERT INTO enquiries (enq_no, company, client, lines) VALUES ('ENQ-T-1', 'bv', 'Test', '[{"id":"a","desc":"x","qty":1,"unit":"PCS"}]')$q$); ASSERT r = 'ok', 'manager creates enquiry: ' || r;
+  r := pg_temp.as_user(mgr, $q$INSERT INTO rfqs (rfq_no, enquiry_id, supplier_name, lines) SELECT 'RFQ-T-1', id, 'Sup', '[]' FROM enquiries WHERE enq_no='ENQ-T-1'$q$); ASSERT r = 'ok', 'manager creates rfq: ' || r;
+  r := pg_temp.as_user(viewer, $q$INSERT INTO enquiries (enq_no, client) VALUES ('ENQ-T-2', 'x')$q$); ASSERT r LIKE 'denied%', 'viewer cannot create enquiry: ' || r;
+  r := pg_temp.as_user(mgr, $q$DELETE FROM rfqs WHERE rfq_no='RFQ-T-1'$q$); ASSERT r = 'ok', 'delete runs: ' || r;
+  SELECT count(*) INTO n FROM rfqs WHERE rfq_no='RFQ-T-1'; ASSERT n = 1, 'manager cannot delete rfq';
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM enquiries; RESET ROLE; ASSERT n = 0, 'viewer sees no enquiries';
+  RAISE NOTICE 'enquiry & rfq checks passed';
+END $$;
