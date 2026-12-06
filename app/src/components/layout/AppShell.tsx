@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { MessageSquare, ScanLine, Bell, ChevronsLeft, ChevronsRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { MessageSquare, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -20,59 +20,97 @@ import { useChat } from '@/data/chat';
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5 px-2">
-      {collapsed ? <AppIcon className="size-10" /> : (
-        <div className="leading-tight">
-          <Logo variant="white" className="h-6 w-auto" />
-          <p className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-white/45 uppercase">Inventory System</p>
-        </div>
-      )}
+    <div className="relative flex h-full w-full items-center px-1">
+      <AppIcon className={cn('absolute start-1 size-10 transition-[opacity,transform] duration-300', collapsed ? 'opacity-100' : 'scale-90 opacity-0')} />
+      <div className="sb-fade leading-tight">
+        <Logo variant="white" className="h-6 w-auto" />
+        <p className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-white/45 uppercase">Inventory System</p>
+      </div>
     </div>
   );
 }
 
-function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: boolean; onNavigate?(): void }) {
+type Tip = { label: string; x: number; y: number; rtl: boolean } | null;
+
+function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; collapsed: boolean; onNavigate?(): void; onHover(el: HTMLElement, label: string): void }) {
   const { t } = useTranslation();
   const { open } = useUI();
   const Icon = item.icon;
   const { unreadTotal } = useChat();
-  const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute end-1 top-0.5 min-w-4 px-1 text-[9px]' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
+  const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
   const cls = (active: boolean) => cn(
-    'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200',
-    active ? 'bg-white/[.11] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/10 [&_svg]:text-gold-2' : 'text-white/60 hover:bg-white/[.06] hover:text-white',
-    collapsed && 'justify-center px-0',
+    'sb-item group relative z-[1] flex h-10 w-full items-center gap-3 rounded-[14px] px-[17px] text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-gold-2/80',
+    active ? 'bg-white/[.13] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.28),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/15 [&_.sb-ico]:text-gold-2' : 'text-white/60 hover:text-white',
   );
   const label = t(`nav.${item.key}`);
+  const hover = { onMouseEnter: (e: React.MouseEvent<HTMLElement>) => onHover(e.currentTarget, label), onFocus: (e: React.FocusEvent<HTMLElement>) => onHover(e.currentTarget, label) };
+  const body = <><Icon className="sb-ico size-[18px] shrink-0" /><span className="sb-fade sb-lab truncate">{label}</span>{badge}</>;
   if (item.action === 'transfer') {
     return (
-      <button type="button" title={collapsed ? label : undefined} className={cls(false)} onClick={() => { open({ kind: 'transfer' }); onNavigate?.(); }}>
-        <Icon className="size-[18px] shrink-0" />{!collapsed && <span className="truncate">{label}</span>}
-      </button>
+      <button type="button" aria-label={collapsed ? label : undefined} className={cls(false)} onClick={() => { open({ kind: 'transfer' }); onNavigate?.(); }} {...hover}>{body}</button>
     );
   }
   return (
-    <NavLink to={item.to!} end={item.to === '/'} title={collapsed ? label : undefined} onClick={onNavigate} className={({ isActive }) => cls(isActive)}>
-      <Icon className="size-[18px] shrink-0" />{!collapsed && <span className="truncate">{label}</span>}{badge}
-    </NavLink>
+    <NavLink to={item.to!} end={item.to === '/'} aria-label={collapsed ? label : undefined} onClick={onNavigate} className={({ isActive }) => cls(isActive)} {...hover}>{body}</NavLink>
   );
 }
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?(): void }) {
   const { t } = useTranslation();
   const perms = usePerms();
+  const navRef = useRef<HTMLElement>(null);
+  const [pill, setPill] = useState<{ y: number; h: number } | null>(null);
+  const [tip, setTip] = useState<Tip>(null);
+  const onHover = (el: HTMLElement, label: string) => {
+    const nav = navRef.current; if (!nav) return;
+    const r = el.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    setPill({ y: r.top - n.top, h: r.height });
+    const rtl = document.documentElement.dir === 'rtl';
+    setTip(collapsed ? { label, rtl, x: rtl ? r.left - 14 : r.right + 14, y: r.top + r.height / 2 } : null);
+  };
+  const leave = () => { setPill(null); setTip(null); };
+  useEffect(leave, [collapsed]);
+  useEffect(() => {
+    const sc = navRef.current?.parentElement; if (!sc) return;
+    const off = () => setTip(null);
+    sc.addEventListener('scroll', off, { passive: true }); return () => sc.removeEventListener('scroll', off);
+  }, []);
   return (
-    <nav className="flex flex-col gap-5">
+    <nav ref={navRef} className="relative flex flex-col gap-4" onMouseLeave={leave} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) leave(); }}>
+      <div className="sb-pill" aria-hidden style={pill ? { opacity: 1, height: pill.h, transform: `translateY(${pill.y}px)` } : undefined} />
       {NAV.map((g) => {
         const items = g.items.filter((i) => !i.role || perms.at(i.role));
         if (!items.length) return null;
         return (
           <div key={g.key} className="flex flex-col gap-0.5">
-            {!collapsed && <p className="mb-1 px-3 text-[10.5px] font-bold tracking-[0.12em] text-white/35 uppercase">{t(`nav.${g.key}`)}</p>}
-            {items.map((i) => <NavEntry key={i.key} item={i} collapsed={collapsed} onNavigate={onNavigate} />)}
+            <div className="relative mb-1 flex h-4 items-center px-3">
+              <p className="sb-fade text-[10.5px] font-bold tracking-[0.12em] text-white/35 uppercase">{t(`nav.${g.key}`)}</p>
+              <span aria-hidden className={cn('absolute start-[19px] h-px w-3.5 bg-white/20 transition-opacity duration-300', collapsed ? 'opacity-100' : 'opacity-0')} />
+            </div>
+            {items.map((i) => <NavEntry key={i.key} item={i} collapsed={collapsed} onNavigate={onNavigate} onHover={onHover} />)}
           </div>
         );
       })}
+      <div className="sb-tip" role="tooltip" aria-hidden style={tip ? { opacity: 1, transform: `translate(${tip.x}px, ${tip.y}px) translate(${tip.rtl ? '-100%' : '0'}, -50%)` } : { opacity: 0 }}>{tip?.label}</div>
     </nav>
+  );
+}
+
+function SidebarUser() {
+  const { profile } = useAuth();
+  const { connected } = useLive();
+  const initials = (profile?.full_name || profile?.email || '?').split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <div className="flex items-center gap-3 px-1.5">
+      <span className="relative grid size-10 shrink-0 place-items-center rounded-full border-2 border-white/50 bg-[#0b1830] text-[13px] font-bold text-gold-2">
+        {initials}
+        <span className={cn('absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white', connected ? 'bg-ok' : 'bg-white/40')} title={connected ? 'Live sync on' : 'Live sync offline'} />
+      </span>
+      <span className="sb-fade min-w-0 leading-tight">
+        <span className="block truncate text-[13.5px] font-semibold text-white">{profile?.full_name || profile?.username}</span>
+        <span className="block truncate text-[11.5px] text-white/50 capitalize">{profile?.role}</span>
+      </span>
+    </div>
   );
 }
 
@@ -218,16 +256,23 @@ export function AppShell() {
 
   return (
     <div className="min-h-dvh">
-      {/* Desktop sidebar */}
-      <aside className={cn('fixed inset-y-0 start-0 z-30 hidden flex-col bg-gradient-to-b from-[#12254a] via-navy to-[#0b1830] transition-[width] duration-300 ease-[var(--ease-smooth)] lg:flex', collapsed ? 'w-[76px]' : 'w-[256px]')}>
-        <div className="flex h-16 items-center border-b border-white/5 px-3"><Brand collapsed={collapsed} /></div>
-        <div className="flex-1 overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent]"><SidebarNav collapsed={collapsed} /></div>
-        <button onClick={() => setCollapsed((c) => !c)} className="m-3 flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold text-white/50 transition hover:bg-white/5 hover:text-white">
-          {collapsed ? <ChevronsRight className="size-4 rtl:rotate-180" /> : <><ChevronsLeft className="size-4 rtl:rotate-180" />Collapse</>}
+      {/* Desktop sidebar: a floating glass pane */}
+      <aside className={cn('fixed inset-y-3 start-3 z-30 hidden lg:block transition-[width] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'sb-closed w-[76px]' : 'sb-open w-[256px]')}>
+        <div className="sb-glass relative flex h-full flex-col overflow-hidden rounded-[28px]">
+          <div className="relative z-[1] flex h-[68px] shrink-0 items-center border-b border-white/[.07] px-3"><Brand collapsed={collapsed} /></div>
+          <div className="relative z-[1] flex-1 overflow-x-hidden overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent] [scrollbar-width:none]"><SidebarNav collapsed={collapsed} /></div>
+          <div className="relative z-[1] shrink-0 border-t border-white/[.09] px-3 py-3.5"><SidebarUser /></div>
+        </div>
+        <button
+          onClick={() => setCollapsed((c) => !c)}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="absolute -end-3.5 top-[84px] z-[2] grid size-7 place-items-center rounded-full bg-white text-navy shadow-[0_6px_18px_rgba(10,19,37,.35)] ring-1 ring-black/5 transition-transform duration-[450ms] ease-[var(--ease-spring)] outline-none hover:scale-[1.18] focus-visible:ring-2 focus-visible:ring-gold-2"
+        >
+          <ChevronRight className={cn('size-4 stroke-[2.6] transition-transform duration-500 ease-[var(--ease-smooth)]', collapsed ? 'rtl:rotate-180' : 'rotate-180 rtl:rotate-0')} />
         </button>
       </aside>
 
-      <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-300 ease-[var(--ease-smooth)]', collapsed ? 'lg:ps-[76px]' : 'lg:ps-[256px]')}>
+      <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'lg:ps-[88px]' : 'lg:ps-[268px]')}>
         {/* Top bar */}
         <header className="glass sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line/60 px-4 sm:px-6">
           <AppIcon className="size-9 rounded-lg lg:hidden" />

@@ -1,23 +1,38 @@
-# Barakah Group IMS: the sign-in page is public; everything behind it requires an account.
+# Barakah Group IMS: www.barakahims.com
+# The public pages (homepage, /about/, /contact/, /terms/, /llms.txt) may be read by
+# search engines and AI agents. Everything else is the private, sign-in-only app.
+#
+# Content signals (https://contentsignals.org):
+#   search    = yes: may be indexed and shown in search results
+#   ai-input  = yes: may be used to answer questions (retrieval, grounding, agents)
+#   ai-train  = no:  may not be used to train or fine-tune AI models
+
 User-agent: *
-Allow: /$
-Allow: /llms.txt
-Allow: /sitemap.xml
-Disallow: /products
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Disallow: /activity
+Disallow: /analysis
 Disallow: /catalogue
-Disallow: /movements
-Disallow: /quotations
-Disallow: /invoices
-Disallow: /customers
-Disallow: /purchase-orders
-Disallow: /suppliers
-Disallow: /enquiries
-Disallow: /documents
-Disallow: /photos
 Disallow: /chat
-Disallow: /users
+Disallow: /customers
+Disallow: /documents
+Disallow: /enquiries
+Disallow: /insights
+Disallow: /invoices
+Disallow: /labels
+Disallow: /low-stock
+Disallow: /more
+Disallow: /movements
+Disallow: /photos
+Disallow: /products
+Disallow: /purchase-orders
+Disallow: /quotations
+Disallow: /reports
+Disallow: /rfqs
 Disallow: /settings
-Disallow: /ocr/
-Disallow: /letterheads/
+Disallow: /stock-count
+Disallow: /suppliers
+Disallow: /users
+Disallow: /*?
 
 Sitemap: https://www.barakahims.com/sitemap.xml

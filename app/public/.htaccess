@@ -14,32 +14,60 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # Old links to the mobile page go to the new app
 RewriteRule ^mobile\.html$ / [L,R=301]
 
-# Single-page app: real files are served, every other path loads index.html
+# Agents that ask for Markdown (Accept: text/markdown) get the Markdown twin of a public page
+RewriteCond %{HTTP_ACCEPT} text/markdown [NC]
+RewriteRule ^$ index.md [L]
+RewriteCond %{HTTP_ACCEPT} text/markdown [NC]
+RewriteRule ^(about|contact|terms)/?$ $1/index.md [L]
+
+# The homepage (marked so it can carry a Link header below)
+RewriteCond %{ENV:REDIRECT_APP_PAGE} !=1
+RewriteRule ^(index\.html)?$ index.html [L,E=HOME_PAGE:1]
+
+# Real files and folders (/about/, /llms.txt, …) are served as they are
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
-RewriteRule ^ index.html [L]
+
+# Single-page app: only the app's own pages load index.html. They are private, so tell search engines not to index them.
+# Keep this list in step with the routes in src/App.tsx (and the Disallow lines in robots.txt).
+RewriteRule ^(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(/.*)?$ index.html [L,E=APP_PAGE:1]
+
+# Anything else does not exist: a real 404, not the app
+ErrorDocument 404 /404.html
 
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Permissions-Policy "camera=(self), geolocation=(), microphone=()"
+  # The homepage points agents at its Markdown version and at llms.txt (RFC 8288)
+  Header set Link "</index.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\"" env=HOME_PAGE
+  Header set Link "</index.md>; rel=\"alternate\"; type=\"text/markdown\", </llms.txt>; rel=\"describedby\"; type=\"text/plain\", </sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\"" env=REDIRECT_HOME_PAGE
+  # Pages that also come as Markdown vary by the Accept header
+  <FilesMatch "\.(html|md)$">
+    Header merge Vary "Accept"
+  </FilesMatch>
+  Header set X-Robots-Tag "noindex" env=APP_PAGE
+  Header set X-Robots-Tag "noindex" env=REDIRECT_APP_PAGE
   # Hashed build files never change → cache for a year
   <FilesMatch "\.(js|css|woff2?|svg|png|jpg|webp)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   # The app shell and service worker must always be fresh so updates arrive
-  <FilesMatch "^(index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$">
+  <FilesMatch "^(index\.html|index\.md|404\.html|llms\.txt|robots\.txt|sitemap\.xml|sw\.js|registerSW\.js|manifest\.webmanifest)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
 
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml application/manifest+json
+  AddOutputFilterByType DEFLATE text/html text/markdown text/plain application/xml text/css application/javascript application/json image/svg+xml application/manifest+json
 </IfModule>
 
 # The offline text-reader language file is a real .gz that the app unzips itself — don't let the server mark it as already-decoded
 <IfModule mod_mime.c>
   RemoveEncoding .gz
+  AddType text/markdown .md
+  AddType text/plain .txt
+  AddCharset utf-8 .md .txt .html .xml
 </IfModule>
