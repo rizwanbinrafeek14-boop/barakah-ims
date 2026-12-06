@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { ScanLine, Bell, ChevronsLeft, ChevronsRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { MessageSquare, ScanLine, Bell, ChevronsLeft, ChevronsRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui';
 import { CommandPalette } from './CommandPalette';
 import { GlobalDialogs } from '@/features/products/GlobalDialogs';
 import { useLive } from '@/lib/realtime';
+import { useChat } from '@/data/chat';
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
@@ -34,8 +35,10 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   const { t } = useTranslation();
   const { open } = useUI();
   const Icon = item.icon;
+  const { unreadTotal } = useChat();
+  const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute end-1 top-0.5 min-w-4 px-1 text-[9px]' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
   const cls = (active: boolean) => cn(
-    'group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition',
+    'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-[13.5px] font-medium transition',
     active ? 'bg-white/10 text-white shadow-[inset_2px_0_0_var(--gold-2)] rtl:shadow-[inset_-2px_0_0_var(--gold-2)]' : 'text-white/60 hover:bg-white/5 hover:text-white',
     collapsed && 'justify-center px-0',
   );
@@ -49,7 +52,7 @@ function NavEntry({ item, collapsed, onNavigate }: { item: NavItem; collapsed: b
   }
   return (
     <NavLink to={item.to!} end={item.to === '/'} title={collapsed ? label : undefined} onClick={onNavigate} className={({ isActive }) => cls(isActive)}>
-      <Icon className="size-[18px] shrink-0" />{!collapsed && <span className="truncate">{label}</span>}
+      <Icon className="size-[18px] shrink-0" />{!collapsed && <span className="truncate">{label}</span>}{badge}
     </NavLink>
   );
 }
@@ -108,6 +111,17 @@ function UserMenu() {
         </DM.Content>
       </DM.Portal>
     </DM.Root>
+  );
+}
+
+function ChatButton() {
+  const { unreadTotal, mentionTotal } = useChat();
+  const nav = useNavigate();
+  return (
+    <Button variant="ghost" size="icon" aria-label={`Team chat${unreadTotal ? `, ${unreadTotal} unread` : ''}`} className="relative" onClick={() => nav('/chat')}>
+      <MessageSquare />
+      {unreadTotal > 0 && <span className={cn('absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-white', mentionTotal ? 'bg-bad' : 'bg-gold')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
+    </Button>
   );
 }
 
@@ -225,6 +239,7 @@ export function AppShell() {
             <OnlineNow />
             <Button variant="ghost" size="icon" aria-label="Scan barcode" title="Scan a QR label or barcode" onClick={() => open({ kind: 'scan' })}><ScanLine /></Button>
             {perms.canEdit && <Button variant="primary" size="sm" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Product</Button>}
+            <ChatButton />
             <Notifications />
             <UserMenu />
           </div>

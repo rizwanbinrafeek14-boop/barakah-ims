@@ -98,3 +98,41 @@ BEGIN
   SELECT count(*) INTO n FROM enquiries; RESET ROLE; ASSERT n = 0, 'viewer sees no enquiries';
   RAISE NOTICE 'enquiry & rfq checks passed';
 END $$;
+
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c'; other text := '00000000-0000-0000-0000-00000000000d';
+  r text; n int; room uuid; general uuid;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (other::uuid, 'other@x.com');
+  SELECT count(*) INTO n FROM chat_rooms WHERE kind = 'channel'; ASSERT n = 4, 'starter channels';
+  -- viewer opens a DM with the manager and writes
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; room := public.chat_open_dm(mgr::uuid); RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; ASSERT public.chat_open_dm(viewer::uuid) = room, 'same DM from both sides'; RESET ROLE;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO chat_messages (room_id, sender_id, body) VALUES (%L, %L, 'hello')$q$, room, viewer)); ASSERT r = 'ok', 'viewer chats: ' || r;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO chat_messages (room_id, sender_id, body) VALUES (%L, %L, 'spoof')$q$, room, mgr)); ASSERT r LIKE 'denied%', 'cannot send as someone else';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM chat_messages WHERE room_id = room; RESET ROLE; ASSERT n = 1, 'recipient sees message';
+  UPDATE chat_members SET last_read_at = now() - interval '1 hour' WHERE user_id = mgr::uuid AND room_id = room; -- (one transaction here, so now() never advances)
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; SELECT unread INTO n FROM public.chat_unread() WHERE chat_unread.room_id = room; RESET ROLE; ASSERT n = 1, 'unread counted, got ' || coalesce(n::text, 'null');
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; PERFORM public.chat_mark_read(room); UPDATE chat_members SET last_read_at = now() + interval '1 minute' WHERE user_id = mgr::uuid AND room_id = room; SELECT coalesce(sum(unread), 0) INTO n FROM public.chat_unread() WHERE chat_unread.room_id = room; RESET ROLE; ASSERT n = 0, 'mark read clears unread';
+  -- an outsider cannot read or write the DM; the admin can read everything
+  PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM chat_messages WHERE room_id = room; RESET ROLE; ASSERT n = 0, 'outsider sees nothing';
+  r := pg_temp.as_user(other, format($q$INSERT INTO chat_messages (room_id, sender_id, body) VALUES (%L, %L, 'sneak')$q$, room, other)); ASSERT r LIKE 'denied%', 'outsider cannot post';
+  r := pg_temp.as_user(other, format($q$INSERT INTO chat_members (room_id, user_id) VALUES (%L, %L)$q$, room, other)); ASSERT r LIKE 'denied%', 'outsider cannot join a private chat';
+  PERFORM set_config('request.jwt.claim.sub', admin, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM chat_messages WHERE room_id = room; RESET ROLE; ASSERT n = 1, 'admin reads all chats';
+  r := pg_temp.as_user(admin, format($q$INSERT INTO chat_messages (room_id, sender_id, body) VALUES (%L, %L, 'admin butts in')$q$, room, admin)); ASSERT r LIKE 'denied%', 'admin reads but does not post in others private chats';
+  -- public channels: everyone can post, only admins create them
+  SELECT id INTO general FROM chat_rooms WHERE name = 'General';
+  r := pg_temp.as_user(other, format($q$INSERT INTO chat_messages (room_id, sender_id, body) VALUES (%L, %L, 'hi all')$q$, general, other)); ASSERT r = 'ok', 'anyone posts in General: ' || r;
+  r := pg_temp.as_user(viewer, $q$SELECT public.chat_create_room('Ops', 'channel', true, NULL, '{}')$q$); ASSERT r LIKE 'denied%', 'viewer cannot create channels';
+  r := pg_temp.as_user(viewer, $q$SELECT public.chat_create_room('My group', 'group', false, NULL, '{}')$q$); ASSERT r = 'ok', 'anyone can make a private group: ' || r;
+  -- record threads are for managers and admins only
+  r := pg_temp.as_user(viewer, $q$SELECT public.chat_thread('enquiry', 'e1', 'ENQ-1')$q$); ASSERT r LIKE 'denied%', 'viewer cannot open record threads';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; room := public.chat_thread('enquiry', 'e1', 'ENQ-1'); ASSERT public.chat_thread('enquiry', 'e1', 'ENQ-1') = room, 'thread is reused'; RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM chat_rooms WHERE id = room; RESET ROLE; ASSERT n = 0, 'viewer cannot see manager threads';
+  -- files: only people who can see the room can fetch its files
+  INSERT INTO storage.objects (bucket_id, name) VALUES ('chat-files', general::text || '/a.pdf');
+  PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'chat-files'; RESET ROLE; ASSERT n = 1, 'file in a public channel is readable';
+  INSERT INTO storage.objects (bucket_id, name) VALUES ('chat-files', room::text || '/secret.xlsx');
+  PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'chat-files'; RESET ROLE; ASSERT n = 1, 'private files hidden from others, got ' || n;
+  RAISE NOTICE 'chat checks passed';
+END $$;
