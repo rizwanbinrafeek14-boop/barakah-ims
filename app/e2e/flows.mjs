@@ -357,6 +357,23 @@ await flow('team chat: voice call shows calling screen and can be cancelled', as
   assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed call')));
 });
 
+await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Add product' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.waitFor();
+  await page.waitForTimeout(700);
+  const box = await dlg.boundingBox();
+  const x = box.x + box.width / 2, y = box.y + 12;
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 40, { steps: 6 }); await page.mouse.up();
+  await page.waitForTimeout(700);
+  assert.ok(await dlg.isVisible(), 'sheet should spring back after a short drag');
+  assert.ok(Math.abs((await dlg.boundingBox()).y - box.y) < 2, 'sheet returns to its place');
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x, y + 120, { steps: 4 }); await page.mouse.move(x, y + 360, { steps: 4 }); await page.mouse.up();
+  await dlg.waitFor({ state: 'detached', timeout: 3000 });
+}, { phone: true });
+
 await browser.close();
 console.log(failures ? `\n${failures} flow(s) failed` : '\nall flows passed');
 process.exit(failures ? 1 : 0);
