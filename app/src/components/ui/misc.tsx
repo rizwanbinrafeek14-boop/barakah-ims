@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('min-w-0 rounded-2xl border border-line bg-surface shadow-card', className)} {...p}>{children}</div>;
+  return <div className={cn('min-w-0 rounded-[20px] border border-line/80 bg-surface shadow-card', className)} {...p}>{children}</div>;
 }
 export function CardHeader({ title, subtitle, action, icon: Icon, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: LucideIcon; className?: string }) {
   return (
@@ -41,7 +41,7 @@ export function PageHeader({ title, subtitle, actions, children }: { title: Reac
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0 flex-1 basis-[55%]">
-        <h1 className="text-[22px] font-extrabold tracking-tight text-ink sm:text-2xl">{title}</h1>
+        <h1 className="text-[26px] text-ink sm:text-[32px]">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
         {children}
       </div>
@@ -66,7 +66,7 @@ export function Skeleton({ className }: { className?: string }) { return <div cl
 export function StatCard({ label, value, sub, icon: Icon, tone = 'gold', loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
   const ring: Record<string, string> = { gold: 'bg-gold-soft text-gold-ink', ok: 'bg-ok-soft text-ok', bad: 'bg-bad-soft text-bad', info: 'bg-info-soft text-info', ai: 'bg-ai-soft text-ai' };
   return (
-    <Card onClick={onClick} className={cn('min-w-0 p-4 sm:p-5 animate-fade-up', onClick && 'cursor-pointer transition hover:-translate-y-0.5 hover:shadow-pop/40')}>
+    <Card onClick={onClick} className={cn('min-w-0 p-4 sm:p-5 animate-fade-up', onClick && 'lift cursor-pointer')}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">{label}</p>
