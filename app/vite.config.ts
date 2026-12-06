@@ -35,7 +35,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
-        globIgnores: ['**/og-image.png', '**/letterheads/**'],
+        globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live
         runtimeCaching: [],

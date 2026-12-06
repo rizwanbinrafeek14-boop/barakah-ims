@@ -46,7 +46,7 @@ export function EnquiryImport({ open, onClose, onDone }: { open: boolean; onClos
       if (images.length) {
         const { createWorker } = await import('tesseract.js');
         let i = 0;
-        const worker = await createWorker('eng', 1, { logger: (m) => { if (m.status === 'recognizing text') setBusy(`Reading image ${i + 1}/${images.length}… ${Math.round(m.progress * 100)}%`); else setBusy('Loading text reader (first time only)…'); } });
+        const worker = await createWorker('eng', 1, { workerPath: '/ocr/worker.min.js', corePath: '/ocr', langPath: '/ocr', gzip: true, logger: (m) => { if (m.status === 'recognizing text') setBusy(`Reading image ${i + 1}/${images.length}… ${Math.round(m.progress * 100)}%`); else setBusy('Loading text reader (first time only)…'); } });
         try {
           for (; i < images.length; i++) {
             const { data } = await worker.recognize(images[i]);
