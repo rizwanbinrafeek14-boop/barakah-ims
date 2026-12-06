@@ -1,13 +1,15 @@
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Combine, FilePen, FileImage, FileStack, Images, Scissors, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Combine, FilePen, FileImage, FileStack, Images, Minimize2, ScanText, Scissors, ShieldCheck, type LucideIcon } from 'lucide-react';
 import { Button, Card, PageHeader } from '@/components/ui';
 import { EditorTool } from './editor/Editor';
-import { ImagesToPdfTool, MergeTool, OrganiseTool, PdfToImagesTool, SplitTool } from './tools';
+import { CompressTool, ImagesToPdfTool, MergeTool, OcrTool, OrganiseTool, PdfToImagesTool, SplitTool } from './tools';
 
-type ToolKey = 'edit' | 'pdf-to-images' | 'images-to-pdf' | 'merge' | 'split' | 'organise';
+type ToolKey = 'edit' | 'ocr' | 'compress' | 'pdf-to-images' | 'images-to-pdf' | 'merge' | 'split' | 'organise';
 
 const TOOLS: { key: ToolKey; title: string; desc: string; icon: LucideIcon; Comp: () => React.ReactElement }[] = [
   { key: 'edit', title: 'Edit & sign PDF', desc: 'Change text, add text, signatures, stamps, white-out and highlights', icon: FilePen, Comp: EditorTool },
+  { key: 'ocr', title: 'Scan to text', desc: 'Read text from scans and photos; make a searchable PDF', icon: ScanText, Comp: OcrTool },
+  { key: 'compress', title: 'Compress PDF', desc: 'Make a PDF smaller for email and WhatsApp', icon: Minimize2, Comp: CompressTool },
   { key: 'pdf-to-images', title: 'PDF to images', desc: 'Turn each page into a JPG or PNG', icon: FileImage, Comp: PdfToImagesTool },
   { key: 'images-to-pdf', title: 'Images to PDF', desc: 'Combine photos or scans into one PDF', icon: Images, Comp: ImagesToPdfTool },
   { key: 'merge', title: 'Merge PDFs', desc: 'Join several PDFs into one file', icon: Combine, Comp: MergeTool },
@@ -31,7 +33,7 @@ export default function PdfTools() {
 
   return (
     <div>
-      <PageHeader title="PDF Tools" subtitle="Edit, sign, convert, merge, split and fix PDFs" />
+      <PageHeader title="PDF Tools" subtitle="Edit, sign, read scans, compress, convert, merge and split PDFs" />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {TOOLS.map((t) => (
           <button key={t.key} onClick={() => setParams({ tool: t.key })} className="text-start">
