@@ -25,6 +25,7 @@ Disallow: /more
 Disallow: /movements
 Disallow: /photos
 Disallow: /pdf-tools
+Disallow: /calls
 Disallow: /products
 Disallow: /purchase-orders
 Disallow: /quotations

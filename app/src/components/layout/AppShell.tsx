@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { MessageSquare, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { MessageSquare, PhoneMissed, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -17,6 +17,7 @@ import { CommandPalette } from './CommandPalette';
 import { GlobalDialogs } from '@/features/products/GlobalDialogs';
 import { useLive } from '@/lib/realtime';
 import { useChat } from '@/data/chat';
+import { useMissedCalls } from '@/data/calls';
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
@@ -37,7 +38,9 @@ function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; col
   const { open } = useUI();
   const Icon = item.icon;
   const { unreadTotal } = useChat();
-  const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
+  const { data: missedCalls = 0 } = useMissedCalls();
+  const count = item.key === 'chat' ? unreadTotal : item.key === 'calls' ? missedCalls : 0;
+  const badge = count > 0 ? <span title={item.key === 'calls' ? `${count} missed call${count === 1 ? '' : 's'}` : undefined} className={cn('grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold text-white', item.key === 'calls' ? 'bg-bad' : 'bg-gold', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{count > 99 ? '99+' : count}</span> : null;
   const cls = (active: boolean) => cn(
     'sb-item group relative z-[1] flex h-10 w-full items-center gap-3 rounded-[14px] px-[17px] text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-gold-2/80',
     active ? 'bg-white/[.13] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.28),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/15 [&_.sb-ico]:text-gold-2' : 'text-white/60 hover:text-white',
@@ -163,6 +166,19 @@ function ChatButton() {
   );
 }
 
+/** Only shows when you have missed calls you haven't looked at (the sidebar badge isn't on phones). */
+function MissedCallsButton() {
+  const { data: missed = 0 } = useMissedCalls();
+  const nav = useNavigate();
+  if (!missed) return null;
+  return (
+    <Button variant="ghost" size="icon" aria-label={`${missed} missed call${missed === 1 ? '' : 's'}`} title="Missed calls" className="relative text-bad" onClick={() => nav('/calls')}>
+      <PhoneMissed />
+      <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-bold text-white">{missed > 99 ? '99+' : missed}</span>
+    </Button>
+  );
+}
+
 function Notifications() {
   const { data: products = [] } = useProducts();
   const { data: s } = useSettings();
@@ -284,6 +300,7 @@ export function AppShell() {
             <OnlineNow />
             <Button variant="ghost" size="icon" aria-label="Scan barcode" title="Scan a QR label or barcode" onClick={() => open({ kind: 'scan' })}><ScanLine /></Button>
             {perms.canEdit && <Button variant="primary" size="sm" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Product</Button>}
+            <MissedCallsButton />
             <ChatButton />
             <Notifications />
             <UserMenu />
