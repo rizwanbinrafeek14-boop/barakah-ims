@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Check, ClipboardPlus, Package, ShoppingCart, SlidersHorizontal } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, SearchInput, Segmented, Skeleton } from '@/components/ui';
-import { ProductThumb } from '@/components/shared';
+import { CompanyTag, ProductThumb } from '@/components/shared';
 import { useProducts } from '@/data/queries';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { facetCounts, groupProducts, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
-import { totalQty } from '@/domain/stock';
+import { qtyOf } from '@/domain/stock';
 import { formatNum, formatSAR } from '@/domain/money';
-import type { Product } from '@/domain/types';
+import { COMPANIES, type Product } from '@/domain/types';
+import { COMPANY_NAMES } from '@/domain/companies';
 import { cart, useCart } from '@/lib/cart';
 import { cn } from '@/lib/utils';
 
@@ -122,6 +123,23 @@ function FacetList({ title, rows, selected, onToggle, label, scroll }: { title: 
   );
 }
 
+/** Units on hand at each company's store, summed over the given products. Red when a store has none. */
+function StoreStock({ items, className }: { items: Product[]; className?: string }) {
+  return (
+    <div className={cn('grid grid-cols-3 gap-1.5', className)}>
+      {COMPANIES.map((co) => {
+        const n = items.reduce((a, p) => a + qtyOf(p, co), 0);
+        return (
+          <div key={co} title={`${COMPANY_NAMES[co]}: ${formatNum(n)} in stock`} className="flex items-center justify-between gap-1 rounded-md bg-surface-2 px-2 py-1">
+            <CompanyTag co={co} short />
+            <span className={cn('font-mono text-xs tabular', n ? 'text-ink' : 'text-bad')}>{formatNum(n)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function GroupCard({ g, inCart, onOpen, onAdd }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void }) {
   const single = g.variants.length === 1;
   const v = g.variants[0];
@@ -145,6 +163,7 @@ function GroupCard({ g, inCart, onOpen, onAdd }: { g: ShopGroup; inCart: boolean
         )}
         {g.brands.length > 1 && <p className="text-xs text-muted"><span className="text-ink-2">Available in {g.brands.length} brands:</span> {g.brands.join(', ')}</p>}
         <div className="mt-auto grid gap-3 pt-1">
+          <StoreStock items={g.variants} />
           <p className="text-sm text-ink-2 tabular">{g.minPrice == null ? 'Price on request' : `${single ? '' : 'From '}${formatSAR(g.minPrice)}`}</p>
           {single
             ? <Button onClick={onAdd} className="w-full">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add another' : 'Add to quote'}</Button>
@@ -185,13 +204,11 @@ function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; 
                   <p className="truncate text-sm text-ink">{v.name}</p>
                   <p className="truncate text-xs text-muted"><span className="font-mono">{v.code || '—'}</span>{[v.brand, v.material, v.size].filter(Boolean).map((x) => ` · ${x}`).join('')}</p>
                 </div>
-                <div className="text-end text-xs text-muted tabular">
-                  <p className="text-sm text-ink-2">{v.price ? formatSAR(Number(v.price)) : 'On request'}</p>
-                  <p>{formatNum(totalQty(v))} in stock</p>
-                </div>
+                <StoreStock items={[v]} className="w-full sm:w-56" />
+                <p className="w-24 text-end text-sm text-ink-2 tabular">{v.price ? formatSAR(Number(v.price)) : 'On request'}</p>
                 <div className="ms-auto flex items-center gap-2">
                   <Input type="number" min={1} inputMode="numeric" aria-label="Quantity" value={qty[v.id] ?? '1'} onChange={(e) => setQty((q) => ({ ...q, [v.id]: e.target.value }))} className="h-9 w-20 text-end tabular" />
-                  <Button size="sm" className="h-9" onClick={() => onAdd(v, Math.max(1, Math.floor(Number(qty[v.id] ?? 1)) || 1))}>
+                  <Button size="sm" className="h-9 w-28" onClick={() => onAdd(v, Math.max(1, Math.floor(Number(qty[v.id] ?? 1)) || 1))}>
                     {n ? <Check /> : <ClipboardPlus />}{n ? `In cart · ${n}` : 'Add'}
                   </Button>
                 </div>
