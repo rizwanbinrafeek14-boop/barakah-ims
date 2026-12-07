@@ -54,7 +54,7 @@ export default function QuotationPrint() {
             </div>
             <table className="w-[86mm] shrink-0 border-collapse">
               <tbody>
-                {([['Quotation No', q.quot_no], ['PR No', q.client_ref], ['Date', dmy(q.quot_date || q.created_at)], ['Validity', terms.validity], ['Delivery', terms.delivery || q.delivery], ['Payment terms', terms.payment]] as const).map(([k, v]) => (
+                {([['Quotation No', q.quot_no], ['PR No', q.client_ref], ['Date', dmy(q.quot_date || q.created_at)], ['Validity', q.validity || terms.validity], ['Delivery', q.delivery_time || terms.delivery || q.delivery], ['Payment terms', q.payment_terms || terms.payment]] as const).map(([k, v]) => (
                   <tr key={k}><th className={`${cell} w-[30mm] text-start font-semibold`}>{k}</th><td className={`${cell} font-semibold uppercase`}>{v}</td></tr>
                 ))}
               </tbody>

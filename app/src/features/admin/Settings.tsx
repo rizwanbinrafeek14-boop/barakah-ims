@@ -22,6 +22,7 @@ import sql007 from '../../../supabase/migrations/007_enquiries_rfq.sql?raw';
 import sql008 from '../../../supabase/migrations/008_chat.sql?raw';
 import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
 import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?raw';
+import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
@@ -214,6 +215,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('call_logs').select('id').limit(1)).error },
   { id: '010', title: 'Profiles & notifications', why: 'Profile pictures, display names, email/password change requests that an admin approves, and phone notifications for calls. Needs 002 and 009 first, then deploy the team-actions function (DEPLOY.md).', sql: sql010,
     check: async () => !(await sb.from('account_requests').select('id').limit(1)).error },
+  { id: '011', title: 'Quotation terms', why: 'Gives quotations their own Validity, Delivery time and Payment terms fields, printed in the quotation’s details box.', sql: sql011,
+    check: async () => !(await sb.from('quotations').select('validity, delivery_time, payment_terms').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
