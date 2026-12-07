@@ -3,14 +3,14 @@ import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('min-w-0 rounded-[20px] border border-line/80 bg-surface shadow-card', className)} {...p}>{children}</div>;
+  return <div className={cn('min-w-0 rounded-2xl border border-line/80 bg-surface shadow-card', className)} {...p}>{children}</div>;
 }
 export function CardHeader({ title, subtitle, action, icon: Icon, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: LucideIcon; className?: string }) {
   return (
     <div className={cn('flex items-center gap-3 border-b border-line px-5 py-4', className)}>
-      {Icon && <span className="grid size-8 place-items-center rounded-lg bg-gold-soft text-gold-ink"><Icon className="size-4" /></span>}
+      {Icon && <Icon className="size-4 shrink-0 text-muted" />}
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-[15px] font-bold text-ink">{title}</h3>
+        <h3 className="truncate text-[15px] font-medium text-ink">{title}</h3>
         {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
       </div>
       {action}
@@ -63,18 +63,13 @@ export function EmptyState({ icon: Icon, title, description, action, className }
 
 export function Skeleton({ className }: { className?: string }) { return <div className={cn('skeleton h-4', className)} />; }
 
-export function StatCard({ label, value, sub, icon: Icon, tone = 'gold', loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
-  const ring: Record<string, string> = { gold: 'bg-gold-soft text-gold-ink', ok: 'bg-ok-soft text-ok', bad: 'bg-bad-soft text-bad', info: 'bg-info-soft text-info', ai: 'bg-ai-soft text-ai' };
+/** A stat is a number: label, figure, context. Only `bad` colours the figure; `icon` is accepted but not drawn. */
+export function StatCard({ label, value, sub, tone, loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
   return (
-    <Card onClick={onClick} className={cn('min-w-0 p-4 sm:p-5 animate-fade-up', onClick && 'lift cursor-pointer')}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">{label}</p>
-          {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className="mt-1 truncate text-xl font-extrabold tracking-tight text-ink tabular sm:text-[28px]">{value}</p>}
-          {sub && <p className="mt-1 truncate text-xs text-muted">{sub}</p>}
-        </div>
-        <span className={cn('hidden size-10 shrink-0 place-items-center rounded-xl min-[400px]:grid', ring[tone])}><Icon className="size-5" /></span>
-      </div>
+    <Card onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-surface-2/60 sm:p-5', onClick && 'cursor-pointer hover:bg-surface-2/60')}>
+      <p className="truncate text-xs text-muted">{label}</p>
+      {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className={cn('mt-1 truncate text-2xl font-medium text-ink tabular sm:text-[28px]', tone === 'bad' && 'text-bad')}>{value}</p>}
+      {sub && <p className="mt-1 truncate text-xs text-muted">{sub}</p>}
     </Card>
   );
 }
