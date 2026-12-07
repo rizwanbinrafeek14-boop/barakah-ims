@@ -85,3 +85,31 @@ export function facetCounts(products: Product[], f: ShopFilter, facet: 'material
   const rows = [...c.entries()];
   return facet === 'sizes' ? rows.sort((a, b) => sizeRank(a[0]) - sizeRank(b[0]) || a[0].localeCompare(b[0])) : rows.sort((a, b) => a[0].localeCompare(b[0]));
 }
+
+/** A family in the products list: material plus the item words before the first number, e.g. "BMI CAP". */
+export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'>): { key: string; title: string } {
+  const mat = p.material?.trim() || '';
+  const words = p.name.trim().split(/\s+/);
+  let i = 0;
+  while (i < words.length && mat && words[i].toLowerCase() === mat.toLowerCase()) i++;
+  const item: string[] = [];
+  for (; i < words.length && !/[\d"'″]/.test(words[i]); i++) item.push(words[i]);
+  const body = item.join(' ') || baseName(p);
+  const title = [mat, body].filter(Boolean).join(' ');
+  return { key: `${mat}|${body}`.toLowerCase(), title };
+}
+
+export interface Family { key: string; title: string; items: Product[] }
+
+/** Families in the order they first appear; variants inside sorted by size, then name. */
+export function groupFamilies(products: Product[]): Family[] {
+  const map = new Map<string, Family>();
+  for (const p of products) {
+    const { key, title } = familyOf(p);
+    let f = map.get(key);
+    if (!f) map.set(key, (f = { key, title, items: [] }));
+    f.items.push(p);
+  }
+  for (const f of map.values()) f.items.sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name));
+  return [...map.values()];
+}

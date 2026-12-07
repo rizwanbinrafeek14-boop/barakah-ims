@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, facetCounts, groupProducts, sizeRank, type ShopFilter } from './shop';
+import { baseName, facetCounts, familyOf, groupFamilies, groupProducts, sizeRank, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -33,5 +33,14 @@ describe('shop grouping', () => {
     const ps = [p('a', { material: 'CS', brand: 'X' }), p('b', { material: 'SS', brand: 'X' }), p('c', { material: 'SS', brand: 'Y' })];
     expect(facetCounts(ps, { ...none, materials: ['CS'] }, 'materials')).toEqual([['CS', 1], ['SS', 2]]);
     expect(facetCounts(ps, { ...none, materials: ['SS'] }, 'brands')).toEqual([['X', 1], ['Y', 1]]);
+  });
+
+  it('families group by material and the item words before the first number', () => {
+    expect(familyOf({ name: 'BMI CAP 150 NPT 1/4"', material: 'BMI', brand: null, size: '1/4"' }).title).toBe('BMI CAP');
+    expect(familyOf({ name: 'BMI CAP 150 BIS NPT 1"', material: 'BMI', brand: null, size: '1"' }).key).toBe(familyOf({ name: 'BMI CAP 150 NPT 1/4"', material: 'BMI', brand: null, size: null }).key);
+    expect(familyOf({ name: 'CPVC TRUE UNION BALL VALVE 1/2"', material: 'CPVC', brand: null, size: '1/2"' }).title).toBe('CPVC TRUE UNION BALL VALVE');
+    expect(familyOf({ name: 'GI ELBOW 1"', material: 'GI', brand: null, size: '1"' }).key).not.toBe(familyOf({ name: 'BMI ELBOW 1"', material: 'BMI', brand: null, size: '1"' }).key);
+    const fs = groupFamilies([p('a', { name: 'BMI CAP 150 NPT 1"', material: 'BMI', size: '1"' }), p('b', { name: 'BMI CAP 150 BIS NPT 1/8"', material: 'BMI', size: '1/8"' }), p('c', { name: 'BMI TEE 1"', material: 'BMI', size: '1"' })]);
+    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['BMI CAP', ['b', 'a']], ['BMI TEE', ['c']]]);
   });
 });
