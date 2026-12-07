@@ -12,6 +12,8 @@ import type { PhotoLibraryItem, Product } from '@/domain/types';
 import { cn, errMsg } from '@/lib/utils';
 import { clearlyWrong, matchScore } from '@/domain/photoMatch';
 
+/** Lowercase with curly quotes and inch/prime marks made plain, so 1/2" finds 1/2” too. */
+const norm = (s: string) => s.toLowerCase().replace(/[”“″]/g, '"').replace(/[’‘′]/g, "'");
 function words(s: string) { return s.toLowerCase().replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9"]+/).filter((w) => w.length > 2); }
 function score(photo: PhotoLibraryItem, p: Product) { return matchScore(photo.name, p); }
 
@@ -117,10 +119,14 @@ function AssignDialog({ photo, products, onClose }: { photo: PhotoLibraryItem; p
   const [onlyEmpty, setOnlyEmpty] = useState(true);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
-  const list = useMemo(() => {
-    const ws = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return products.filter((p) => (!onlyEmpty || !p.photo_url) && ws.every((w) => `${p.name} ${p.code || ''} ${p.sub_type || ''}`.toLowerCase().includes(w))).slice(0, 300);
+  // Every product matching the words (all fields, quotes normalised); the photo filter is counted separately so hidden ones are visible.
+  const { list, withPhoto } = useMemo(() => {
+    const ws = norm(q).split(/\s+/).filter(Boolean);
+    const hits = products.filter((p) => { const hay = norm(`${p.name} ${p.code || ''} ${p.material || ''} ${p.size || ''} ${p.brand || ''} ${p.category || ''} ${p.sub_type || ''}`); return ws.every((w) => hay.includes(w)); });
+    const empty = hits.filter((p) => !p.photo_url);
+    return { list: onlyEmpty ? empty : hits, withPhoto: hits.length - empty.length };
   }, [products, q, onlyEmpty]);
+  const SHOW = 300; // rendering cap only; Select all still takes every match
   const apply = async () => {
     setBusy(true);
     try { await bulkUpdateProducts([...sel], { photo_url: photo.file_url }); logActivity('photo_assign', `Assigned photo ${photo.name} to ${sel.size} products`); await invalidate(qk.products); toast.success(`Photo assigned to ${sel.size} products`); onClose(); }
@@ -134,15 +140,19 @@ function AssignDialog({ photo, products, onClose }: { photo: PhotoLibraryItem; p
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter products…" className="flex-1" />
         <Checkbox checked={onlyEmpty} onChange={setOnlyEmpty} label="Only without photo" />
       </div>
-      <div className="mb-2 flex gap-2"><Button size="sm" variant="ghost" onClick={() => setSel(new Set(list.map((p) => p.id)))}>Select all {list.length}</Button><Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button></div>
+      <div className="mb-2 flex flex-wrap items-center gap-2"><Button size="sm" variant="ghost" onClick={() => setSel(new Set(list.map((p) => p.id)))}>Select all {list.length}</Button><Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>
+        {onlyEmpty && withPhoto > 0 && <button type="button" onClick={() => setOnlyEmpty(false)} className="ms-auto text-xs text-muted underline-offset-2 hover:text-ink hover:underline">{withPhoto} more already {withPhoto === 1 ? 'has' : 'have'} a photo · show {withPhoto === 1 ? 'it' : 'them'}</button>}
+      </div>
       <div className="max-h-[50vh] divide-y divide-line overflow-y-auto rounded-xl border border-line">
-        {list.map((p) => (
+        {list.slice(0, SHOW).map((p) => (
           <label key={p.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-surface-2">
             <input type="checkbox" checked={sel.has(p.id)} onChange={() => setSel((s) => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} className="size-4 accent-[var(--gold)]" />
+            {p.photo_url ? <img src={p.photo_url} alt="" className="size-7 rounded object-cover" /> : <span className="size-7" />}
             <span className="min-w-0 flex-1 truncate">{p.name}</span><span className="font-mono text-xs text-muted">{p.code}</span>
           </label>
         ))}
-        {!list.length && <p className="p-6 text-center text-sm text-muted">No products match</p>}
+        {list.length > SHOW && <p className="p-3 text-center text-xs text-muted">Showing {SHOW} of {list.length}. Type more words to narrow it, or use Select all to take every match.</p>}
+        {!list.length && <p className="p-6 text-center text-sm text-muted">No products match{onlyEmpty && withPhoto > 0 ? ' without a photo' : ''}</p>}
       </div>
     </Dialog>
   );
