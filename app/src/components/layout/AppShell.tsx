@@ -30,7 +30,7 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
       <AppIcon className={cn('absolute start-1 size-10 transition-[opacity,transform] duration-300', collapsed ? 'opacity-100' : 'scale-90 opacity-0')} />
       <div className="sb-fade leading-tight">
         <Logo variant="white" className="h-6 w-auto" />
-        <p className="mt-1.5 text-[10px] font-semibold tracking-[0.14em] text-white/45 uppercase">Inventory System</p>
+        <p className="mt-1 text-xs text-white/50">Inventory system</p>
       </div>
     </div>
   );
@@ -47,7 +47,7 @@ function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; col
   const { isAdmin } = usePerms();
   const { data: pending = [] } = usePendingRequests(isAdmin && item.key === 'users');
   const count = item.key === 'chat' ? unreadTotal : item.key === 'calls' ? missedCalls : item.key === 'users' ? pending.length : 0;
-  const badge = count > 0 ? <span title={item.key === 'calls' ? `${count} missed call${count === 1 ? '' : 's'}` : item.key === 'users' ? `${count} waiting for approval` : undefined} className={cn('grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold text-white', item.key === 'calls' ? 'bg-bad' : 'bg-gold', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{count > 99 ? '99+' : count}</span> : null;
+  const badge = count > 0 ? <span title={item.key === 'calls' ? `${count} missed call${count === 1 ? '' : 's'}` : item.key === 'users' ? `${count} waiting for approval` : undefined} className={cn('grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-semibold text-white', item.key === 'calls' ? 'bg-bad' : 'bg-gold', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{count > 99 ? '99+' : count}</span> : null;
   const cls = (active: boolean) => cn(
     'sb-item group relative z-[1] flex h-10 w-full items-center gap-3 rounded-[14px] px-[17px] text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-gold-2/80',
     active ? 'bg-white/[.13] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.28),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/15 [&_.sb-ico]:text-gold-2' : 'text-white/60 hover:text-white',
@@ -94,7 +94,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
         return (
           <div key={g.key} className="flex flex-col gap-0.5">
             <div className="relative mb-1 flex h-4 items-center px-3">
-              <p className="sb-fade text-[10.5px] font-bold tracking-[0.12em] text-white/35 uppercase">{t(`nav.${g.key}`)}</p>
+              <p className="sb-fade text-xs font-medium text-white/45">{t(`nav.${g.key}`)}</p>
               <span aria-hidden className={cn('absolute start-[19px] h-px w-3.5 bg-white/20 transition-opacity duration-300', collapsed ? 'opacity-100' : 'opacity-0')} />
             </div>
             {items.map((i) => <NavEntry key={i.key} item={i} collapsed={collapsed} onNavigate={onNavigate} onHover={onHover} />)}
@@ -132,7 +132,7 @@ function UserMenu() {
     <DM.Root>
       <DM.Trigger asChild>
         <button className="flex items-center gap-2 rounded-xl p-1 pe-2 transition hover:bg-surface-2" aria-label="Account">
-          <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-8 rounded-lg bg-gradient-to-br from-gold-2 to-gold text-[12px] text-white" />
+          <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-8 rounded-lg bg-gold text-[12px] text-navy" />
           <span className="hidden text-start leading-tight md:block">
             <span className="block max-w-[140px] truncate text-[13px] font-semibold text-ink">{profile?.full_name || profile?.username}</span>
             <span className="block text-[11px] text-muted capitalize">{profile?.role}</span>
@@ -168,7 +168,7 @@ function ChatButton() {
   return (
     <Button variant="ghost" size="icon" aria-label={`Team chat${unreadTotal ? `, ${unreadTotal} unread` : ''}`} className="relative" onClick={() => nav('/chat')}>
       <MessageSquare />
-      {unreadTotal > 0 && <span className={cn('absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-white', mentionTotal ? 'bg-bad' : 'bg-gold')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
+      {unreadTotal > 0 && <span className={cn('absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-semibold text-white', mentionTotal ? 'bg-bad' : 'bg-gold')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
     </Button>
   );
 }
@@ -181,7 +181,7 @@ function MissedCallsButton() {
   return (
     <Button variant="ghost" size="icon" aria-label={`${missed} missed call${missed === 1 ? '' : 's'}`} title="Missed calls" className="relative text-bad" onClick={() => nav('/calls')}>
       <PhoneMissed />
-      <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-bold text-white">{missed > 99 ? '99+' : missed}</span>
+      <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-semibold text-white">{missed > 99 ? '99+' : missed}</span>
     </Button>
   );
 }
@@ -196,12 +196,12 @@ function Notifications() {
       <DM.Trigger asChild>
         <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
           <Bell />
-          {low.length > 0 && <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-bold text-white">{low.length > 99 ? '99+' : low.length}</span>}
+          {low.length > 0 && <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-semibold text-white">{low.length > 99 ? '99+' : low.length}</span>}
         </Button>
       </DM.Trigger>
       <DM.Portal>
         <DM.Content align="end" sideOffset={8} className="z-50 w-[320px] rounded-2xl border border-line/70 bg-surface/95 p-1.5 shadow-pop backdrop-blur-xl">
-          <p className="px-2.5 py-2 text-sm font-bold text-ink">Alerts</p>
+          <p className="px-2.5 py-2 text-sm font-semibold text-ink">Alerts</p>
           {low.length === 0 ? <p className="px-2.5 pb-3 text-sm text-muted">All stock levels are healthy.</p> : (
             <>
               {low.slice(0, 6).map((p) => (
@@ -240,7 +240,7 @@ function OnlineNow() {
       </DM.Trigger>
       <DM.Portal>
         <DM.Content align="end" sideOffset={8} className="z-50 w-64 rounded-2xl border border-line/70 bg-surface/95 p-1.5 shadow-pop backdrop-blur-xl">
-          <p className="px-2.5 py-2 text-sm font-bold text-ink">{connected ? 'Live — changes appear instantly' : 'Live sync is offline'}</p>
+          <p className="px-2.5 py-2 text-sm font-semibold text-ink">{connected ? 'Live — changes appear instantly' : 'Live sync is offline'}</p>
           {online.map((u) => (
             <div key={u.id} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm">
               <span className="size-2 rounded-full bg-ok" /><span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink">{u.name}{u.id === profile?.id && ' (you)'}</span><span className="block truncate text-xs text-muted">{u.page === '/' ? 'Dashboard' : u.page.replace(/^\//, '').split('/')[0].replace(/-/g, ' ')}</span></span>
@@ -335,7 +335,7 @@ export function AppShell() {
     <div className="min-h-dvh">
       {/* Desktop sidebar: a floating glass pane */}
       <aside className={cn('fixed inset-y-3 start-3 z-30 hidden lg:block transition-[width] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'sb-closed w-[76px]' : 'sb-open w-[256px]')}>
-        <div className="sb-glass relative flex h-full flex-col overflow-hidden rounded-[28px]">
+        <div className="sb-glass relative flex h-full flex-col overflow-hidden rounded-3xl">
           <div className="relative z-[1] flex h-[68px] shrink-0 items-center border-b border-white/[.07] px-3"><Brand collapsed={collapsed} /></div>
           <div className="relative z-[1] flex-1 overflow-x-hidden overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent] [scrollbar-width:none]"><SidebarNav collapsed={collapsed} /></div>
           <div className="relative z-[1] shrink-0 border-t border-white/[.09] px-3 py-3.5"><SidebarUser /></div>
@@ -343,7 +343,7 @@ export function AppShell() {
         <button
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -end-3.5 top-[84px] z-[2] grid size-7 place-items-center rounded-full bg-white text-navy shadow-[0_6px_18px_rgba(10,19,37,.35)] ring-1 ring-black/5 transition-transform duration-[450ms] ease-[var(--ease-spring)] outline-none hover:scale-[1.18] focus-visible:ring-2 focus-visible:ring-gold-2"
+          className="absolute -end-3.5 top-[84px] z-[2] grid size-7 place-items-center rounded-full bg-white text-navy shadow-[0_6px_18px_rgba(10,19,37,.35)] ring-1 ring-black/5 transition-transform duration-[450ms] ease-[var(--ease-smooth)] outline-none hover:scale-[1.18] focus-visible:ring-2 focus-visible:ring-gold-2"
         >
           <ChevronRight className={cn('size-4 stroke-[2.6] transition-transform duration-500 ease-[var(--ease-smooth)]', collapsed ? 'rtl:rotate-180' : 'rotate-180 rtl:rotate-0')} />
         </button>
@@ -379,7 +379,7 @@ export function AppShell() {
           {MOBILE_TABS.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
           <div className="flex justify-center">
             {perms.canEdit ? (
-              <button onClick={() => open({ kind: 'product-form' })} aria-label="Add product" className="-mt-5 grid size-14 place-items-center rounded-full bg-gradient-to-b from-gold-2 to-gold text-white shadow-pop ring-4 ring-bg/70 transition-transform duration-150 active:scale-95">
+              <button onClick={() => open({ kind: 'product-form' })} aria-label="Add product" className="-mt-5 grid size-14 place-items-center rounded-full bg-gold text-navy shadow-pop ring-4 ring-bg/70 transition-transform duration-150 active:scale-95">
                 <Plus className="size-6" />
               </button>
             ) : <span />}
@@ -417,7 +417,7 @@ export function MorePage() {
         if (!items.length) return null;
         return (
           <section key={g.key}>
-            <p className="mb-2 px-1 text-[11px] font-bold tracking-widest text-muted uppercase">{t(`nav.${g.key}`)}</p>
+            <p className="mb-2 px-1 text-xs font-medium text-muted">{t(`nav.${g.key}`)}</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {items.map((i) => (
                 <button key={i.key} onClick={() => (i.action ? open({ kind: 'transfer' }) : nav(i.to!))}

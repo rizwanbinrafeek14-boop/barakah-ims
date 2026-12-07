@@ -37,7 +37,7 @@ export default function Analysis() {
               {res.fast.map((s) => (
                 <tr key={s.product.id} className="hover:bg-surface-2/60">
                   <Td><button className="text-start" onClick={() => open({ kind: 'product-detail', id: s.product.id })}><p className="max-w-[300px] truncate font-semibold text-ink">{s.product.name}</p><p className="font-mono text-xs text-muted">{s.product.code || '—'}</p></button></Td>
-                  <Td className="font-bold tabular">{s.unitsOut}</Td>
+                  <Td className="font-semibold tabular">{s.unitsOut}</Td>
                   <Td className="tabular">{s.dailyAvg.toFixed(1)}</Td>
                   <Td className="tabular">{totalQty(s.product)}</Td>
                   <Td>{s.daysLeft == null ? '∞' : <Badge tone={s.daysLeft < 14 ? 'bad' : s.daysLeft < 30 ? 'warn' : 'ok'}>{s.daysLeft} days</Badge>}</Td>

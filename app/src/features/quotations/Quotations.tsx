@@ -94,7 +94,7 @@ export default function Quotations() {
       <DM.Root>
         <DM.Trigger asChild><Button size="icon-sm" variant="ghost" aria-label="Actions" onClick={(e) => e.stopPropagation()}><MoreHorizontal /></Button></DM.Trigger>
         <DM.Portal>
-          <DM.Content align="end" sideOffset={4} onClick={(e) => e.stopPropagation()} className="z-50 min-w-[200px] rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+          <DM.Content align="end" sideOffset={4} onClick={(e) => e.stopPropagation()} className="z-50 min-w-[200px] rounded-xl border border-line bg-surface p-1.5 shadow-pop">
             {items.filter((i) => i.show).map((i) => (
               <DM.Item key={i.label} onSelect={i.on} className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-surface-2 ${i.danger ? 'text-bad' : 'text-ink-2'}`}><i.icon className="size-4" />{i.label}</DM.Item>
             ))}
@@ -121,7 +121,7 @@ export default function Quotations() {
                 {list.map((x) => (
                   <div key={x.id} onClick={() => setViewing(x)} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1"><p className="truncate text-[13.5px] font-semibold text-ink">{x.client}</p><p className="flex items-center gap-2 text-xs text-muted"><span className="font-mono">{x.quot_no}</span>· {fmtDate(x.quot_date || x.created_at)}</p></div>
-                    <div className="text-end"><p className="text-sm font-bold tabular">{formatSAR(x.total, { compact: true })}</p><QuotStatusBadge status={x.status} /></div>
+                    <div className="text-end"><p className="text-sm font-semibold tabular">{formatSAR(x.total, { compact: true })}</p><QuotStatusBadge status={x.status} /></div>
                     <Actions x={x} />
                   </div>
                 ))}
@@ -134,7 +134,7 @@ export default function Quotations() {
                     <Td><p className="max-w-[260px] truncate font-semibold text-ink">{x.client}</p>{x.client_ref && <p className="text-xs text-muted">{x.client_ref}</p>}</Td>
                     <Td><CompanyTag co={x.company} /></Td>
                     <Td className="text-muted">{(x.quotation_lines || []).length}</Td>
-                    <Td className="font-bold tabular">{formatSAR(x.total)}</Td>
+                    <Td className="font-semibold tabular">{formatSAR(x.total)}</Td>
                     <Td><QuotStatusBadge status={x.status} /></Td>
                     <Td className="text-end"><Actions x={x} /></Td>
                   </tr>
@@ -168,7 +168,7 @@ export default function Quotations() {
           <dl className="ms-auto mt-3 grid max-w-xs grid-cols-2 gap-1 text-sm">
             <dt className="text-muted">Subtotal</dt><dd className="text-end tabular">{formatSAR(viewing.subtotal)}</dd>
             <dt className="text-muted">VAT</dt><dd className="text-end tabular">{formatSAR(viewing.vat)}</dd>
-            <dt className="font-bold">Total</dt><dd className="text-end font-extrabold tabular">{formatSAR(viewing.total)}</dd>
+            <dt className="font-semibold">Total</dt><dd className="text-end font-semibold tabular">{formatSAR(viewing.total)}</dd>
           </dl>
           {viewing.notes && <p className="mt-4 rounded-xl bg-surface-2 p-3 text-sm whitespace-pre-line text-ink-2">{viewing.notes}</p>}
         </Dialog>

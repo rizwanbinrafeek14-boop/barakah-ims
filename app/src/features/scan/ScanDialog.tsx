@@ -65,13 +65,13 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
         <div className="mt-3 rounded-2xl border border-gold/40 bg-gold-soft/40 p-3 animate-fade-up">
           <div className="flex items-center gap-3">
             <ProductThumb url={hit.photo_url} className="size-12" />
-            <div className="min-w-0 flex-1"><p className="truncate font-bold text-ink">{hit.name}</p><p className="font-mono text-xs text-muted">{hit.code || '—'}</p></div>
+            <div className="min-w-0 flex-1"><p className="truncate font-semibold text-ink">{hit.name}</p><p className="font-mono text-xs text-muted">{hit.code || '—'}</p></div>
             <Button size="sm" variant="ghost" onClick={() => { const id = hit.id; onClose(); setHit(null); openDialog({ kind: 'product-detail', id }); }}><Eye />Details</Button>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {COMPANIES.map((c) => (
               <button key={c} onClick={() => { setCo(c); safeLocal('bims_scan_co', c); }} className={`rounded-xl border px-2 py-1.5 text-start ${co === c ? 'border-gold bg-surface' : 'border-line bg-surface/60'}`}>
-                <p className="truncate text-[11px] text-muted">{COMPANY_NAMES[c]}</p><p className="text-lg font-extrabold tabular">{qtyOf(hit, c)}</p>
+                <p className="truncate text-[11px] text-muted">{COMPANY_NAMES[c]}</p><p className="text-lg font-semibold tabular">{qtyOf(hit, c)}</p>
               </button>
             ))}
           </div>
@@ -79,7 +79,7 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Segmented value={mode} onChange={setMode} options={[{ value: 'out', label: <span className="flex items-center gap-1"><ArrowUpRight className="size-4" />Out</span> }, { value: 'in', label: <span className="flex items-center gap-1"><ArrowDownLeft className="size-4" />In</span> }]} />
               <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-auto flex-1 sm:hidden">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
-              <Input type="number" min="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="w-20 text-center font-bold tabular" aria-label="Quantity" />
+              <Input type="number" min="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="w-20 text-center font-semibold tabular" aria-label="Quantity" />
               <Button variant={mode === 'out' ? 'danger' : 'success'} loading={busy} onClick={apply} className="flex-1">{mode === 'out' ? 'Stock out' : 'Stock in'}</Button>
             </div>
           )}

@@ -37,7 +37,7 @@ export function DuplicatesDialog({ open, onClose }: { open: boolean; onClose(): 
           <p className="text-sm text-muted">{groups.length} groups found</p>
           {groups.map((g, i) => (
             <div key={i} className="rounded-xl border border-line">
-              <p className="border-b border-line bg-surface-2/60 px-3 py-2 text-xs font-bold text-ink-2">{g.reason}</p>
+              <p className="border-b border-line bg-surface-2/60 px-3 py-2 text-xs font-semibold text-ink-2">{g.reason}</p>
               {g.items.map((p) => (
                 <div key={p.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <span className="min-w-0 flex-1"><span className="block truncate font-semibold text-ink">{p.name}</span><span className="font-mono text-xs text-muted">{p.code || '—'} · {p.size || '—'}</span></span>

@@ -51,7 +51,7 @@ export default function Insights() {
       <div className="mb-4 grid gap-4 lg:grid-cols-[300px_1fr]">
         <Card className="flex flex-col items-center justify-center p-6 text-center">
           <HeartPulse className={`mb-2 size-7 ${tone}`} />
-          <p className={`text-5xl font-extrabold tabular ${tone}`}>{r.health}</p>
+          <p className={`text-5xl font-semibold tabular ${tone}`}>{r.health}</p>
           <p className="mt-1 text-sm font-semibold text-ink">Inventory health score</p>
           <p className="mt-1 text-xs text-muted">{r.low.length} low · {r.out.length} out of stock · {products.length} products</p>
         </Card>
@@ -64,7 +64,7 @@ export default function Insights() {
             <Link key={c.title} to={c.to}>
               <Card className="h-full p-4 transition hover:-translate-y-0.5">
                 <c.icon className={`size-5 ${c.tone === 'bad' ? 'text-bad' : c.tone === 'info' ? 'text-info' : 'text-warn'}`} />
-                <p className="mt-2 text-lg font-extrabold text-ink">{c.title}</p>
+                <p className="mt-2 text-lg font-semibold text-ink">{c.title}</p>
                 <p className="text-[13px] text-muted">{c.body}</p>
               </Card>
             </Link>
@@ -101,7 +101,7 @@ export default function Insights() {
           <div className="grid divide-y divide-line sm:grid-cols-2 sm:divide-y-0">
             {r.deadValue.slice(0, 10).map((s) => (
               <button key={s.product.id} onClick={() => open({ kind: 'product-detail', id: s.product.id })} className="flex items-center gap-3 border-line px-5 py-3 text-start hover:bg-surface-2/60 sm:border-b">
-                <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{s.product.name}</span><span className="text-sm font-bold tabular">{formatSAR(s.value, { compact: true })}</span>
+                <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{s.product.name}</span><span className="text-sm font-semibold tabular">{formatSAR(s.value, { compact: true })}</span>
               </button>
             ))}
             {!r.deadValue.length && <p className="px-5 py-8 text-center text-sm text-muted">Everything has moved in the last 90 days.</p>}

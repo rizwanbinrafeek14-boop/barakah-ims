@@ -130,7 +130,7 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
       )}
       {mention && hits.length > 0 && (
         <div className="absolute inset-x-3 bottom-full mb-1 overflow-hidden rounded-xl border border-line bg-surface shadow-pop">
-          {hits.map((p) => <button key={p.id} type="button" onMouseDown={(e) => { e.preventDefault(); choose(p); }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-surface-2"><span className="grid size-6 place-items-center rounded-full bg-gold-soft text-[10px] font-bold text-gold-ink">{(p.full_name || '?')[0]}</span>{p.full_name || p.username}<span className="text-xs text-muted capitalize">{p.role}</span></button>)}
+          {hits.map((p) => <button key={p.id} type="button" onMouseDown={(e) => { e.preventDefault(); choose(p); }} className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-surface-2"><span className="grid size-6 place-items-center rounded-full bg-gold-soft text-[10px] font-semibold text-gold-ink">{(p.full_name || '?')[0]}</span>{p.full_name || p.username}<span className="text-xs text-muted capitalize">{p.role}</span></button>)}
         </div>
       )}
       {rec ? (

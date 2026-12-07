@@ -30,6 +30,7 @@ Do one of these:
 | `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `009_calls.sql` | Call history for team voice calls (missed, incoming, outgoing) and the missed-call badge | ✅ yes |
 | `010_profile_notifications.sql` | Profile pictures and display names, email/password change requests an admin approves, and phone notifications for calls (needs 002 and 009, then the `team-actions` function below) | ✅ yes |
+| `011_quotation_terms.sql` | Validity, delivery time and payment terms as their own fields on quotations | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
 
 Every script only *adds* things and can safely be run twice.

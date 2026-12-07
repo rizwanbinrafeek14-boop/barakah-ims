@@ -3,7 +3,8 @@ import { toast } from 'sonner';
 import { Plus, Search, Trash2, Type } from 'lucide-react';
 import { Button, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { useCustomers, useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
-import { must, sb } from '@/lib/supabase';
+import { isSchemaError, must, sb } from '@/lib/supabase';
+import { parseTerms } from '@/domain/quotePrint';
 import { nextDocNo } from '@/data/docNumbers';
 import { useAuth, usePerms, logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode, type Product, type Quotation } from '@/domain/types';
@@ -13,6 +14,11 @@ import { formatSAR, lineTotal, totals } from '@/domain/money';
 import { errMsg, todayISO } from '@/lib/utils';
 
 export const DELIVERY_TERMS = ['Ex-Works Dammam', 'Ex-Works Al Khobar', 'DDP', 'FOB', 'CIF', 'As per discussion'];
+const SUGGEST = {
+  validity: ['7 days', '15 days', '30 days'],
+  delivery_time: ['Ex-stock', '3 days', '7 days', '2 weeks', '4 weeks'],
+  payment_terms: ['Cash', '100% advance', '50% advance / 50% on delivery', 'Credit 30 days', 'As agreed'],
+};
 
 interface Line { key: string; product_id: string | null; custom_desc: string; qty: string; unit: string; unit_price: string }
 const newLine = (): Line => ({ key: Math.random().toString(36).slice(2), product_id: null, custom_desc: '', qty: '1', unit: 'PCS', unit_price: '' });
@@ -45,7 +51,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
   );
 }
 
-export function QuotationEditor({ open, onClose, quotation, prefill }: { open: boolean; onClose(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
+export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: { open: boolean; onClose(): void; onSaved?(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
   const { data: products = [] } = useProducts();
   const { data: settings } = useSettings();
   const customers = useCustomers();
@@ -53,14 +59,18 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
   const perms = usePerms();
   const invalidate = useInvalidate();
   const vatRate = settings?.vatRate ?? 15;
-  const [h, setH] = useState({ company: 'bv' as CompanyCode, quot_date: todayISO(), client: '', customer_id: '', contact: '', client_ref: '', delivery: DELIVERY_TERMS[0], notes: 'Validity: 30 days. Payment: as agreed. Prices in SAR.' });
+  const [h, setH] = useState({ company: 'bv' as CompanyCode, quot_date: todayISO(), client: '', customer_id: '', contact: '', client_ref: '', delivery: DELIVERY_TERMS[0], validity: '30 days', delivery_time: '', payment_terms: 'As agreed', notes: 'Prices in SAR.' });
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [saving, setSaving] = useState<'' | 'draft' | 'sent'>('');
 
   useEffect(() => {
     if (!open) return;
     if (quotation) {
-      setH({ company: quotation.company, quot_date: (quotation.quot_date || quotation.created_at).slice(0, 10), client: quotation.client, customer_id: quotation.customer_id || '', contact: quotation.contact || '', client_ref: quotation.client_ref || '', delivery: quotation.delivery || DELIVERY_TERMS[0], notes: quotation.notes || '' });
+      // Quotations saved before migration 011 keep their terms in the notes; lift them into the fields.
+      const hasFields = quotation.validity != null || quotation.delivery_time != null || quotation.payment_terms != null;
+      const old = parseTerms(quotation.notes);
+      setH({ company: quotation.company, quot_date: (quotation.quot_date || quotation.created_at).slice(0, 10), client: quotation.client, customer_id: quotation.customer_id || '', contact: quotation.contact || '', client_ref: quotation.client_ref || '', delivery: quotation.delivery || DELIVERY_TERMS[0],
+        validity: hasFields ? quotation.validity || '' : old.validity, delivery_time: hasFields ? quotation.delivery_time || '' : old.delivery, payment_terms: hasFields ? quotation.payment_terms || '' : old.payment, notes: hasFields ? quotation.notes || '' : old.remarks });
       const ls = [...(quotation.quotation_lines || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
       setLines(ls.length ? ls.map((l) => ({ key: l.id || Math.random().toString(36), product_id: l.product_id, custom_desc: l.custom_desc || '', qty: String(l.qty ?? 1), unit: l.unit || 'PCS', unit_price: String(l.unit_price ?? '') })) : [newLine()]);
     } else {
@@ -86,14 +96,24 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
       const header = {
         company: h.company, quot_date: h.quot_date, client: h.client.trim(), customer_id: h.customer_id || null, contact: h.contact || null,
         client_ref: h.client_ref || null, delivery: h.delivery || null, notes: h.notes || null, subtotal: t.subtotal, vat: t.vat, total: t.total,
+        validity: h.validity.trim() || null, delivery_time: h.delivery_time.trim() || null, payment_terms: h.payment_terms.trim() || null,
+      };
+      // Before migration 011 the columns don't exist: keep the terms by writing them into the notes instead.
+      const legacy = () => {
+        const { validity, delivery_time, payment_terms, ...rest } = header;
+        const lines = [validity && `Validity: ${validity}`, delivery_time && `Delivery time: ${delivery_time}`, payment_terms && `Payment terms: ${payment_terms}`, h.notes].filter(Boolean);
+        return { ...rest, notes: lines.join('\n') || null };
+      };
+      const write = async (run: (row: typeof header | ReturnType<typeof legacy>) => PromiseLike<Parameters<typeof must>[0]>) => {
+        try { return must(await run(header)); } catch (e) { if (!isSchemaError(e)) throw e; return must(await run(legacy())); }
       };
       let id = quotation?.id; let no = quotation?.quot_no;
       if (quotation) {
-        must(await sb.from('quotations').update({ ...header, status: quotation.status === 'draft' ? status : quotation.status }).eq('id', quotation.id));
+        await write((row) => sb.from('quotations').update({ ...row, status: quotation.status === 'draft' ? status : quotation.status }).eq('id', quotation.id));
         must(await sb.from('quotation_lines').delete().eq('quotation_id', quotation.id));
       } else {
         no = await nextDocNo('QT', h.company);
-        const row = must(await sb.from('quotations').insert({ ...header, quot_no: no, status, created_by: profile?.id ?? null }).select().single()) as Quotation;
+        const row = (await write((r) => sb.from('quotations').insert({ ...r, quot_no: no, status, created_by: profile?.id ?? null }).select().single())) as Quotation;
         id = row.id;
         if (prefill?.enquiryId) { must(await sb.from('enquiries').update({ quotation_id: row.id, status: 'quoted', updated_at: new Date().toISOString() }).eq('id', prefill.enquiryId)); await invalidate(qk.enquiries); }
       }
@@ -104,6 +124,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
       logActivity(quotation ? 'quotation_edit' : 'quotation_create', `${quotation ? 'Edited' : 'Created'} quotation ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.quotations);
       toast.success(quotation ? 'Quotation updated' : `Quotation ${no} created`);
+      onSaved?.();
       onClose();
     } catch (e) { toast.error('Could not save quotation', { description: errMsg(e) }); } finally { setSaving(''); }
   };
@@ -134,7 +155,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
         </div>
 
         <div className="rounded-2xl border border-line">
-          <div className="hidden grid-cols-[minmax(0,1fr)_80px_96px_110px_110px_36px] gap-2 border-b border-line bg-surface-2/60 px-3 py-2 text-[11px] font-bold tracking-wider text-muted uppercase md:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_80px_96px_110px_110px_36px] gap-2 border-b border-line bg-surface-2/60 px-3 py-2 text-xs font-medium text-muted md:grid">
             <span>Item</span><span>Qty</span><span>Unit</span><span>Unit price</span><span className="text-end">Line total</span><span />
           </div>
           <div className="divide-y divide-line">
@@ -149,7 +170,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
                 <Input type="number" min="0" step="any" aria-label="Qty" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className="tabular" />
                 <Select aria-label="Unit" value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</Select>
                 <Input type="number" min="0" step="0.01" aria-label="Unit price" placeholder="0.00" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} className="tabular" />
-                <p className="text-end text-sm font-bold text-ink tabular">{formatSAR(lineTotal(l))}</p>
+                <p className="text-end text-sm font-semibold text-ink tabular">{formatSAR(lineTotal(l))}</p>
                 <Button size="icon-sm" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 /></Button>
               </div>
             ))}
@@ -159,15 +180,21 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
             <dl className="grid min-w-[240px] grid-cols-2 gap-x-6 gap-y-1 text-sm">
               <dt className="text-muted">Subtotal</dt><dd className="text-end font-semibold tabular">{formatSAR(t.subtotal)}</dd>
               <dt className="text-muted">VAT {vatRate}%</dt><dd className="text-end font-semibold tabular">{formatSAR(t.vat)}</dd>
-              <dt className="font-bold text-ink">Total</dt><dd className="text-end text-base font-extrabold text-ink tabular">{formatSAR(t.total)}</dd>
+              <dt className="font-semibold text-ink">Total</dt><dd className="text-end text-base font-semibold text-ink tabular">{formatSAR(t.total)}</dd>
             </dl>
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1.6fr_1fr]">
+          {(['validity', 'delivery_time', 'payment_terms'] as const).map((k) => (
+            <Field key={k} label={{ validity: 'Validity', delivery_time: 'Delivery time', payment_terms: 'Payment terms' }[k]}>
+              <Input list={`qt-${k}`} value={h[k]} onChange={(e) => setH({ ...h, [k]: e.target.value })} placeholder={SUGGEST[k][1]} />
+              <datalist id={`qt-${k}`}>{SUGGEST[k].map((s) => <option key={s} value={s} />)}</datalist>
+            </Field>
+          ))}
           <Field label="Delivery terms"><Select value={h.delivery} onChange={(e) => setH({ ...h, delivery: e.target.value })}>{[...new Set([...DELIVERY_TERMS, h.delivery])].map((d) => <option key={d}>{d}</option>)}</Select></Field>
-          <Field label="Notes & terms" className="sm:col-span-2"><Textarea rows={2} value={h.notes} onChange={(e) => setH({ ...h, notes: e.target.value })} /></Field>
         </div>
+        <Field label="Remarks"><Textarea rows={2} value={h.notes} onChange={(e) => setH({ ...h, notes: e.target.value })} /></Field>
       </div>
     </Dialog>
   );

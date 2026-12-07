@@ -9,6 +9,7 @@ BEGIN
   PERFORM po_id, product_id, qty_ordered, qty_received, unit_price FROM purchase_order_lines LIMIT 1;
   PERFORM name, vat_number, cr_number FROM customers LIMIT 1;
   PERFORM customer_id FROM quotations LIMIT 1;
+  PERFORM validity, delivery_time, payment_terms FROM quotations LIMIT 1; -- 011
 
   -- 002: suppliers backfilled from PO names (case/space-insensitive), POs linked
   SELECT count(*) INTO n FROM suppliers; ASSERT n = 2, 'two distinct suppliers, got ' || n;

@@ -40,7 +40,7 @@ export default function PdfTools() {
             <Card className="flex h-full items-center gap-3 p-4 transition hover:border-gold active:scale-[.99]">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gold-soft text-gold-ink"><t.icon className="size-6" /></span>
               <div className="min-w-0">
-                <p className="text-[14.5px] font-bold text-ink">{t.title}</p>
+                <p className="text-[14.5px] font-semibold text-ink">{t.title}</p>
                 <p className="text-xs text-muted">{t.desc}</p>
               </div>
             </Card>

@@ -66,6 +66,10 @@ export interface Quotation {
   total: number | null;
   quot_date: string | null;
   customer_id: string | null;
+  /** Migration 011; older quotations keep these in the notes. */
+  validity?: string | null;
+  delivery_time?: string | null;
+  payment_terms?: string | null;
   created_by: string | null;
   created_at: string;
   quotation_lines?: QuotationLine[];

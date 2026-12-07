@@ -61,7 +61,7 @@ export default function Invoices() {
                       <Td><p className="max-w-[240px] truncate font-semibold text-ink">{i.client}</p>{i.client_vat && <p className="font-mono text-[11px] text-muted">VAT {i.client_vat}</p>}</Td>
                       <Td><CompanyTag co={i.company} /></Td>
                       <Td className="tabular text-muted">{formatSAR(i.vat)}</Td>
-                      <Td className="font-bold tabular">{formatSAR(i.total)}</Td>
+                      <Td className="font-semibold tabular">{formatSAR(i.total)}</Td>
                       <Td><Badge tone={TONE[i.status]}>{i.status === 'issued' ? 'Unpaid' : i.status[0].toUpperCase() + i.status.slice(1)}</Badge></Td>
                       <Td className="text-end whitespace-nowrap">
                         {perms.canEdit && i.status === 'issued' && <Button size="sm" variant="ghost" className="text-ok" onClick={() => setStatus(i, 'paid')}><CheckCircle2 />Paid</Button>}

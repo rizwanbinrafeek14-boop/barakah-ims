@@ -22,6 +22,7 @@ import sql007 from '../../../supabase/migrations/007_enquiries_rfq.sql?raw';
 import sql008 from '../../../supabase/migrations/008_chat.sql?raw';
 import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
 import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?raw';
+import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
@@ -179,7 +180,7 @@ function Matrix() {
       <div className="overflow-auto">
         <table className="text-[12.5px]">
           <thead className="sticky top-0 bg-surface-2">
-            <tr><th className="sticky start-0 bg-surface-2 px-3 py-2 text-start font-bold">Material</th>{CATEGORIES.map((c) => <th key={c} className="px-2 py-2 text-center font-semibold whitespace-nowrap text-muted">{c}</th>)}</tr>
+            <tr><th className="sticky start-0 bg-surface-2 px-3 py-2 text-start font-semibold">Material</th>{CATEGORIES.map((c) => <th key={c} className="px-2 py-2 text-center font-semibold whitespace-nowrap text-muted">{c}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-line">
             {mats.map((mat) => (
@@ -214,6 +215,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('call_logs').select('id').limit(1)).error },
   { id: '010', title: 'Profiles & notifications', why: 'Profile pictures, display names, email/password change requests that an admin approves, and phone notifications for calls. Needs 002 and 009 first, then deploy the team-actions function (DEPLOY.md).', sql: sql010,
     check: async () => !(await sb.from('account_requests').select('id').limit(1)).error },
+  { id: '011', title: 'Quotation terms', why: 'Gives quotations their own Validity, Delivery time and Payment terms fields, printed in the quotation’s details box.', sql: sql011,
+    check: async () => !(await sb.from('quotations').select('validity, delivery_time, payment_terms').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
@@ -231,7 +234,7 @@ function DatabaseSetup() {
   return (
     <div className="grid gap-4">
       <Card className="p-5 text-sm leading-relaxed text-ink-2">
-        <p className="font-bold text-ink">How to run an update</p>
+        <p className="font-semibold text-ink">How to run an update</p>
         <ol className="mt-2 list-decimal space-y-1 ps-5">
           <li>Take a backup first (Backup tab, or Supabase → Database → Backups).</li>
           <li>Click <b>Copy SQL</b> on an update below that isn’t done yet.</li>
@@ -251,7 +254,7 @@ function DatabaseSetup() {
           <Card key={m.id} className={cn('flex flex-col gap-3 p-5 sm:flex-row sm:items-center', st === true && 'opacity-80')}>
             {st === true ? <CheckCircle2 className="size-6 shrink-0 text-ok" /> : <Circle className="size-6 shrink-0 text-muted" />}
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 font-bold text-ink"><span className="font-mono text-xs text-muted">{m.id}</span>{m.title}
+              <p className="flex flex-wrap items-center gap-2 font-semibold text-ink"><span className="font-mono text-xs text-muted">{m.id}</span>{m.title}
                 {st === true ? <Badge tone="ok">Done</Badge> : st === false ? <Badge tone="warn">Not run yet</Badge> : <Badge>Run once</Badge>}</p>
               <p className="mt-0.5 text-[13px] text-muted">{m.why}</p>
             </div>
@@ -277,7 +280,7 @@ function MakeAdmin() {
     <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-end">
       <ShieldCheck className="size-6 shrink-0 text-gold sm:mb-2" />
       <div className="min-w-0 flex-1">
-        <p className="font-bold text-ink">Make an account admin</p>
+        <p className="font-semibold text-ink">Make an account admin</p>
         <p className="mt-0.5 mb-2 text-[13px] text-muted">First create the account in Supabase → Authentication → Users → <b>Add user</b> (set the password there and tick “Auto confirm user”). Then copy this SQL and run it in the SQL editor.</p>
         <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Admin email" className="max-w-sm" />
       </div>
@@ -315,7 +318,7 @@ function Backup() {
     <Card className="p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <span className="grid size-12 place-items-center rounded-2xl bg-gold-soft text-gold-ink"><DownloadCloud className="size-6" /></span>
-        <div className="flex-1"><p className="font-bold text-ink">Download a full backup</p><p className="text-sm text-muted">Every table as a sheet in one Excel file. Keep a copy before running database updates or big imports.</p></div>
+        <div className="flex-1"><p className="font-semibold text-ink">Download a full backup</p><p className="text-sm text-muted">Every table as a sheet in one Excel file. Keep a copy before running database updates or big imports.</p></div>
         <Button variant="primary" loading={busy} onClick={run}>{busy ? progress || 'Preparing…' : 'Download backup'}</Button>
       </div>
     </Card>

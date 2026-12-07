@@ -48,7 +48,7 @@ export default function EnquiryDetail() {
   useEffect(() => { if (!dirty) setRfqs(mine); }, [mine, dirty]);
 
   if (isLoading) return <div className="grid gap-3"><Skeleton className="h-10 w-64" /><Skeleton className="h-64" /></div>;
-  if (!src || !enq) return <Card className="p-8 text-center"><p className="font-bold">Enquiry not found</p><Button className="mt-3" onClick={() => nav('/enquiries')}>Back to enquiries</Button></Card>;
+  if (!src || !enq) return <Card className="p-8 text-center"><p className="font-semibold">Enquiry not found</p><Button className="mt-3" onClick={() => nav('/enquiries')}>Back to enquiries</Button></Card>;
 
   const edit = (fn: () => void) => { fn(); setDirty(true); };
   const setLine = (i: number, p: Partial<EnquiryLine>) => edit(() => setEnq((e) => e && { ...e, lines: e.lines.map((l, j) => (j === i ? { ...l, ...p } : l)) }));
@@ -118,7 +118,7 @@ export default function EnquiryDetail() {
       <div className="flex flex-wrap items-start gap-3">
         <Button variant="ghost" size="icon" aria-label="Back" onClick={() => nav('/enquiries')}><ArrowLeft className="rtl:rotate-180" /></Button>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-extrabold tracking-tight text-ink sm:text-2xl">{enq.client}</h1><Badge tone={ENQ_STATUS[enq.status]?.tone}>{ENQ_STATUS[enq.status]?.label}</Badge><CompanyTag co={enq.company} /></div>
+          <div className="flex flex-wrap items-center gap-2"><h1 className="text-xl font-medium text-ink sm:text-2xl">{enq.client}</h1><Badge tone={ENQ_STATUS[enq.status]?.tone}>{ENQ_STATUS[enq.status]?.label}</Badge><CompanyTag co={enq.company} /></div>
           <p className="text-sm text-muted"><span className="font-mono">{enq.enq_no}</span> · received {fmtDate(enq.received_date || enq.created_at)}{enq.client_ref ? ` · ref ${enq.client_ref}` : ''}{enq.contact ? ` · ${enq.contact}` : ''}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +130,7 @@ export default function EnquiryDetail() {
 
       <Card className="p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[15px] font-bold text-ink">Supplier RFQs <span className="font-normal text-muted">({rfqs.length})</span></h2>
+          <h2 className="text-[15px] font-semibold text-ink">Supplier RFQs <span className="font-normal text-muted">({rfqs.length})</span></h2>
           <Button size="sm" variant="primary" onClick={() => (dirty ? void persist().then((ok) => ok && setSending(true)) : setSending(true))}><Send />Send RFQ to suppliers</Button>
         </div>
         {rfqs.length === 0 ? <p className="text-sm text-muted">No RFQs yet. Send the items to one or more suppliers by WhatsApp, email, print or Excel, then enter their prices below.</p> : (
@@ -158,11 +158,11 @@ export default function EnquiryDetail() {
 
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <div><h2 className="text-[15px] font-bold text-ink">Items, supplier prices and your selling price</h2><p className="text-xs text-muted">Enter each supplier’s price. The lowest is highlighted. Tick the supplier you’ll buy from, then type your selling price. Costs never appear on the quotation.</p></div>
+          <div><h2 className="text-[15px] font-semibold text-ink">Items, supplier prices and your selling price</h2><p className="text-xs text-muted">Enter each supplier’s price. The lowest is highlighted. Tick the supplier you’ll buy from, then type your selling price. Costs never appear on the quotation.</p></div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1020px] text-sm">
-            <thead><tr className="border-b border-line bg-surface-2/60 text-start text-[11px] font-bold tracking-wider text-muted uppercase">
+            <thead><tr className="border-b border-line bg-surface-2/60 text-start text-xs font-medium text-muted">
               <th className="px-3 py-2 text-start">#</th><th className="px-3 py-2 text-start">Customer’s description</th><th className="px-3 py-2 text-start">Qty</th><th className="px-3 py-2 text-start">Unit</th>
               {rfqs.map((r) => <th key={r.id} className="px-3 py-2 text-start whitespace-nowrap"><span className="block max-w-[120px] truncate" title={r.supplier_name}>{r.supplier_name}</span><Badge tone={RFQ_TONE[r.status]} className="mt-0.5">{r.status}</Badge></th>)}
               <th className="px-3 py-2 text-start text-gold-ink"><span className="block">Selling price</span><select aria-label="Apply markup to all items" value="" onChange={(e) => e.target.value && applyAll(Number(e.target.value))} className="mt-0.5 rounded-md border border-line bg-surface px-1 py-0.5 text-[10px] font-semibold normal-case"><option value="">Markup all…</option>{MARKUPS.map((m) => <option key={m} value={m}>+{m}% on cost</option>)}</select></th><th className="px-3 py-2 text-end">Margin</th><th className="w-8" />
@@ -210,8 +210,8 @@ export default function EnquiryDetail() {
           <Button size="sm" variant="outline" onClick={() => edit(() => setEnq({ ...enq, lines: [...lines, { id: uid(), desc: '', qty: 1, unit: 'PCS', sell: null, pick: null }] }))}><Plus />Add item</Button>
           <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
             <div className="flex gap-2"><dt className="text-muted">Cost</dt><dd className="font-semibold tabular">{formatSAR(totCost)}</dd></div>
-            <div className="flex gap-2"><dt className="text-muted">Selling (excl. VAT)</dt><dd className="font-bold text-ink tabular">{formatSAR(totSell)}</dd></div>
-            <div className="flex gap-2"><dt className="text-muted">Profit</dt><dd className="font-bold tabular">{totCost && totSell ? `${formatSAR(totSell - totCost)} (${(((totSell - totCost) / totSell) * 100).toFixed(1)}%)` : '—'}</dd></div>
+            <div className="flex gap-2"><dt className="text-muted">Selling (excl. VAT)</dt><dd className="font-semibold text-ink tabular">{formatSAR(totSell)}</dd></div>
+            <div className="flex gap-2"><dt className="text-muted">Profit</dt><dd className="font-semibold tabular">{totCost && totSell ? `${formatSAR(totSell - totCost)} (${(((totSell - totCost) / totSell) * 100).toFixed(1)}%)` : '—'}</dd></div>
           </dl>
           <Button onClick={() => void discuss()}><MessageSquare />Discuss</Button>
           <Button variant="primary" onClick={() => (unpriced ? setConfirmQuote(true) : void startQuote())}><FileText />{enq.quotation_id ? 'Create another quotation' : 'Create quotation'}</Button>
@@ -269,7 +269,7 @@ function SendRfq({ enq, existing, onClose }: { enq: Enquiry; existing: Rfq[]; on
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!chosen.size || !lines.length} onClick={create}>Create {chosen.size || ''} RFQ{chosen.size === 1 ? '' : 's'}</Button></>}>
       <div className="grid gap-4 md:grid-cols-2">
         <div>
-          <p className="mb-2 text-sm font-bold text-ink">Suppliers</p>
+          <p className="mb-2 text-sm font-semibold text-ink">Suppliers</p>
           <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {targets.length === 0 && <p className="p-3 text-sm text-muted">No suppliers yet. Add one below.</p>}
             {targets.map((t) => (
@@ -288,7 +288,7 @@ function SendRfq({ enq, existing, onClose }: { enq: Enquiry; existing: Rfq[]; on
           </div>
         </div>
         <div>
-          <p className="mb-2 flex items-center justify-between text-sm font-bold text-ink">Items <button type="button" className="text-xs font-semibold text-gold-ink" onClick={() => setPicked(picked.size === enq.lines.length ? new Set() : new Set(enq.lines.map((l) => l.id)))}>{picked.size === enq.lines.length ? 'Clear' : 'Select all'}</button></p>
+          <p className="mb-2 flex items-center justify-between text-sm font-semibold text-ink">Items <button type="button" className="text-xs font-semibold text-gold-ink" onClick={() => setPicked(picked.size === enq.lines.length ? new Set() : new Set(enq.lines.map((l) => l.id)))}>{picked.size === enq.lines.length ? 'Clear' : 'Select all'}</button></p>
           <div className="max-h-[22rem] divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {enq.lines.map((l, i) => (
               <label key={l.id} className="flex cursor-pointer items-start gap-2 px-3 py-2 text-sm hover:bg-surface-2">

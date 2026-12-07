@@ -48,7 +48,7 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose(): voi
         <section className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <div className="flex flex-col items-center gap-2">
             <button type="button" onClick={() => file.current?.click()} className="group relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-gold" aria-label="Change picture" disabled={!setUp || !!busy}>
-              <UserAvatar name={profile.full_name || profile.username} url={profile.avatar_url} className="size-24 bg-gradient-to-br from-gold-2 to-gold text-2xl text-white" />
+              <UserAvatar name={profile.full_name || profile.username} url={profile.avatar_url} className="size-24 bg-gold text-2xl text-navy" />
               <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"><Camera className="size-6" /></span>
             </button>
             <input ref={file} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" className="hidden"
@@ -70,7 +70,7 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose(): voi
 
         {/* Sign-in details */}
         <section className="grid gap-3">
-          <h3 className="text-[13px] font-bold tracking-wide text-muted uppercase">Sign-in</h3>
+          <h3 className="text-sm font-medium text-muted">Sign-in</h3>
           <Row icon={Mail} title="Email" value={profile.email || '—'}
             action={!open_('email') && <Button size="sm" variant="outline" disabled={!setUp} onClick={() => setAsking(asking === 'email' ? null : 'email')}>Ask to change</Button>} />
           {asking === 'email' && <AskForm kind="email" current={profile.email} busy={busy === 'ask'} onCancel={() => setAsking(null)}
@@ -180,7 +180,7 @@ function NotificationsRow({ open }: { open: boolean }) {
   const canToggle = state === 'on' || state === 'off' || state === 'blocked';
   return (
     <section className="grid gap-2">
-      <h3 className="text-[13px] font-bold tracking-wide text-muted uppercase">Notifications</h3>
+      <h3 className="text-sm font-medium text-muted">Notifications</h3>
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/50 px-3 py-2.5">
         {state === 'home-screen' ? <Share className="size-4 shrink-0 text-muted" /> : state === 'on' ? <Bell className="size-4 shrink-0 text-ok" /> : <BellOff className="size-4 shrink-0 text-muted" />}
         <p className={cn('min-w-0 flex-1 text-[13px]', state === 'on' ? 'text-ink' : 'text-ink-2')}>{state ? PUSH_TEXT[state] : 'Checking…'}</p>

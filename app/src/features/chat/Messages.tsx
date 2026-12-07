@@ -25,7 +25,7 @@ export function RecordCard({ r, mine }: { r: RecordLink; mine?: boolean }) {
   return (
     <button type="button" onClick={() => nav(recordPath(r))} className={cn('mt-1 flex w-full min-w-[220px] items-center gap-3 rounded-xl border p-2.5 text-start transition hover:shadow-soft', mine ? 'border-gold/40 bg-white/60 dark:bg-white/5' : 'border-line bg-surface')}>
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold-ink"><I className="size-4.5" /></span>
-      <span className="min-w-0"><span className="block truncate text-[13px] font-bold text-ink">{r.label}</span><span className="block truncate text-xs text-muted">{r.type}{r.sub ? ` · ${r.sub}` : ''} — tap to open</span></span>
+      <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{r.label}</span><span className="block truncate text-xs text-muted">{r.type}{r.sub ? ` · ${r.sub}` : ''} — tap to open</span></span>
     </button>
   );
 }
@@ -90,7 +90,7 @@ export function MessageList({ messages, me, profiles, members, kind, canAct, isA
             {showDay && <div className="my-3 flex justify-center"><span className="rounded-full bg-surface-2 px-3 py-1 text-[11px] font-semibold text-muted">{day}</span></div>}
             <div className={cn('group mb-1 flex', mine ? 'justify-end' : 'justify-start')} id={`m-${m.id}`}>
               <div className={cn('relative max-w-[85%] rounded-2xl px-3 py-2 shadow-soft sm:max-w-[70%]', mine ? 'rounded-ee-md bg-gold-soft text-ink' : 'rounded-es-md border border-line bg-surface text-ink', m.pinned && 'ring-1 ring-gold/50')}>
-                {showName && <p className="mb-0.5 text-[12px] font-bold text-gold-ink">{sender?.full_name || sender?.username || 'Someone'}</p>}
+                {showName && <p className="mb-0.5 text-[12px] font-semibold text-gold-ink">{sender?.full_name || sender?.username || 'Someone'}</p>}
                 {m.deleted_at ? <p className="text-sm text-muted italic">This message was deleted</p> : (
                   <>
                     {reply && <a href={`#m-${reply.id}`} className="mb-1 block rounded-lg border-s-4 border-gold bg-black/5 px-2 py-1 text-xs text-ink-2 dark:bg-white/5"><b>{profiles.get(reply.sender_id)?.full_name || 'Someone'}</b><span className="block truncate">{reply.deleted_at ? 'Deleted message' : reply.body || (reply.attachments[0] ? `📎 ${reply.attachments[0].name}` : 'Record')}</span></a>}

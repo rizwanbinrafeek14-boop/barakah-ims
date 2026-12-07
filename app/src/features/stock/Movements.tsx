@@ -70,7 +70,7 @@ export default function Movements() {
                     <button key={m.id} onClick={() => p && open({ kind: 'product-detail', id: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-start">
                       <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${d > 0 ? 'bg-ok-soft text-ok' : d < 0 ? 'bg-bad-soft text-bad' : 'bg-surface-2 text-muted'}`}><I className="size-4" /></span>
                       <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold text-ink">{p?.name || 'Deleted product'}</span><span className="block truncate text-xs text-muted">{COMPANY_NAMES[m.company]} · {m.reference || m.notes || m.type} · {fmtDateTime(m.created_at)}</span></span>
-                      <span className={`text-sm font-bold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : 'text-ink'}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</span>
+                      <span className={`text-sm font-semibold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : 'text-ink'}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</span>
                     </button>
                   );
                 })}
@@ -84,7 +84,7 @@ export default function Movements() {
                       <Td><p className="max-w-[340px] truncate font-semibold text-ink">{p?.name || 'Deleted product'}</p><p className="font-mono text-xs text-muted">{p?.code || ''}</p></Td>
                       <Td><span className="inline-flex items-center gap-1.5 text-[13px] capitalize"><I className="size-4 text-muted" />{m.type}</span></Td>
                       <Td><CompanyTag co={m.company} /></Td>
-                      <Td className={`font-bold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : ''}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</Td>
+                      <Td className={`font-semibold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : ''}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</Td>
                       <Td className="max-w-[220px]"><p className="truncate text-[13px]">{m.reference || '—'}</p>{m.notes && <p className="truncate text-xs text-muted">{m.notes}</p>}</Td>
                       <Td className="text-xs text-muted">{m.profiles?.full_name || '—'}</Td>
                     </tr>

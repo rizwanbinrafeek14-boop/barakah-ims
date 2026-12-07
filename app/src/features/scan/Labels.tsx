@@ -56,10 +56,10 @@ export default function Labels() {
               <div key={i} className="flex items-center gap-[2mm] overflow-hidden border border-dashed border-[#ddd] px-[2.5mm] text-black print:border-transparent" style={{ width: s.w, height: s.h, breakInside: 'avoid' }}>
                 {qrs[p.id] ? <img src={qrs[p.id]} alt="" style={{ width: `${s.qr}mm`, height: `${s.qr}mm` }} /> : <span style={{ width: `${s.qr}mm` }} />}
                 <div className="min-w-0 flex-1 leading-tight">
-                  <p className="line-clamp-3 text-[8pt] font-bold">{p.name}</p>
+                  <p className="line-clamp-3 text-[8pt] font-semibold">{p.name}</p>
                   <p className="mt-[1mm] font-mono text-[7.5pt] font-semibold">{p.code || '—'}</p>
                   {p.size && <p className="text-[6.5pt] text-[#444]">{p.size}</p>}
-                  {showPrice && p.price != null && <p className="text-[8pt] font-extrabold">SAR {Number(p.price).toFixed(2)}</p>}
+                  {showPrice && p.price != null && <p className="text-[8pt] font-semibold">SAR {Number(p.price).toFixed(2)}</p>}
                   <p className="text-[5.5pt] text-[#777]">Barakah Group</p>
                 </div>
               </div>

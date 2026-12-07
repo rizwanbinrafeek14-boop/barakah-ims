@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import type { Product } from './types';
+import { baseName, facetCounts, groupProducts, sizeRank, type ShopFilter } from './shop';
+
+const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
+const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
+
+describe('shop grouping', () => {
+  it('strips brand, material and size from the name', () => {
+    expect(baseName({ name: 'BMI Elbow 1" NPT', material: 'BMI', size: '1"', brand: null })).toBe('Elbow NPT');
+    expect(baseName({ name: 'Bothwell Forged Union 1/2"', material: 'SS', size: '1/2"', brand: 'BOTHWELL' })).toBe('Forged Union');
+  });
+
+  it('groups one item across brands and materials, keeps other items apart', () => {
+    const gs = groupProducts([
+      p('a', { name: 'Forged 90° Elbow 1/2"', sub_type: 'Elbow', category: 'Forged Fittings', brand: 'BOTHWELL', material: 'CS', size: '1/2"', price: 12 }),
+      p('b', { name: 'Forged 90° Elbow 1"', sub_type: 'Elbow', category: 'Forged Steel Fittings', brand: 'JD Delcorte', material: 'SS', size: '1"', price: 9 }),
+      p('c', { name: 'Forged Union', category: 'Forged Steel Fittings', brand: 'BOTHWELL', material: 'SS', size: '1"' }),
+    ]);
+    expect(gs).toHaveLength(2);
+    const elbow = gs.find((g) => g.title === 'Elbow')!;
+    expect(elbow.brands).toEqual(['BOTHWELL', 'JD Delcorte']);
+    expect(elbow.materials).toEqual(['CS', 'SS']);
+    expect(elbow.minPrice).toBe(9);
+    expect(gs.find((g) => g.title === 'Forged Union')!.minPrice).toBeNull();
+  });
+
+  it('orders inch sizes by value', () => {
+    expect(['1"', '1/8"', '1-1/2"', '3/8x1/4"', 'M12'].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(['1/8"', '3/8x1/4"', '1"', '1-1/2"', 'M12']);
+  });
+
+  it('counts a facet without filtering on itself', () => {
+    const ps = [p('a', { material: 'CS', brand: 'X' }), p('b', { material: 'SS', brand: 'X' }), p('c', { material: 'SS', brand: 'Y' })];
+    expect(facetCounts(ps, { ...none, materials: ['CS'] }, 'materials')).toEqual([['CS', 1], ['SS', 2]]);
+    expect(facetCounts(ps, { ...none, materials: ['SS'] }, 'brands')).toEqual([['X', 1], ['Y', 1]]);
+  });
+});

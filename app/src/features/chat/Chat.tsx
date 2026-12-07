@@ -21,7 +21,7 @@ const PAGE = 60;
 const nameOf = (p?: Profile) => p?.full_name || p?.username || 'Unknown';
 function Avatar({ name, url, online, group, className }: { name: string; url?: string | null; online?: boolean; group?: boolean; className?: string }) {
   const dot = online && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-ok" />;
-  if (group) return <span className={cn('relative grid size-11 shrink-0 place-items-center rounded-full bg-navy text-[13px] font-bold text-white', className)}><Users className="size-5" />{dot}</span>;
+  if (group) return <span className={cn('relative grid size-11 shrink-0 place-items-center rounded-full bg-navy text-[13px] font-semibold text-white', className)}><Users className="size-5" />{dot}</span>;
   return <UserAvatar name={name} url={url} className={cn('size-11 bg-gold-soft text-[13px] text-gold-ink', className)}>{dot}</UserAvatar>;
 }
 function roomTitle(r: ChatRoom, me: string, pm: Map<string, Profile>) {
@@ -68,7 +68,7 @@ export default function Chat() {
     <div className="-m-1 grid h-[calc(100dvh-10.75rem)] lg:h-[calc(100dvh-7.5rem)] min-h-[480px] overflow-hidden rounded-2xl border border-line bg-surface shadow-soft lg:grid-cols-[340px_1fr]">
       <aside className={cn('flex min-h-0 flex-col border-line lg:border-e', roomId && 'hidden lg:flex')}>
         <div className="flex items-center gap-2 border-b border-line p-3">
-          <h1 className="me-auto text-lg font-extrabold tracking-tight text-ink">Chat</h1>
+          <h1 className="me-auto text-lg font-semibold text-ink">Chat</h1>
           <Button size="icon-sm" variant="secondary" aria-label="New chat" onClick={() => setCreating(true)}><MessageSquarePlus /></Button>
         </div>
         <div className="p-3 pb-2"><SearchInput value={q} onChange={setQ} placeholder="Search chats, messages, files…" /></div>
@@ -76,7 +76,7 @@ export default function Chat() {
         <div className="min-h-0 flex-1 overflow-y-auto pb-2">
           {q.trim().length >= 3 && (
             <div className="mb-2">
-              <p className="px-4 py-1.5 text-[11px] font-bold tracking-wider text-muted uppercase">Messages & files</p>
+              <p className="px-4 py-1.5 text-xs font-medium text-muted">Messages & files</p>
               {search.isLoading && <p className="px-4 text-sm text-muted">Searching…</p>}
               {search.data?.length === 0 && <p className="px-4 text-sm text-muted">No messages found.</p>}
               {search.data?.map((m) => { const r = rooms.find((x) => x.id === m.room_id); return (
@@ -90,16 +90,16 @@ export default function Chat() {
           {isLoading && <div className="grid gap-2 p-3">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="skeleton h-14" />)}</div>}
           {sections.map((s) => s.rows.length > 0 && (
             <div key={s.title}>
-              <p className="flex items-center gap-1.5 px-4 pt-3 pb-1 text-[11px] font-bold tracking-wider text-muted uppercase">{s.admin && <Eye className="size-3.5" />}{s.title}</p>
+              <p className="flex items-center gap-1.5 px-4 pt-3 pb-1 text-xs font-medium text-muted">{s.admin && <Eye className="size-3.5" />}{s.title}</p>
               {s.rows.map((r) => {
                 const u = unread?.get(r.id); const title = roomTitle(r, me, pm); const other = r.kind === 'dm' ? r.chat_members?.find((m) => m.user_id !== me)?.user_id : undefined;
                 return (
                   <button key={r.id} type="button" onClick={() => open(r.id)} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-start transition hover:bg-surface-2', r.id === roomId && 'bg-gold-soft/60')}>
                     <Avatar name={title.replace('# ', '')} url={other ? pm.get(other)?.avatar_url : null} group={r.kind !== 'dm'} online={!!other && onlineIds.has(other)} />
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2"><span className="truncate text-[14px] font-semibold text-ink">{title}</span>{r.last_message_at && <span className={cn('shrink-0 text-[11px]', u?.unread ? 'font-bold text-gold-ink' : 'text-muted')}>{dayLabel(r.last_message_at) === 'Today' ? hhmm(r.last_message_at) : dayLabel(r.last_message_at)}</span>}</span>
+                      <span className="flex items-baseline justify-between gap-2"><span className="truncate text-[14px] font-semibold text-ink">{title}</span>{r.last_message_at && <span className={cn('shrink-0 text-[11px]', u?.unread ? 'font-semibold text-gold-ink' : 'text-muted')}>{dayLabel(r.last_message_at) === 'Today' ? hhmm(r.last_message_at) : dayLabel(r.last_message_at)}</span>}</span>
                       <span className="flex items-center justify-between gap-2"><span className="truncate text-[13px] text-muted">{r.last_message_preview ? `${r.last_message_by === me ? 'You: ' : r.kind !== 'dm' ? `${nameOf(pm.get(r.last_message_by || '')).split(' ')[0]}: ` : ''}${r.last_message_preview}` : 'No messages yet'}</span>
-                        {u && u.unread > 0 && <span className={cn('grid min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-bold text-white', u.mentions ? 'bg-bad' : 'bg-gold')}>{u.mentions ? '@' : ''}{u.unread > 99 ? '99+' : u.unread}</span>}</span>
+                        {u && u.unread > 0 && <span className={cn('grid min-w-5 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold text-white', u.mentions ? 'bg-bad' : 'bg-gold')}>{u.mentions ? '@' : ''}{u.unread > 99 ? '99+' : u.unread}</span>}</span>
                     </span>
                   </button>
                 );
@@ -167,7 +167,7 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
       <header className="flex items-center gap-2 border-b border-line px-2 py-2 sm:px-3">
         <Button size="icon-sm" variant="ghost" className="lg:hidden" aria-label="Back to chats" onClick={onBack}><ArrowLeft className="rtl:rotate-180" /></Button>
         <Avatar name={title.replace('# ', '')} url={other ? pm.get(other)?.avatar_url : null} group={room.kind !== 'dm'} online={!!other && online.has(other)} className="size-10" />
-        <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-bold text-ink">{title}</p><p className="truncate text-xs text-muted" aria-live="polite">{typers.length ? <span className="font-semibold text-gold-ink">{typers.join(', ')} {typers.length > 1 ? 'are' : 'is'} typing…</span> : sub}</p></div>
+        <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold text-ink">{title}</p><p className="truncate text-xs text-muted" aria-live="polite">{typers.length ? <span className="font-semibold text-gold-ink">{typers.join(', ')} {typers.length > 1 ? 'are' : 'is'} typing…</span> : sub}</p></div>
         <div className="flex items-center rounded-lg bg-surface-2 p-0.5 text-xs font-semibold">
           {([['chat', 'Chat', null], ['files', 'Files', FolderOpen], ['pinned', 'Pinned', Pin]] as const).map(([k, l, I]) => <button key={k} type="button" onClick={() => setTab(k)} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1.5', tab === k ? 'bg-surface text-ink shadow-soft' : 'text-muted')}>{I && <I className="size-3.5" />}<span className={I ? 'hidden sm:inline' : ''}>{l}</span>{k === 'pinned' && pinned.length > 0 && <Badge tone="gold">{pinned.length}</Badge>}</button>)}
         </div>
@@ -200,7 +200,7 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
 
       {canPost && tab === 'chat' && <Composer room={room.id} me={me} people={people} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} editing={editing} onCancelEdit={() => setEditing(null)} dropped={dropped}
         onSaveEdit={async (id, body) => { await act(() => sb.from('chat_messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)); setEditing(null); }} />}
-      {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-gold bg-gold-soft/80 text-lg font-bold text-gold-ink">Drop files to share</div>}
+      {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-gold bg-gold-soft/80 text-lg font-semibold text-gold-ink">Drop files to share</div>}
       {adding && <AddPeople room={room} profiles={profiles} onClose={() => setAdding(false)} />}
     </div>
   );

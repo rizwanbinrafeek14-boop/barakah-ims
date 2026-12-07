@@ -41,10 +41,10 @@ function Home() {
       <Card className="group relative h-full overflow-hidden p-4 transition hover:-translate-y-0.5 hover:border-line-strong">
         <span className="absolute inset-x-0 top-0 h-1" style={{ background: t.color }} />
         <div className="flex items-start justify-between">
-          <span className="grid size-11 place-items-center rounded-xl text-[13px] font-extrabold text-white" style={{ background: t.color }}>{t.key.length <= 4 ? t.key : t.key.slice(0, 2).toUpperCase()}</span>
+          <span className="grid size-11 place-items-center rounded-xl text-[13px] font-semibold text-white" style={{ background: t.color }}>{t.key.length <= 4 ? t.key : t.key.slice(0, 2).toUpperCase()}</span>
           <ChevronRight className="size-4 text-muted transition group-hover:translate-x-0.5 rtl:rotate-180" />
         </div>
-        <p className="mt-3 truncate text-[14.5px] font-bold text-ink">{t.label}</p>
+        <p className="mt-3 truncate text-[14.5px] font-semibold text-ink">{t.label}</p>
         <div className="mt-1 flex items-center gap-2 text-xs text-muted">
           {isLoading ? <Skeleton className="h-3 w-16" /> : <><span>{t.count.toLocaleString()} products</span>{t.low > 0 && <Badge tone="bad">{t.low} low</Badge>}</>}
         </div>
@@ -54,9 +54,9 @@ function Home() {
   return (
     <div>
       <PageHeader title="Catalogue" subtitle="Browse by material, then category and sub-type" />
-      <h2 className="mb-3 text-[11px] font-bold tracking-widest text-muted uppercase">Materials</h2>
+      <h2 className="mb-3 text-xs font-medium text-muted">Materials</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{materials.map((t) => <Tile key={t.key} t={t} />)}</div>
-      <h2 className="mt-7 mb-3 text-[11px] font-bold tracking-widest text-muted uppercase">Product groups</h2>
+      <h2 className="mt-7 mb-3 text-xs font-medium text-muted">Product groups</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{pages.map((t) => <Tile key={t.key} t={t} />)}</div>
     </div>
   );
@@ -85,7 +85,7 @@ function MaterialView({ mat }: { mat: string }) {
             <Link key={r.cat} to={`/catalogue/${encodeURIComponent(mat)}/${encodeURIComponent(r.cat)}`}>
               <Card className={cn('flex items-center gap-4 p-4 transition hover:-translate-y-0.5', r.count === 0 && 'opacity-60')}>
                 <span className="grid size-11 place-items-center rounded-xl bg-surface-2" style={{ color: m.color }}><Layers className="size-5" /></span>
-                <div className="min-w-0 flex-1"><p className="truncate font-bold text-ink">{r.cat}</p><p className="text-xs text-muted">{r.count} products · {r.units.toLocaleString()} units</p></div>
+                <div className="min-w-0 flex-1"><p className="truncate font-semibold text-ink">{r.cat}</p><p className="text-xs text-muted">{r.count} products · {r.units.toLocaleString()} units</p></div>
                 {r.low > 0 && <Badge tone="bad">{r.low} low</Badge>}
                 <ChevronRight className="size-4 text-muted rtl:rotate-180" />
               </Card>
@@ -132,7 +132,7 @@ function CategoryView({ mat, cat }: { mat: string; cat: string }) {
         <div className="grid gap-4">
           {groups.map((g) => (
             <section key={g.s}>
-              <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-ink">{g.s}<Badge>{g.items.length}</Badge></h3>
+              <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink">{g.s}<Badge>{g.items.length}</Badge></h3>
               <ProductRows items={g.items} threshold={threshold} />
             </section>
           ))}
@@ -152,7 +152,7 @@ function ProductRows({ items, threshold }: { items: ReturnType<typeof useProduct
           <ProductThumb url={p.photo_url} className="size-9" />
           <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-ink">{p.name}</span><span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{p.size && ` · ${p.size}`}</span></span>
           <span className="hidden sm:block"><StockBadge p={p} threshold={threshold} /></span>
-          <span className="w-14 text-end text-sm font-bold text-ink tabular">{totalQty(p)}</span>
+          <span className="w-14 text-end text-sm font-semibold text-ink tabular">{totalQty(p)}</span>
         </button>
       ))}
     </Card>

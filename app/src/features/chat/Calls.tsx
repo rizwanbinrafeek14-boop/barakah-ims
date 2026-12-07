@@ -94,7 +94,7 @@ export default function Calls() {
         )}
         {groups.map((g) => (
           <section key={g.day}>
-            <h2 className="border-b border-line bg-surface-2/60 px-4 py-1.5 text-[11px] font-bold tracking-wider text-muted uppercase">{g.day}</h2>
+            <h2 className="border-b border-line bg-surface-2/60 px-4 py-1.5 text-xs font-medium text-muted">{g.day}</h2>
             <ul className="divide-y divide-line">
               {g.rows.map((c) => {
                 const peer = c.caller_id === me ? c.callee_id : c.caller_id;

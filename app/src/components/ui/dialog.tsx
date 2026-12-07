@@ -69,7 +69,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           aria-describedby={description ? undefined : undefined}
           className={cn(
             'dlg fixed z-50 flex max-h-[92dvh] w-full flex-col bg-surface shadow-pop outline-none ring-1 ring-black/5 dark:ring-white/10',
-            'inset-x-0 bottom-0 rounded-t-[28px] sm:inset-auto sm:start-1/2 sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[22px] sm:ltr:-translate-x-1/2 sm:rtl:translate-x-1/2',
+            'inset-x-0 bottom-0 rounded-t-3xl sm:inset-auto sm:start-1/2 sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:ltr:-translate-x-1/2 sm:rtl:translate-x-1/2',
             w,
           )}
         >
@@ -77,7 +77,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           <div className="mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-line-strong sm:hidden" />
           <div className="flex items-start gap-3 px-5 pt-4 pb-3 sm:px-6 sm:pt-5">
             <div className="min-w-0 flex-1">
-              <D.Title className="text-lg font-extrabold tracking-tight text-ink">{title}</D.Title>
+              <D.Title className="text-lg font-semibold text-ink">{title}</D.Title>
               {description ? <D.Description className="mt-0.5 text-sm text-muted">{description}</D.Description> : <D.Description className="sr-only">{typeof title === 'string' ? title : 'Dialog'}</D.Description>}
             </div>
             <D.Close asChild><Button variant="ghost" size="icon-sm" aria-label="Close"><X /></Button></D.Close>

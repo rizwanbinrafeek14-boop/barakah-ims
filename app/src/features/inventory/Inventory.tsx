@@ -115,7 +115,7 @@ export function Inventory() {
 
       {selecting && (
         <div className="sticky top-[72px] z-10 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-gold/30 bg-gold-soft px-4 py-2.5 shadow-card">
-          <span className="text-sm font-bold text-gold-ink">{sel.size} selected</span>
+          <span className="text-sm font-semibold text-gold-ink">{sel.size} selected</span>
           <Button size="sm" variant="ghost" onClick={() => setSel(new Set(filtered.map((p) => p.id)))}>Select all {formatNum(filtered.length)}</Button>
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
@@ -154,7 +154,7 @@ function ProductList({ items, threshold, selecting, sel, toggle }: { items: Prod
   const cols = 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2.4fr)_110px_repeat(3,72px)_110px_84px_auto]';
   return (
     <Card className="overflow-hidden">
-      <div className={cn('hidden items-center gap-3 border-b border-line bg-surface-2/60 px-4 py-2.5 text-[11px] font-bold tracking-wider text-muted uppercase md:grid', cols)}>
+      <div className={cn('hidden items-center gap-3 border-b border-line bg-surface-2/60 px-4 py-2.5 text-xs font-medium text-muted md:grid', cols)}>
         <span className="w-10" /><span>Product</span><span>Material</span>{COMPANIES.map((c) => <span key={c} className="text-end">{c.toUpperCase()}</span>)}<span className="text-end">Price</span><span>Status</span><span className="w-8" />
       </div>
       <div ref={listRef} style={{ height: v.getTotalSize(), position: 'relative' }}>
@@ -180,7 +180,7 @@ function ProductList({ items, threshold, selecting, sel, toggle }: { items: Prod
               <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{p.price != null ? formatSAR(p.price) : '—'}</span>
               <span className="hidden md:block"><StockBadge p={p} threshold={threshold} /></span>
               <div className="flex items-center justify-end gap-1">
-                <span className="text-end md:hidden"><span className="block text-sm font-bold text-ink tabular">{totalQty(p)}</span><span className="text-[10px] text-muted">{p.unit || 'PCS'}</span></span>
+                <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{totalQty(p)}</span><span className="text-[10px] text-muted">{p.unit || 'PCS'}</span></span>
                 {perms.canEdit && !selecting && (
                   <Button size="icon-sm" variant="ghost" title="Update stock" className="hidden md:inline-flex" onClick={(e) => { e.stopPropagation(); open({ kind: 'stock-update', id: p.id }); }}><Boxes /></Button>
                 )}
@@ -210,7 +210,7 @@ function ProductGrid({ items, threshold, selecting, sel, toggle }: { items: Prod
             <div className="p-3">
               <p className="line-clamp-2 min-h-[2.5em] text-[13px] leading-tight font-semibold text-ink">{p.name}</p>
               <p className="mt-1 truncate font-mono text-[11px] text-muted">{p.code || '—'}</p>
-              <div className="mt-2 flex items-center justify-between text-xs"><span className="text-muted">{p.material}</span><span className="font-bold text-ink tabular">{totalQty(p)} {p.unit || 'PCS'}</span></div>
+              <div className="mt-2 flex items-center justify-between text-xs"><span className="text-muted">{p.material}</span><span className="font-semibold text-ink tabular">{totalQty(p)} {p.unit || 'PCS'}</span></div>
             </div>
           </Card>
         ))}

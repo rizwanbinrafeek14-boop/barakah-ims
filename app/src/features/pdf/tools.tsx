@@ -461,7 +461,7 @@ export function CompressTool() {
     const saved = Math.round((1 - res.after / res.before) * 100);
     return <Results files={res.out} zipName="compressed.zip" onReset={reset} note={
       saved >= 5
-        ? <p className="text-sm"><span className="font-bold text-ok">{saved}% smaller</span> <span className="text-muted">· {fmtBytes(res.before)} → {fmtBytes(res.after)}</span></p>
+        ? <p className="text-sm"><span className="font-semibold text-ok">{saved}% smaller</span> <span className="text-muted">· {fmtBytes(res.before)} → {fmtBytes(res.after)}</span></p>
         : <p className="text-sm text-warn">
             This PDF is already compact ({fmtBytes(res.before)} → {fmtBytes(res.after)}).
             {mode === 'keep' ? (res.images ? ' Its pictures could not be made smaller. Try "Scanned document" or a stronger level.' : ' It has no pictures to shrink — it is mostly text, which is already small.') : ' Try a stronger level.'} Keep the original.

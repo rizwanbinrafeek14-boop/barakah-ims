@@ -83,7 +83,7 @@ export default function StockCount() {
                 <span className="w-20 text-center text-xs text-muted">System<br /><b className="text-sm text-ink tabular">{r.sys}</b></span>
                 <div className="flex items-center gap-1">
                   <Button size="icon-sm" variant="outline" onClick={() => add(r.p.id, -1)} disabled={r.counted <= 0} aria-label="Minus">−</Button>
-                  <Input type="number" min="0" inputMode="numeric" value={r.counted} onChange={(e) => setS((x) => ({ ...x, counts: { ...x.counts, [r.p.id]: Math.max(0, parseInt(e.target.value) || 0) } }))} className="w-20 text-center font-bold tabular" aria-label="Counted" />
+                  <Input type="number" min="0" inputMode="numeric" value={r.counted} onChange={(e) => setS((x) => ({ ...x, counts: { ...x.counts, [r.p.id]: Math.max(0, parseInt(e.target.value) || 0) } }))} className="w-20 text-center font-semibold tabular" aria-label="Counted" />
                   <Button size="icon-sm" variant="outline" onClick={() => add(r.p.id, 1)} aria-label="Plus">+</Button>
                 </div>
                 <Badge tone={r.diff === 0 ? 'ok' : r.diff > 0 ? 'info' : 'bad'} className="w-16 justify-center tabular">{r.diff > 0 ? '+' : ''}{r.diff}</Badge>

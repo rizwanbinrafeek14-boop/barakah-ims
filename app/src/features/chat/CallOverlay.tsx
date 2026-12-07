@@ -73,7 +73,7 @@ function AddPeople({ inCall, slots, onPick, onClose }: { inCall: Set<string>; sl
   return (
     <div role="dialog" aria-label="Add people to the call" className="flex max-h-[70vh] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl bg-[#16294d] text-white shadow-2xl ring-1 ring-white/15">
       <div className="flex items-center gap-2 border-b border-white/10 p-3">
-        <p className="flex-1 text-sm font-bold">Add to call <span className="font-normal text-white/60">· {slots} more can join</span></p>
+        <p className="flex-1 text-sm font-semibold">Add to call <span className="font-normal text-white/60">· {slots} more can join</span></p>
         <button type="button" onClick={onClose} aria-label="Close" className="flex size-8 items-center justify-center rounded-full hover:bg-white/10"><X className="size-4" /></button>
       </div>
       <div className="p-3 pb-2"><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people…" className="h-9 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-sm text-white placeholder:text-white/40" /></div>
@@ -132,7 +132,7 @@ export function CallOverlay() {
         <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#16294d] p-8 text-center text-white shadow-2xl ring-1 ring-white/10">
           {state.group ? <div className="flex size-24 animate-pulse items-center justify-center rounded-full bg-gold text-navy"><Users className="size-10" /></div>
             : <UserAvatar name={state.fromName} url={photoOf(state.from)} className="size-24 animate-pulse bg-gold text-3xl text-navy" />}
-          <p className="text-xl font-bold">{title}</p>
+          <p className="text-xl font-semibold">{title}</p>
           {state.others.length > 0 && <p className="text-sm text-white/80">{state.group ? `${state.fromName} is calling` : 'Calling'} with {nameList(state.others)}</p>}
           <p className="flex items-center gap-1.5 text-sm text-white/70" aria-live="polite">{video ? <Video className="size-4" /> : <Phone className="size-4" />}{label}</p>
           <div className="mt-5 flex items-start gap-6">
@@ -272,7 +272,7 @@ export function CallOverlay() {
             </div>
           )}
           {mine.screen && (
-            <div className="absolute start-6 bottom-3 flex items-center gap-2 rounded-full bg-gold px-3 py-1.5 text-xs font-bold text-navy shadow-lg">
+            <div className="absolute start-6 bottom-3 flex items-center gap-2 rounded-full bg-gold px-3 py-1.5 text-xs font-semibold text-navy shadow-lg">
               <MonitorUp className="size-4" />You’re sharing your screen
               <button type="button" onClick={() => void c.toggleScreen()} className="rounded-full bg-navy px-2 py-0.5 text-white">Stop</button>
             </div>
@@ -290,7 +290,7 @@ export function CallOverlay() {
         <div className="absolute inset-x-3 top-3 flex items-center gap-2">{top}</div>
         {addPanel && <div className="absolute inset-x-3 top-14 z-10 flex justify-center">{addPanel}</div>}
         <UserAvatar name={title} url={photoOf(peers[0]?.id)} className={cn('mt-2 size-24 bg-gold text-3xl text-navy', state.phase === 'calling' && 'animate-pulse')} />
-        <p className="text-xl font-bold">{title}</p>
+        <p className="text-xl font-semibold">{title}</p>
         <p className="tabular flex items-center gap-1.5 text-sm text-white/70" aria-live="polite">{peers[0]?.theirs.muted && state.phase === 'live' && <MicOff className="size-4 text-red-400" aria-label={`${title} is muted`} />}{label}</p>
         {state.phase === 'live' && <QualityBadge q={quality} />}
         {devicePanel}
