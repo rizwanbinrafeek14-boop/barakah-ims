@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { QrCode, BookOpen, CheckSquare, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
+import { QrCode, BookOpen, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
@@ -12,6 +12,7 @@ import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
+import { groupFamilies, type Family } from '@/domain/shop';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
@@ -38,6 +39,7 @@ export function Inventory() {
   const [cat, setCat] = useState(params.get('category') || '');
   const [level, setLevel] = useState<Level>((params.get('level') as Level) || '');
   const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view') as 'list' | 'grid') || 'list');
+  const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulkEdit, setBulkEdit] = useState(false);
@@ -47,6 +49,7 @@ export function Inventory() {
   const [imp, setImp] = useState(false);
 
   useEffect(() => { safeLocal('bims_inv_view', view); }, [view]);
+  useEffect(() => { safeLocal('bims_inv_grouped', grouped ? null : '0'); }, [grouped]);
   useEffect(() => {
     const next = new URLSearchParams();
     if (q) next.set('q', q); if (mat) next.set('material', mat); if (cat) next.set('category', cat); if (level) next.set('level', level);
@@ -105,6 +108,7 @@ export function Inventory() {
         search={<SearchInput value={q} onChange={setQ} placeholder="Search name, code, size, brand…" />}
         trailing={<>
           {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setQ(''); setCo(''); setMat(''); setCat(''); setLevel(''); }}><X />Clear</Button>}
+          {view === 'list' && <Checkbox checked={grouped} onChange={setGrouped} label="Group by item" className="px-1 whitespace-nowrap text-ink-2" />}
           <Segmented value={view} onChange={setView} options={[{ value: 'list', label: <List className="size-4" /> }, { value: 'grid', label: <LayoutGrid className="size-4" /> }]} />
         </>}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}</Select>
@@ -132,7 +136,7 @@ export function Inventory() {
         <Card><EmptyState icon={PackageSearch} title={products.length ? 'No products match' : 'No products yet'} description={products.length ? 'Try a different search or clear the filters.' : 'Add your first product or import an Excel sheet.'}
           action={perms.canEdit && !products.length ? <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button> : undefined} /></Card>
       ) : view === 'list' ? (
-        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
+        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={!!q.trim()} />
       ) : (
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
@@ -146,45 +150,104 @@ export function Inventory() {
   );
 }
 
-function ProductList({ items, threshold, selecting, sel, toggle }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void }) {
+type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'product'; p: Product; nested: boolean };
+
+function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
   const { open } = useUI();
   const perms = usePerms();
   const listRef = useRef<HTMLDivElement>(null);
-  const v = useWindowVirtualizer({ count: items.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0 });
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const rows = useMemo<ListRow[]>(() => {
+    if (!grouped) return items.map((p) => ({ kind: 'product', p, nested: false }));
+    const out: ListRow[] = [];
+    for (const f of groupFamilies(items)) {
+      if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
+      const isOpen = openAll || expanded.has(f.key);
+      out.push({ kind: 'family', f, open: isOpen });
+      if (isOpen) for (const p of f.items) out.push({ kind: 'product', p, nested: true });
+    }
+    return out;
+  }, [items, grouped, expanded, openAll]);
+  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => (rows[i].kind === 'family' ? `f:${(rows[i] as { f: Family }).f.key}` : (rows[i] as { p: Product }).p.id) });
   const cols = 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2.4fr)_110px_repeat(3,72px)_110px_84px_auto]';
+  const flip = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const selectFamily = (f: Family) => {
+    const all = f.items.every((p) => sel.has(p.id));
+    const n = new Set(sel); f.items.forEach((p) => (all ? n.delete(p.id) : n.add(p.id))); setSel(n);
+  };
+
+  const familyRow = (f: Family, isOpen: boolean) => {
+    const low = f.items.filter((p) => isLowStock(p, threshold)).length;
+    const prices = f.items.map((p) => Number(p.price)).filter((x) => x > 0);
+    const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
+    const sizes = f.items.map((p) => p.size).filter(Boolean);
+    const allSel = f.items.every((p) => sel.has(p.id)), someSel = f.items.some((p) => sel.has(p.id));
+    return (
+      <div onClick={() => (selecting ? selectFamily(f) : flip(f.key))} aria-expanded={isOpen}
+        className={cn('grid cursor-pointer items-center gap-3 border-b border-line bg-surface-2/40 px-4 py-2.5 transition-colors hover:bg-surface-2', cols, selecting && allSel && 'bg-gold-soft/60')}>
+        <div className="flex items-center gap-3">
+          {selecting && <input type="checkbox" checked={allSel} ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }} readOnly className="size-4 accent-[var(--gold)]" />}
+          <span className="relative">
+            <ProductThumb url={f.items.find((p) => p.photo_url)?.photo_url} />
+            <ChevronRight className={cn('absolute -end-1.5 -bottom-1.5 size-4 rounded-full bg-surface p-0.5 text-ink-2 shadow-soft transition-transform rtl:rotate-180', isOpen && 'rotate-90 rtl:rotate-90')} />
+          </span>
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[13.5px] font-semibold text-ink">{f.title}</p>
+          <p className="truncate text-xs text-muted">{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
+        </div>
+        <span className="hidden truncate md:block"><Badge tone="gold">{f.items[0].material || '—'}</Badge></span>
+        {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm font-medium text-ink tabular md:block">{formatNum(f.items.reduce((a, p) => a + qtyOf(p, c), 0))}</span>)}
+        <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{lo == null ? '—' : lo === hi ? formatSAR(lo) : `${formatSAR(lo)}+`}</span>
+        <span className="hidden md:block">{low > 0 ? <Badge tone="bad" dot>{low} low</Badge> : <Badge tone="ok" dot>OK</Badge>}</span>
+        <div className="flex items-center justify-end">
+          <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{formatNum(f.items.reduce((a, p) => a + totalQty(p), 0))}</span><span className="text-[10px] text-muted">{f.items.length} variants</span></span>
+          <span className="hidden w-8 md:block" />
+        </div>
+      </div>
+    );
+  };
+
+  const productRow = (p: Product, nested: boolean) => {
+    const low = isLowStock(p, threshold);
+    const checked = sel.has(p.id);
+    return (
+      <div onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
+        className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && 'ps-10 md:ps-12', checked && 'bg-gold-soft/60')}>
+        <div className="flex items-center gap-3">
+          {selecting && <input type="checkbox" checked={checked} readOnly className="size-4 accent-[var(--gold)]" />}
+          <ProductThumb url={p.photo_url} />
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-[13.5px] font-semibold text-ink">{p.name}</p>
+          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}<span className="md:hidden"> · {p.material}</span></p>
+        </div>
+        <span className="hidden truncate md:block"><Badge tone="gold">{p.material || '—'}</Badge></span>
+        {COMPANIES.map((c) => <span key={c} className="hidden text-end md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
+        <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{p.price != null ? formatSAR(p.price) : '—'}</span>
+        <span className="hidden md:block"><StockBadge p={p} threshold={threshold} /></span>
+        <div className="flex items-center justify-end gap-1">
+          <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{totalQty(p)}</span><span className="text-[10px] text-muted">{p.unit || 'PCS'}</span></span>
+          {perms.canEdit && !selecting && (
+            <Button size="icon-sm" variant="ghost" title="Update stock" className="hidden md:inline-flex" onClick={(e) => { e.stopPropagation(); open({ kind: 'stock-update', id: p.id }); }}><Boxes /></Button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Card className="overflow-hidden">
       <div className={cn('hidden items-center gap-3 border-b border-line bg-surface-2/60 px-4 py-2.5 text-xs font-medium text-muted md:grid', cols)}>
         <span className="w-10" /><span>Product</span><span>Material</span>{COMPANIES.map((c) => <span key={c} className="text-end">{c.toUpperCase()}</span>)}<span className="text-end">Price</span><span>Status</span><span className="w-8" />
       </div>
       <div ref={listRef} style={{ height: v.getTotalSize(), position: 'relative' }}>
-        {v.getVirtualItems().map((row) => {
-          const p = items[row.index];
-          const low = isLowStock(p, threshold);
-          const checked = sel.has(p.id);
+        {v.getVirtualItems().map((vr) => {
+          const r = rows[vr.index];
           return (
-            <div key={p.id} data-index={row.index} ref={v.measureElement}
-              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${row.start - v.options.scrollMargin}px)` }}
-              onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
-              className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition hover:bg-surface-2/60', cols, checked && 'bg-gold-soft/60')}>
-              <div className="flex items-center gap-3">
-                {selecting && <input type="checkbox" checked={checked} readOnly className="size-4 accent-[var(--gold)]" />}
-                <ProductThumb url={p.photo_url} />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-[13.5px] font-semibold text-ink">{p.name}</p>
-                <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}<span className="md:hidden"> · {p.material}</span></p>
-              </div>
-              <span className="hidden truncate md:block"><Badge tone="gold">{p.material || '—'}</Badge></span>
-              {COMPANIES.map((c) => <span key={c} className="hidden text-end md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
-              <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{p.price != null ? formatSAR(p.price) : '—'}</span>
-              <span className="hidden md:block"><StockBadge p={p} threshold={threshold} /></span>
-              <div className="flex items-center justify-end gap-1">
-                <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{totalQty(p)}</span><span className="text-[10px] text-muted">{p.unit || 'PCS'}</span></span>
-                {perms.canEdit && !selecting && (
-                  <Button size="icon-sm" variant="ghost" title="Update stock" className="hidden md:inline-flex" onClick={(e) => { e.stopPropagation(); open({ kind: 'stock-update', id: p.id }); }}><Boxes /></Button>
-                )}
-              </div>
+            <div key={vr.key} data-index={vr.index} ref={v.measureElement}
+              style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
+              {r.kind === 'family' ? familyRow(r.f, r.open) : productRow(r.p, r.nested)}
             </div>
           );
         })}
