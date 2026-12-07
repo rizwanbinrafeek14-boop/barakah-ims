@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Phone, ArrowLeft, Bell, BellOff, Bell as BellOn, Eye, Hash, MessageSquarePlus, Pin, Users, FolderOpen, Download, UserPlus } from 'lucide-react';
+import { Phone, Video, ArrowLeft, Bell, BellOff, Bell as BellOn, Eye, Hash, MessageSquarePlus, Pin, Users, FolderOpen, Download, UserPlus } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Input, SearchInput } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
 import { ck, downloadAttachment, useChat, useChatRooms, useChatUnread, useMessages } from '@/data/chat';
-import { useCall } from '@/data/calls';
+import { MAX_PEOPLE, useCall, type CallKind, type Person } from '@/data/calls';
 import { useProfiles } from '@/data/queries';
+import { UserAvatar } from '@/components/UserAvatar';
 import { must, sb } from '@/lib/supabase';
 import { useAuth, usePerms } from '@/lib/auth';
 import { useLive } from '@/lib/realtime';
@@ -18,9 +19,10 @@ import { MessageList, dayLabel, hhmm } from './Messages';
 
 const PAGE = 60;
 const nameOf = (p?: Profile) => p?.full_name || p?.username || 'Unknown';
-const initials = (s: string) => s.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
-function Avatar({ name, online, group, className }: { name: string; online?: boolean; group?: boolean; className?: string }) {
-  return <span className={cn('relative grid size-11 shrink-0 place-items-center rounded-full text-[13px] font-bold', group ? 'bg-navy text-white' : 'bg-gold-soft text-gold-ink', className)}>{group ? <Users className="size-5" /> : initials(name)}{online && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-ok" />}</span>;
+function Avatar({ name, url, online, group, className }: { name: string; url?: string | null; online?: boolean; group?: boolean; className?: string }) {
+  const dot = online && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface bg-ok" />;
+  if (group) return <span className={cn('relative grid size-11 shrink-0 place-items-center rounded-full bg-navy text-[13px] font-bold text-white', className)}><Users className="size-5" />{dot}</span>;
+  return <UserAvatar name={name} url={url} className={cn('size-11 bg-gold-soft text-[13px] text-gold-ink', className)}>{dot}</UserAvatar>;
 }
 function roomTitle(r: ChatRoom, me: string, pm: Map<string, Profile>) {
   if (r.kind === 'dm') { const o = r.chat_members?.find((m) => m.user_id !== me); return o ? nameOf(pm.get(o.user_id)) : 'Direct message'; }
@@ -93,7 +95,7 @@ export default function Chat() {
                 const u = unread?.get(r.id); const title = roomTitle(r, me, pm); const other = r.kind === 'dm' ? r.chat_members?.find((m) => m.user_id !== me)?.user_id : undefined;
                 return (
                   <button key={r.id} type="button" onClick={() => open(r.id)} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-start transition hover:bg-surface-2', r.id === roomId && 'bg-gold-soft/60')}>
-                    <Avatar name={title.replace('# ', '')} group={r.kind !== 'dm'} online={!!other && onlineIds.has(other)} />
+                    <Avatar name={title.replace('# ', '')} url={other ? pm.get(other)?.avatar_url : null} group={r.kind !== 'dm'} online={!!other && onlineIds.has(other)} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2"><span className="truncate text-[14px] font-semibold text-ink">{title}</span>{r.last_message_at && <span className={cn('shrink-0 text-[11px]', u?.unread ? 'font-bold text-gold-ink' : 'text-muted')}>{dayLabel(r.last_message_at) === 'Today' ? hhmm(r.last_message_at) : dayLabel(r.last_message_at)}</span>}</span>
                       <span className="flex items-center justify-between gap-2"><span className="truncate text-[13px] text-muted">{r.last_message_preview ? `${r.last_message_by === me ? 'You: ' : r.kind !== 'dm' ? `${nameOf(pm.get(r.last_message_by || '')).split(' ')[0]}: ` : ''}${r.last_message_preview}` : 'No messages yet'}</span>
@@ -150,20 +152,31 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
   const toggleMute = async () => { await sb.from('chat_members').update({ muted: !mine?.muted }).eq('room_id', room.id).eq('user_id', me); void qc.invalidateQueries({ queryKey: ck.rooms }); void qc.invalidateQueries({ queryKey: ck.unread }); };
   const sub = room.kind === 'dm' ? (other && online.has(other) ? 'Online' : 'Offline') : `${members.length || ''} ${room.kind === 'channel' ? 'members' : 'people'}${room.kind === 'thread' ? ' · managers & admins' : ''}`;
   const canAdd = room.kind === 'group' && (isAdmin || room.created_by === me);
+  // Calls: a direct message rings the other person; a group rings everyone in it (or you pick, if there are more than 3).
+  const group = room.kind === 'group';
+  const callable: Person[] = room.kind === 'dm' ? (other ? [{ id: other, name: title }] : [])
+    : group ? members.filter((m) => m.user_id !== me && pm.get(m.user_id)?.status !== 'inactive').map((m) => ({ id: m.user_id, name: nameOf(pm.get(m.user_id)) })) : [];
+  const [picking, setPicking] = useState<CallKind | null>(null);
+  const startCall = (kind: CallKind) => {
+    if (callable.length <= MAX_PEOPLE - 1) void call.start({ room: room.id, kind, people: callable, title: group ? title : undefined });
+    else setPicking(kind);
+  };
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" onDragOver={(e) => { if (canPost) { e.preventDefault(); setDrag(true); } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={(e) => { e.preventDefault(); setDrag(false); if (canPost) setDropped(Array.from(e.dataTransfer.files)); }}>
       <header className="flex items-center gap-2 border-b border-line px-2 py-2 sm:px-3">
         <Button size="icon-sm" variant="ghost" className="lg:hidden" aria-label="Back to chats" onClick={onBack}><ArrowLeft className="rtl:rotate-180" /></Button>
-        <Avatar name={title.replace('# ', '')} group={room.kind !== 'dm'} online={!!other && online.has(other)} className="size-10" />
+        <Avatar name={title.replace('# ', '')} url={other ? pm.get(other)?.avatar_url : null} group={room.kind !== 'dm'} online={!!other && online.has(other)} className="size-10" />
         <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-bold text-ink">{title}</p><p className="truncate text-xs text-muted" aria-live="polite">{typers.length ? <span className="font-semibold text-gold-ink">{typers.join(', ')} {typers.length > 1 ? 'are' : 'is'} typing…</span> : sub}</p></div>
         <div className="flex items-center rounded-lg bg-surface-2 p-0.5 text-xs font-semibold">
           {([['chat', 'Chat', null], ['files', 'Files', FolderOpen], ['pinned', 'Pinned', Pin]] as const).map(([k, l, I]) => <button key={k} type="button" onClick={() => setTab(k)} className={cn('inline-flex items-center gap-1 rounded-md px-2.5 py-1.5', tab === k ? 'bg-surface text-ink shadow-soft' : 'text-muted')}>{I && <I className="size-3.5" />}<span className={I ? 'hidden sm:inline' : ''}>{l}</span>{k === 'pinned' && pinned.length > 0 && <Badge tone="gold">{pinned.length}</Badge>}</button>)}
         </div>
-        {other && <Button size="icon-sm" variant="ghost" aria-label="Voice call" title="Voice call" onClick={() => void call.start(other, title, room.id)}><Phone /></Button>}
+        {callable.length > 0 && <Button size="icon-sm" variant="ghost" aria-label={group ? 'Group voice call' : 'Voice call'} title={group ? 'Group voice call' : 'Voice call'} onClick={() => startCall('voice')}><Phone /></Button>}
+        {callable.length > 0 && <Button size="icon-sm" variant="ghost" aria-label={group ? 'Group video call' : 'Video call'} title={group ? 'Group video call' : 'Video call'} onClick={() => startCall('video')}><Video /></Button>}
         {canAdd && <Button size="icon-sm" variant="ghost" aria-label="Add people" onClick={() => setAdding(true)}><UserPlus /></Button>}
         {mine && <Button size="icon-sm" variant="ghost" aria-label={mine.muted ? 'Unmute' : 'Mute'} title={mine.muted ? 'Unmute' : 'Mute notifications'} onClick={() => void toggleMute()}>{mine.muted ? <BellOff /> : <BellOn />}</Button>}
       </header>
+      {picking && <CallPicker people={callable} kind={picking} onClose={() => setPicking(null)} onStart={(people) => { setPicking(null); void call.start({ room: room.id, kind: picking, people, title }); }} />}
       {!canPost && <p className="flex items-center gap-2 bg-info-soft px-4 py-2 text-xs font-semibold text-info"><Eye className="size-4" />You are viewing this chat as an admin. You can read it but not write in it.</p>}
 
       {tab === 'chat' && (
@@ -190,6 +203,34 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
       {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-gold bg-gold-soft/80 text-lg font-bold text-gold-ink">Drop files to share</div>}
       {adding && <AddPeople room={room} profiles={profiles} onClose={() => setAdding(false)} />}
     </div>
+  );
+}
+
+/** A group with more than 3 other people: choose who to ring (a call holds up to 4 people). */
+function CallPicker({ people, kind, onClose, onStart }: { people: Person[]; kind: CallKind; onClose(): void; onStart(p: Person[]): void }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const max = MAX_PEOPLE - 1;
+  const { online } = useLive();
+  const on = new Set(online.map((o) => o.id));
+  const { data: profiles = [] } = useProfiles();
+  const photos = new Map(profiles.map((p) => [p.id, p.avatar_url]));
+  const sorted = [...people].sort((a, b) => Number(on.has(b.id)) - Number(on.has(a.id)) || a.name.localeCompare(b.name));
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()} title={kind === 'video' ? 'Group video call' : 'Group voice call'} description={`Choose up to ${max} people to call. A call holds up to ${MAX_PEOPLE} people, you included.`}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!sel.size} onClick={() => onStart(people.filter((p) => sel.has(p.id)))}>{kind === 'video' ? <Video /> : <Phone />}Call {sel.size || ''}</Button></>}>
+      <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
+        {sorted.map((p) => {
+          const checked = sel.has(p.id), full = !checked && sel.size >= max;
+          return (
+            <label key={p.id} className={cn('flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-surface-2', full && 'cursor-not-allowed opacity-50')}>
+              <Checkbox checked={checked} onChange={() => { const n = new Set(sel); if (n.has(p.id)) n.delete(p.id); else if (n.size < max) n.add(p.id); setSel(n); }} />
+              <Avatar name={p.name} url={photos.get(p.id)} online={on.has(p.id)} className="size-8 text-[11px]" />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{p.name}</span>
+            </label>
+          );
+        })}
+      </div>
+    </Dialog>
   );
 }
 
@@ -232,7 +273,7 @@ function NewChat({ profiles, me, isAdmin, onClose, onOpen }: { profiles: Profile
       <div className="mb-3 flex gap-1.5">{modes.map((m) => <button key={m} type="button" onClick={() => { setMode(m); setSel(new Set()); }} className={cn('rounded-full border px-3 py-1.5 text-[12.5px] font-semibold', mode === m ? 'border-gold bg-gold text-white dark:text-navy' : 'border-line text-ink-2')}>{m === 'dm' ? 'Direct message' : m === 'group' ? 'Group' : 'Channel (admin)'}</button>)}</div>
       {mode === 'dm' ? (
         <div className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
-          {profiles.filter((p) => p.id !== me && p.status !== 'inactive').map((p) => <button key={p.id} type="button" disabled={busy} onClick={() => void run(() => sb.rpc('chat_open_dm', { p_other: p.id }))} className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-surface-2"><Avatar name={nameOf(p)} className="size-9 text-xs" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{nameOf(p)}</span><span className="text-xs text-muted capitalize">{p.role}</span></span></button>)}
+          {profiles.filter((p) => p.id !== me && p.status !== 'inactive').map((p) => <button key={p.id} type="button" disabled={busy} onClick={() => void run(() => sb.rpc('chat_open_dm', { p_other: p.id }))} className="flex w-full items-center gap-3 px-3 py-2.5 text-start hover:bg-surface-2"><Avatar name={nameOf(p)} url={p.avatar_url} className="size-9 text-xs" /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-ink">{nameOf(p)}</span><span className="text-xs text-muted capitalize">{p.role}</span></span></button>)}
         </div>
       ) : (
         <div className="grid gap-3">

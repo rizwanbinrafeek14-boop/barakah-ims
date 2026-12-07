@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Copy, Pencil, UserPlus, UserCog } from 'lucide-react';
-import { Badge, Button, Card, Dialog, EmptyState, Field, Input, PageHeader, Select, Skeleton, Table, Td } from '@/components/ui';
+import { Check, Copy, KeyRound, Mail, Pencil, UserPlus, UserCog, X } from 'lucide-react';
+import { Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, PageHeader, Select, Skeleton, Table, Td, Textarea } from '@/components/ui';
+import { UserAvatar } from '@/components/UserAvatar';
+import { decideRequest, usePendingRequests, type AccountRequest } from '@/data/account';
 import { useInvalidate, useProfiles, qk } from '@/data/queries';
 import { isolatedClient, must, sb } from '@/lib/supabase';
 import { useAuth, logActivity } from '@/lib/auth';
@@ -50,6 +52,7 @@ export default function Users() {
   return (
     <div>
       <PageHeader title="Users" subtitle={`${users.length} accounts`} actions={<Button variant="primary" onClick={() => setAdding(true)}><UserPlus />Add user</Button>} />
+      <PendingRequests users={users} me={profile?.id} />
       <Card className="overflow-hidden">
         {isLoading ? <div className="grid gap-3 p-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
           : users.length === 0 ? <EmptyState icon={UserCog} title="No users" />
@@ -57,7 +60,7 @@ export default function Users() {
             <Table head={['User', 'Role', 'Company access', 'Last login', 'Status', '']}>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <Td><p className="font-semibold text-ink">{u.full_name || u.username}{u.id === profile?.id && <span className="ms-2 text-xs text-muted">(you)</span>}</p><p className="text-xs text-muted">{u.email}</p></Td>
+                  <Td><div className="flex items-center gap-3"><UserAvatar name={u.full_name || u.username} url={u.avatar_url} className="size-9 bg-surface-2 text-xs text-ink-2 ring-1 ring-line" /><div className="min-w-0"><p className="font-semibold text-ink">{u.full_name || u.username}{u.id === profile?.id && <span className="ms-2 text-xs text-muted">(you)</span>}</p><p className="text-xs text-muted">{u.email}</p></div></div></Td>
                   <Td><Badge tone={ROLE_TONE[u.role] || 'neutral'} className="capitalize">{u.role}</Badge></Td>
                   <Td className="text-[13px]">{!u.company_access || u.company_access === 'all' ? 'All companies' : COMPANY_NAMES[u.company_access]}</Td>
                   <Td className="text-xs text-muted">{u.last_login ? relTime(u.last_login) : 'Never'}</Td>
@@ -111,5 +114,61 @@ function EditUser({ user, onClose, onSave }: { user: Profile; onClose(): void; o
         <Field label="Company access"><Select value={access} onChange={(e) => setAccess(e.target.value)}><option value="all">All companies</option>{Object.entries(COMPANY_NAMES).map(([k, v]) => <option key={k} value={k}>{v} only</option>)}</Select></Field>
       </div>
     </Dialog>
+  );
+}
+
+/** Email/password change requests waiting for an admin (migration 010 + the team-actions function). */
+function PendingRequests({ users, me }: { users: Profile[]; me?: string }) {
+  const { data: reqs = [], refetch } = usePendingRequests(true);
+  const invalidate = useInvalidate();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rejecting, setRejecting] = useState<AccountRequest | null>(null);
+  const [note, setNote] = useState('');
+  if (!reqs.length) return null;
+  const byId = new Map(users.map((u) => [u.id, u]));
+  const otherAdmins = users.some((u) => u.role === 'admin' && u.status !== 'inactive' && u.id !== me);
+  const decide = async (r: AccountRequest, approve: boolean, why?: string) => {
+    setBusy(r.id + approve);
+    try {
+      await decideRequest(r.id, approve, why);
+      const who = byId.get(r.user_id);
+      logActivity('user_update', `${approve ? 'Approved' : 'Rejected'} ${r.kind} change for ${who?.email || 'a user'}${r.kind === 'email' && approve ? ` → ${r.new_email}` : ''}`);
+      toast.success(approve ? (r.kind === 'email' ? 'Email changed' : 'Approved — they can set a new password for the next 24 hours') : 'Request rejected');
+      setRejecting(null); setNote('');
+      await Promise.all([refetch(), invalidate(qk.profiles)]);
+    } catch (e) { toast.error('Could not finish that', { description: errMsg(e) }); } finally { setBusy(null); }
+  };
+  return (
+    <Card className="mb-4 overflow-hidden border-gold/40">
+      <CardHeader title={`Waiting for approval (${reqs.length})`} subtitle="People asking to change how they sign in" />
+      <div className="divide-y divide-line">
+        {reqs.map((r) => {
+          const u = byId.get(r.user_id);
+          const mine = r.user_id === me && otherAdmins;
+          return (
+            <div key={r.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
+              <UserAvatar name={u?.full_name || u?.username} url={u?.avatar_url} className="size-10 bg-surface-2 text-xs text-ink-2 ring-1 ring-line" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink">{u?.full_name || u?.username || 'Unknown user'} <span className="font-normal text-muted">· {relTime(r.created_at)}</span></p>
+                <p className="flex items-center gap-1.5 text-[13px] text-ink-2">
+                  {r.kind === 'email' ? <><Mail className="size-3.5 shrink-0" />Email: <span className="text-muted line-through">{u?.email}</span> → <span className="font-semibold">{r.new_email}</span></> : <><KeyRound className="size-3.5 shrink-0" />Wants to change their password</>}
+                </p>
+                {r.reason && <p className="text-xs text-muted">“{r.reason}”</p>}
+              </div>
+              {mine ? <span className="text-xs text-muted">Another admin needs to approve this</span> : (
+                <div className="flex shrink-0 gap-2">
+                  <Button size="sm" variant="ghost" className="text-bad" disabled={!!busy} onClick={() => { setRejecting(r); setNote(''); }}><X />Reject</Button>
+                  <Button size="sm" variant="success" loading={busy === r.id + true} disabled={!!busy} onClick={() => void decide(r, true)}><Check />Approve</Button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <Dialog open={!!rejecting} onOpenChange={(v) => !v && setRejecting(null)} title="Reject this request?" size="sm"
+        footer={<><Button onClick={() => setRejecting(null)}>Back</Button><Button variant="danger" loading={!!rejecting && busy === rejecting.id + false} onClick={() => rejecting && void decide(rejecting, false, note.trim() || undefined)}>Reject</Button></>}>
+        <Field label="Note to them" hint="Optional — they’ll see this."><Textarea rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Please use your company email" /></Field>
+      </Dialog>
+    </Card>
   );
 }

@@ -31,7 +31,7 @@ RewriteRule ^ - [L]
 
 # Single-page app: only the app's own pages load index.html. They are private, so tell search engines not to index them.
 # Keep this list in step with the routes in src/App.tsx (and the Disallow lines in robots.txt).
-RewriteRule ^(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(/.*)?$ index.html [L,E=APP_PAGE:1]
+RewriteRule ^(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(/.*)?$ index.html [L,E=APP_PAGE:1]
 
 # Anything else does not exist: a real 404, not the app
 ErrorDocument 404 /404.html
@@ -55,7 +55,7 @@ ErrorDocument 404 /404.html
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   # The app shell and service worker must always be fresh so updates arrive
-  <FilesMatch "^(index\.html|index\.md|404\.html|llms\.txt|robots\.txt|sitemap\.xml|sw\.js|registerSW\.js|manifest\.webmanifest)$">
+  <FilesMatch "^(index\.html|index\.md|404\.html|llms\.txt|robots\.txt|sitemap\.xml|sw\.js|push-sw\.js|registerSW\.js|manifest\.webmanifest)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
