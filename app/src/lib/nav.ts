@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, LayoutGrid, ArrowLeftRight, Repeat, TriangleAlert, Activity, FileText, Users, ShoppingCart,
-  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, type LucideIcon,
+  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, Store, ClipboardList, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/domain/types';
 
@@ -28,6 +28,8 @@ export const NAV: NavGroup[] = [
   ] },
   { key: 'sales', items: [
     { key: 'enquiries', to: '/enquiries', icon: Inbox, role: 'manager' },
+    { key: 'shop', to: '/shop', icon: Store },
+    { key: 'cart', to: '/cart', icon: ClipboardList },
     { key: 'quotations', to: '/quotations', icon: FileText },
     { key: 'invoices', to: '/invoices', icon: ReceiptText },
     { key: 'customers', to: '/customers', icon: Users, role: 'manager' },

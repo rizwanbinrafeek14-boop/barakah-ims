@@ -28,6 +28,8 @@ Disallow: /pdf-tools
 Disallow: /calls
 Disallow: /products
 Disallow: /purchase-orders
+Disallow: /shop
+Disallow: /cart
 Disallow: /quotations
 Disallow: /reports
 Disallow: /rfqs

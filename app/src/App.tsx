@@ -16,6 +16,8 @@ import type { Role } from '@/domain/types';
 
 const Dashboard = lazy(() => import('@/features/dashboard/Dashboard').then((m) => ({ default: m.Dashboard })));
 const Catalogue = lazy(() => import('@/features/catalogue/Catalogue'));
+const Shop = lazy(() => import('@/features/shop/Shop'));
+const Cart = lazy(() => import('@/features/shop/Cart'));
 const Movements = lazy(() => import('@/features/stock/Movements'));
 const LowStock = lazy(() => import('@/features/stock/LowStock'));
 const Analysis = lazy(() => import('@/features/stock/Analysis'));
@@ -94,6 +96,8 @@ function Gate() {
             <Route path="enquiries" element={<Guard role="manager"><Enquiries /></Guard>} />
             <Route path="enquiries/:id" element={<Guard role="manager"><EnquiryDetail /></Guard>} />
             <Route path="rfqs/:id/print" element={<Guard role="manager"><RfqPrint /></Guard>} />
+            <Route path="shop" element={<Shop />} />
+            <Route path="cart" element={<Cart />} />
             <Route path="quotations" element={<Quotations />} />
             <Route path="quotations/:id/print" element={<QuotationPrint />} />
             <Route path="quotations/:id/delivery-note" element={<DeliveryNotePrint />} />

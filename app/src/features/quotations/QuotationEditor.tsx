@@ -45,7 +45,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
   );
 }
 
-export function QuotationEditor({ open, onClose, quotation, prefill }: { open: boolean; onClose(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
+export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: { open: boolean; onClose(): void; onSaved?(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
   const { data: products = [] } = useProducts();
   const { data: settings } = useSettings();
   const customers = useCustomers();
@@ -104,6 +104,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
       logActivity(quotation ? 'quotation_edit' : 'quotation_create', `${quotation ? 'Edited' : 'Created'} quotation ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.quotations);
       toast.success(quotation ? 'Quotation updated' : `Quotation ${no} created`);
+      onSaved?.();
       onClose();
     } catch (e) { toast.error('Could not save quotation', { description: errMsg(e) }); } finally { setSaving(''); }
   };
