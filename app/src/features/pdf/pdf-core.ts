@@ -2,13 +2,15 @@
  * Browser-only PDF operations used by PDF Tools. Nothing here uploads anything:
  * files are read, changed and handed back as Blobs on the employee's own device.
  */
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFDocument, degrees, popGraphicsState, pushGraphicsState, type PDFPage } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 import JSZip from 'jszip';
 import { baseName } from './ranges';
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// Vite builds the worker as an ordinary .js file. Loading the package's .mjs file by URL failed on the
+// live server, which sends .mjs with a type browsers refuse to run as a script.
+pdfjs.GlobalWorkerOptions.workerPort ??= new PdfWorker();
 
 /** iOS Safari refuses canvases above ~16.7 megapixels; stay under it. */
 const MAX_CANVAS_PIXELS = 16_000_000;
@@ -41,7 +43,7 @@ export async function openPdf(file: File | Blob): Promise<PdfView> {
   catch (e) { throw friendly(e); }
 }
 
-async function renderPage(doc: PdfView, index: number, scale: number, background = '#ffffff'): Promise<HTMLCanvasElement> {
+export async function renderPage(doc: PdfView, index: number, scale: number, background = '#ffffff'): Promise<HTMLCanvasElement> {
   const page = await doc.getPage(index + 1);
   let viewport = page.getViewport({ scale });
   const px = viewport.width * viewport.height;
@@ -54,10 +56,10 @@ async function renderPage(doc: PdfView, index: number, scale: number, background
   return canvas;
 }
 
-function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
+export function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not create the image'))), type, quality));
 }
-function freeCanvas(c: HTMLCanvasElement) { c.width = 0; c.height = 0; }
+export function freeCanvas(c: HTMLCanvasElement) { c.width = 0; c.height = 0; }
 
 /** Small preview image of a page, as an object URL (revoke when done). */
 export async function pageThumb(doc: PdfView, index: number, width = 180): Promise<string> {
@@ -198,6 +200,17 @@ export async function organisePdf(file: File, plan: PagePlan[]): Promise<Blob> {
     doc.addPage(page);
   });
   return pdfBlob(await doc.save());
+}
+
+/**
+ * Wrap a page's existing drawing in q … Q before adding to it. Some PDFs leave the coordinate
+ * system moved or scaled at the end of a page; without this, anything added would land in the wrong place.
+ * Call once per page, before the first addition.
+ */
+export function isolatePage(doc: PDFDocument, page: PDFPage) {
+  const start = doc.context.register(doc.context.contentStream([pushGraphicsState()]));
+  const end = doc.context.register(doc.context.contentStream([popGraphicsState()]));
+  page.node.wrapContentStreams(start, end);
 }
 
 export async function pageCount(file: File): Promise<number> {

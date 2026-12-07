@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, LayoutGrid, ArrowLeftRight, Repeat, TriangleAlert, Activity, FileText, Users, ShoppingCart,
-  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, type LucideIcon,
+  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/domain/types';
 
@@ -11,6 +11,7 @@ export const NAV: NavGroup[] = [
   { key: 'overview', items: [
     { key: 'dashboard', to: '/', icon: LayoutDashboard },
     { key: 'chat', to: '/chat', icon: MessageSquare },
+    { key: 'calls', to: '/calls', icon: PhoneCall },
     { key: 'insights', to: '/insights', icon: Sparkles },
   ] },
   { key: 'inventory_group', items: [

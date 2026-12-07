@@ -136,3 +136,70 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM storage.objects WHERE bucket_id = 'chat-files'; RESET ROLE; ASSERT n = 1, 'private files hidden from others, got ' || n;
   RAISE NOTICE 'chat checks passed';
 END $$;
+
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c'; other text := '00000000-0000-0000-0000-00000000000d';
+  r text; n int; c1 uuid := uuid_generate_v4(); c2 uuid := uuid_generate_v4(); c3 uuid := uuid_generate_v4();
+BEGIN
+  -- 009: the caller writes the call; only the two people on it can see it
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id, status) VALUES (%L, %L, %L, 'missed')$q$, c1, viewer, mgr)); ASSERT r = 'ok', 'caller logs a call: ' || r;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id) VALUES (%L, %L, %L)$q$, c2, mgr, viewer)); ASSERT r LIKE 'denied%', 'cannot log a call as someone else';
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO call_logs (call_id, caller_id, callee_id, status) VALUES (%L, %L, %L, 'answered')$q$, c3, viewer, mgr)); ASSERT r = 'ok', 'second call: ' || r;
+  INSERT INTO call_logs (call_id, caller_id, callee_id, status, started_at) VALUES (c2, viewer::uuid, mgr::uuid, 'ringing', now() - interval '5 minutes'); -- caller's app died mid-ring
+  PERFORM set_config('request.jwt.claim.sub', other, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM call_logs; RESET ROLE; ASSERT n = 0, 'outsider sees no calls';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM call_logs; RESET ROLE; ASSERT n = 3, 'callee sees their calls, got ' || n;
+  -- the person rung cannot rewrite the outcome, only mark missed calls seen
+  r := pg_temp.as_user(mgr, format($q$UPDATE call_logs SET status = 'answered' WHERE call_id = %L$q$, c1)); ASSERT r = 'ok', 'update runs: ' || r;
+  SELECT count(*) INTO n FROM call_logs WHERE call_id = c1 AND status = 'missed'; ASSERT n = 1, 'callee cannot change a call';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; n := public.call_missed_count(); RESET ROLE; ASSERT n = 2, 'missed + stale ringing count, got ' || n;
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; n := public.call_missed_count(); RESET ROLE; ASSERT n = 0, 'caller has no missed calls';
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; PERFORM public.call_mark_seen(); n := public.call_missed_count(); RESET ROLE; ASSERT n = 0, 'mark seen clears the badge';
+  r := pg_temp.as_user(viewer, format($q$UPDATE call_logs SET status = 'answered', duration_s = 12 WHERE call_id = %L$q$, c3)); ASSERT r = 'ok', 'caller updates the call: ' || r;
+  SELECT duration_s INTO n FROM call_logs WHERE call_id = c3; ASSERT n = 12, 'caller update saved';
+  RAISE NOTICE 'call history checks passed';
+END $$;
+
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  r text; n int; v text; req uuid;
+BEGIN
+  -- 010: people edit their own display name and picture, nothing else, and nobody else's
+  r := pg_temp.as_user(viewer, format($q$UPDATE profiles SET full_name = '  New Name  ', avatar_url = 'https://x/a.jpg' WHERE id = %L$q$, viewer)); ASSERT r = 'ok', 'own name + picture: ' || r;
+  SELECT full_name INTO v FROM profiles WHERE id = viewer::uuid; ASSERT v = 'New Name', 'name trimmed, got ' || coalesce(v, 'null');
+  r := pg_temp.as_user(viewer, format($q$UPDATE profiles SET full_name = 'Hacked' WHERE id = %L$q$, mgr)); ASSERT r LIKE 'denied%%', 'cannot rename someone else: ' || r;
+  r := pg_temp.as_user(viewer, format($q$UPDATE profiles SET email = 'me@evil.com' WHERE id = %L$q$, viewer)); ASSERT r LIKE 'denied%%', 'cannot change own email directly: ' || r;
+  r := pg_temp.as_user(viewer, format($q$UPDATE profiles SET username = 'boss' WHERE id = %L$q$, viewer)); ASSERT r LIKE 'denied%%', 'cannot change username: ' || r;
+  PERFORM set_config('request.jwt.claims', '{"email":"synced@x.com"}', true);
+  r := pg_temp.as_user(viewer, format($q$UPDATE profiles SET email = 'synced@x.com', last_login = now() WHERE id = %L$q$, viewer)); ASSERT r = 'ok', 'email copy may follow the sign-in email: ' || r;
+  PERFORM set_config('request.jwt.claims', '', true);
+  r := pg_temp.as_user(admin, format($q$UPDATE profiles SET full_name = 'Fixed by admin' WHERE id = %L$q$, viewer)); ASSERT r = 'ok', 'admin edits anyone: ' || r;
+  -- avatars: only inside your own folder
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO storage.objects (bucket_id, name) VALUES ('avatars', %L)$q$, viewer || '/me.jpg')); ASSERT r = 'ok', 'upload own picture: ' || r;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO storage.objects (bucket_id, name) VALUES ('avatars', %L)$q$, mgr || '/me.jpg')); ASSERT r LIKE 'denied%%', 'cannot upload into someone else''s folder';
+
+  -- requests: ask, one open at a time, no self-approval, cancel
+  r := pg_temp.as_user(viewer, $q$INSERT INTO account_requests (kind, new_email) VALUES ('email', 'new@barakah.com')$q$); ASSERT r = 'ok', 'ask for email change: ' || r;
+  r := pg_temp.as_user(viewer, $q$INSERT INTO account_requests (kind, new_email) VALUES ('email', 'other@barakah.com')$q$); ASSERT r LIKE 'denied%%', 'only one open email request';
+  r := pg_temp.as_user(viewer, $q$INSERT INTO account_requests (kind, new_email) VALUES ('email', 'not-an-email')$q$); ASSERT r LIKE 'denied%%', 'email must look valid';
+  r := pg_temp.as_user(viewer, $q$INSERT INTO account_requests (kind, status) VALUES ('password', 'approved')$q$); ASSERT r LIKE 'denied%%', 'cannot file an already-approved request';
+  r := pg_temp.as_user(viewer, $q$INSERT INTO account_requests (kind) VALUES ('password')$q$); ASSERT r = 'ok', 'ask for password change: ' || r;
+  SELECT id INTO req FROM account_requests WHERE kind = 'password' AND user_id = viewer::uuid;
+  r := pg_temp.as_user(viewer, format($q$UPDATE account_requests SET status = 'approved' WHERE id = %L$q$, req)); ASSERT r = 'ok', 'update runs: ' || r;
+  SELECT status INTO v FROM account_requests WHERE id = req; ASSERT v = 'pending', 'cannot approve own request, got ' || v;
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM account_requests; RESET ROLE; ASSERT n = 0, 'others cannot see your requests';
+  PERFORM set_config('request.jwt.claim.sub', admin, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM account_requests WHERE status = 'pending'; RESET ROLE; ASSERT n = 2, 'admin sees requests';
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; PERFORM public.account_request_cancel(req); RESET ROLE;
+  SELECT status INTO v FROM account_requests WHERE id = req; ASSERT v = 'cancelled', 'cancel own request';
+
+  -- notifications: keys are secret, admin sets them, people subscribe their own device
+  r := pg_temp.as_user(viewer, $q$SELECT * FROM push_config$q$); ASSERT r LIKE 'denied%%', 'nobody reads the private key: ' || r;
+  r := pg_temp.as_user(viewer, format($q$SELECT public.push_set_keys(%L, %L)$q$, repeat('P', 87), repeat('k', 43))); ASSERT r LIKE 'denied%%', 'only admin sets keys';
+  r := pg_temp.as_user(admin, format($q$SELECT public.push_set_keys(%L, %L)$q$, repeat('P', 87), repeat('k', 43))); ASSERT r = 'ok', 'admin sets keys: ' || r;
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; v := public.push_public_key(); RESET ROLE; ASSERT v = repeat('P', 87), 'public key handed out';
+  r := pg_temp.as_user(viewer, $q$SELECT public.push_subscribe('https://push.example/abc', 'p', 'a', 'Chrome')$q$); ASSERT r = 'ok', 'subscribe: ' || r;
+  r := pg_temp.as_user(mgr, $q$SELECT public.push_subscribe('https://push.example/abc', 'p2', 'a2', 'Chrome')$q$); ASSERT r = 'ok', 'shared device re-subscribes: ' || r;
+  SELECT user_id::text INTO v FROM push_subscriptions WHERE endpoint = 'https://push.example/abc'; ASSERT v = mgr, 'device follows the last person signed in';
+  PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; SELECT count(*) INTO n FROM push_subscriptions; RESET ROLE; ASSERT n = 0, 'cannot see other people''s devices';
+  r := pg_temp.as_user(viewer, $q$SELECT public.push_subscribe('http://insecure/x', 'p', 'a', 'x')$q$); ASSERT r LIKE 'denied%%', 'https endpoints only';
+  RAISE NOTICE 'profile, request and notification checks passed';
+END $$;

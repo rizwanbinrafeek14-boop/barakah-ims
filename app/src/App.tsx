@@ -21,6 +21,7 @@ const LowStock = lazy(() => import('@/features/stock/LowStock'));
 const Analysis = lazy(() => import('@/features/stock/Analysis'));
 const Quotations = lazy(() => import('@/features/quotations/Quotations'));
 const Chat = lazy(() => import('@/features/chat/Chat'));
+const Calls = lazy(() => import('@/features/chat/Calls'));
 const Enquiries = lazy(() => import('@/features/enquiries/Enquiries'));
 const EnquiryDetail = lazy(() => import('@/features/enquiries/EnquiryDetail'));
 const RfqPrint = lazy(() => import('@/features/print/RfqPrint'));
@@ -89,6 +90,7 @@ function Gate() {
             <Route path="low-stock" element={<LowStock />} />
             <Route path="analysis" element={<Analysis />} />
             <Route path="chat" element={<Chat />} />
+            <Route path="calls" element={<Calls />} />
             <Route path="enquiries" element={<Guard role="manager"><Enquiries /></Guard>} />
             <Route path="enquiries/:id" element={<Guard role="manager"><EnquiryDetail /></Guard>} />
             <Route path="rfqs/:id/print" element={<Guard role="manager"><RfqPrint /></Guard>} />

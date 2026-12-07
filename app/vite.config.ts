@@ -34,20 +34,24 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Notifications (public/push-sw.js) run inside the generated service worker.
+        importScripts: ['push-sw.js'],
         navigateFallback: '/index.html',
         // Only the app's own pages fall back to the app shell. Public pages (/about/, /llms.txt, …) and missing URLs go to the server.
         // Keep in step with the routes in src/App.tsx and public/.htaccess.
         navigateFallbackAllowlist: [
           /^\/(\?.*)?$/,
-          /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(\/.*)?$/,
+          /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|users|settings|labels|stock-count|invoices|more)(\/.*)?$/,
         ],
-        globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**'],
+        globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**', '**/pdf.worker*'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         // Never cache Supabase API responses — data must always be live
         runtimeCaching: [],
       },
     }),
   ],
+  // Module workers, so the PDF engine's worker (an ES module) is bundled as-is.
+  worker: { format: 'es' },
   server: { fs: { allow: ['..'] } },
   build: {
     chunkSizeWarningLimit: 1500,

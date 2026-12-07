@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Loader2, RotateCcw, RotateCw, Trash2, Undo2 } from 'lucide-react';
-import { Button, Card, Field, Input, Segmented, Select } from '@/components/ui';
+import { ArrowLeft, ArrowRight, Copy, Loader2, Minimize2, RotateCcw, RotateCw, ScanText, Trash2, Undo2 } from 'lucide-react';
+import { Button, Card, Checkbox, Field, Input, Segmented, Select } from '@/components/ui';
 import { logActivity } from '@/lib/auth';
 import { cn, errMsg } from '@/lib/utils';
 import {
-  imagesToPdf, isImage, isPdf, mergeFiles, openPdf, organisePdf, pageCount, pageThumb, pdfToImages, splitPdf,
+  fmtBytes, imagesToPdf, isImage, isPdf, mergeFiles, openPdf, organisePdf, pageCount, pageThumb, pdfToImages, splitPdf,
   type Orientation, type PageSize, type PdfView,
 } from './pdf-core';
 import { baseName, parsePageList, parseRangeGroups } from './ranges';
 import { FileDrop, FileList, Progress, Results, type OutFile } from './parts';
+import { runOcr, type OcrLang } from './ocr';
+import { LEVELS, compressPdf, type CompressLevel } from './compress';
 
 type Prog = { done: number; total: number; label: string } | null;
 
@@ -351,6 +353,136 @@ export function OrganiseTool() {
         ))}
       </div>
       <div><Button variant="primary" loading={busy} disabled={!tiles.length} onClick={run}>Save PDF</Button></div>
+    </div>
+  );
+}
+
+/* ═════════════ Scan to text (OCR) ═════════════ */
+
+export function OcrTool() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [lang, setLang] = useState<OcrLang>('eng');
+  const [makePdf, setMakePdf] = useState(true);
+  const [skip, setSkip] = useState(true);
+  const [prog, setProg] = useState<{ page: number; pages: number; stage: string; pct: number } | null>(null);
+  const [res, setRes] = useState<{ out: OutFile[]; text: string; confidence: number | null; read: number; skipped: number } | null>(null);
+  const reset = () => { setFiles([]); setRes(null); };
+
+  const add = (f: File[]) => {
+    const pdfs = f.filter(isPdf), imgs = f.filter(isImage);
+    if (pdfs.length && (imgs.length || pdfs.length > 1 || files.length)) { toast.error('Choose one PDF, or one or more photos'); return; }
+    if (pdfs.length) { setFiles(pdfs.slice(0, 1)); return; }
+    if (files.some(isPdf)) { toast.error('Choose one PDF, or one or more photos'); return; }
+    if (imgs.length < f.length) toast.error('Only PDFs and images can be read', { description: `${f.length - imgs.length} file(s) skipped` });
+    setFiles((cur) => [...cur, ...imgs]);
+  };
+
+  const run = async () => {
+    if (!files.length) return;
+    setProg({ page: 1, pages: 1, stage: 'Starting', pct: 0 });
+    try {
+      const r = await runOcr(files, { lang, skipTextPages: skip, makePdf }, setProg);
+      const base = baseName(files[0].name);
+      const text = r.pages.map((p) => (r.pages.length > 1 ? `— Page ${p.index + 1} —\n${p.text}` : p.text)).join('\n\n').trim();
+      const read = r.pages.filter((p) => !p.skipped);
+      const out: OutFile[] = [];
+      if (r.pdf) out.push({ name: `${base}-searchable.pdf`, blob: r.pdf });
+      out.push({ name: `${base}.txt`, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) });
+      setRes({ out, text, read: read.length, skipped: r.pages.length - read.length, confidence: read.length ? Math.round(read.reduce((s, p) => s + p.confidence, 0) / read.length) : null });
+      logActivity('pdf_tools', `Scan to text: ${files.length === 1 ? files[0].name : `${files.length} images`} (${r.pages.length} page${r.pages.length === 1 ? '' : 's'})`);
+    } catch (e) { toast.error('Could not read the document', { description: errMsg(e) }); }
+    finally { setProg(null); }
+  };
+
+  if (res) {
+    return (
+      <div className="grid gap-4">
+        <Results files={res.out} zipName={`${baseName(files[0]?.name || 'scan')}-text.zip`} onReset={reset} note={
+          <div className="grid gap-1 text-xs text-muted">
+            <p>Read {res.read} page{res.read === 1 ? '' : 's'}{res.skipped ? `, skipped ${res.skipped} that already had text` : ''}.{res.confidence !== null && ` Reading confidence ${res.confidence}%.`}</p>
+            {res.confidence !== null && res.confidence < 60 && <p className="font-semibold text-warn">The scan may be blurry, dark or tilted. Check the text carefully, or rescan at a higher quality.</p>}
+            {makePdf && lang !== 'eng' && <p>Arabic text is in the .txt file. The searchable PDF can only search and copy English words.</p>}
+            {lang === 'eng+ara' && <p>Pages that mix English and Arabic are read less reliably. Check names and numbers carefully.</p>}
+          </div>} />
+        <Card className="grid gap-2 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-ink">Text found</p>
+            <Button size="sm" onClick={async () => { try { await navigator.clipboard.writeText(res.text); toast.success('Text copied'); } catch { toast.error('Copy failed — select the text and copy it instead'); } }}><Copy />Copy text</Button>
+          </div>
+          <textarea readOnly dir="auto" value={res.text || '(No text found)'} className="h-72 w-full resize-y rounded-xl border border-line bg-surface-2 p-3 font-mono text-[12.5px] text-ink" />
+        </Card>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-4">
+      <FileDrop accept="application/pdf,.pdf,image/*" multiple onFiles={add} label={files.length ? 'Add more photos' : 'Choose a scanned PDF or photos'} hint="Scans, phone photos of documents, screenshots" />
+      {files.length > 0 && <>
+        <FileList files={files} onChange={setFiles} ordered={!files.some(isPdf)} />
+        <Options>
+          <Field label="Document language">
+            <Segmented value={lang} onChange={setLang} options={[{ value: 'eng', label: 'English' }, { value: 'ara', label: 'العربية' }, { value: 'eng+ara', label: 'Both' }]} />
+          </Field>
+          <div className="grid content-start gap-2 pt-1 sm:col-span-2">
+            <Checkbox checked={makePdf} onChange={setMakePdf} label="Make a searchable PDF (pages look exactly the same, but the text can be searched and copied)" />
+            {files.some(isPdf) && <Checkbox checked={skip} onChange={setSkip} label="Skip pages that already have text" />}
+          </div>
+        </Options>
+        {prog ? <Progress done={prog.page - 1 + (prog.stage === 'Reading' ? prog.pct : 0)} total={prog.pages} label={`${prog.stage === 'Reading' ? `Reading page ${prog.page}` : prog.stage}…`} rounded /> : <div><Button variant="primary" onClick={run}><ScanText />Read text</Button></div>}
+        <p className="text-xs text-muted">The first run downloads the text reader (about 4–6 MB); after that it is quick. Clear, straight, well-lit scans read best.</p>
+      </>}
+    </div>
+  );
+}
+
+/* ═════════════ Compress ═════════════ */
+
+export function CompressTool() {
+  const { file, pages, choose, clear } = useOnePdf();
+  const [mode, setMode] = useState<'keep' | 'scan'>('keep');
+  const [level, setLevel] = useState<CompressLevel>('balanced');
+  const [prog, setProg] = useState<Prog>(null);
+  const [res, setRes] = useState<{ out: OutFile[]; before: number; after: number; recompressed: number; images: number } | null>(null);
+  const reset = () => { clear(); setRes(null); };
+
+  const run = async () => {
+    if (!file) return;
+    const label = mode === 'keep' ? 'Shrinking pictures' : 'Redrawing pages';
+    setProg({ done: 0, total: 1, label });
+    try {
+      const r = await compressPdf(file, { mode, level }, (done, total) => setProg({ done, total, label }));
+      setRes({ out: [{ name: `${baseName(file.name)}-compressed.pdf`, blob: r.blob }], before: r.before, after: r.after, recompressed: r.recompressed, images: r.images });
+      logActivity('pdf_tools', `Compressed ${file.name}: ${fmtBytes(r.before)} → ${fmtBytes(r.after)}`);
+    } catch (e) { toast.error('Could not compress this PDF', { description: errMsg(e) }); }
+    finally { setProg(null); }
+  };
+
+  if (res && file) {
+    const saved = Math.round((1 - res.after / res.before) * 100);
+    return <Results files={res.out} zipName="compressed.zip" onReset={reset} note={
+      saved >= 5
+        ? <p className="text-sm"><span className="font-bold text-ok">{saved}% smaller</span> <span className="text-muted">· {fmtBytes(res.before)} → {fmtBytes(res.after)}</span></p>
+        : <p className="text-sm text-warn">
+            This PDF is already compact ({fmtBytes(res.before)} → {fmtBytes(res.after)}).
+            {mode === 'keep' ? (res.images ? ' Its pictures could not be made smaller. Try "Scanned document" or a stronger level.' : ' It has no pictures to shrink — it is mostly text, which is already small.') : ' Try a stronger level.'} Keep the original.
+          </p>} />;
+  }
+  if (!file) return <FileDrop accept="application/pdf,.pdf" onFiles={choose} label="Choose a PDF to compress" />;
+  return (
+    <div className="grid gap-4">
+      <ChosenPdf file={file} pages={pages} onClear={reset} />
+      <p className="-mt-2 text-xs text-muted">Current size: {fmtBytes(file.size)}</p>
+      <Field label="Type of document">
+        <Segmented value={mode} onChange={setMode} className="flex-wrap" options={[{ value: 'keep', label: 'Normal (keep text sharp)' }, { value: 'scan', label: 'Scanned document (smallest)' }]} />
+      </Field>
+      <p className="-mt-2 text-xs text-muted">{mode === 'keep'
+        ? 'Shrinks the photos and scans inside the PDF. Text and lines are not touched, so they stay sharp and searchable.'
+        : 'Turns every page into a compressed picture. Best for scans and photos. Text can no longer be selected — use "Scan to text" afterwards if you need that.'}</p>
+      <Field label="Compression">
+        <Segmented value={level} onChange={setLevel} options={(Object.keys(LEVELS) as CompressLevel[]).map((k) => ({ value: k, label: LEVELS[k].label }))} />
+      </Field>
+      <p className="-mt-2 text-xs text-muted">{LEVELS[level].hint}</p>
+      {prog ? <Progress {...prog} /> : <div><Button variant="primary" disabled={pages === null} onClick={run}><Minimize2 />Compress PDF</Button></div>}
     </div>
   );
 }

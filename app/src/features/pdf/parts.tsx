@@ -77,11 +77,11 @@ export function FileList({ files, onChange, ordered = true }: { files: File[]; o
 
 /* ───────────── Progress ───────────── */
 
-export function Progress({ done, total, label }: { done: number; total: number; label: string }) {
+export function Progress({ done, total, label, rounded }: { done: number; total: number; label: string; rounded?: boolean }) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   return (
     <div className="grid gap-1.5">
-      <div className="flex justify-between text-xs font-semibold text-muted"><span>{label}</span><span>{done} / {total}</span></div>
+      <div className="flex justify-between text-xs font-semibold text-muted"><span>{label}</span><span>{rounded ? `${pct}%` : `${done} / ${total}`}</span></div>
       <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gold transition-all" style={{ width: `${pct}%` }} /></div>
     </div>
   );

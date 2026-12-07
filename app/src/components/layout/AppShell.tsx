@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { MessageSquare, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -10,13 +10,19 @@ import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
 import { cn, safeLocal } from '@/lib/utils';
 import { AppIcon, Logo } from '@/components/Logo';
-import { useProducts, useSettings } from '@/data/queries';
+import { useProducts, useProfiles, useSettings } from '@/data/queries';
 import { isLowStock } from '@/domain/stock';
 import { Button } from '@/components/ui';
 import { CommandPalette } from './CommandPalette';
 import { GlobalDialogs } from '@/features/products/GlobalDialogs';
 import { useLive } from '@/lib/realtime';
 import { useChat } from '@/data/chat';
+import { useMissedCalls } from '@/data/calls';
+import { toast } from 'sonner';
+import { UserAvatar } from '@/components/UserAvatar';
+import { ProfileDialog } from '@/features/profile/ProfileDialog';
+import { useMyRequests, usePendingRequests, type AccountRequest } from '@/data/account';
+import { clearCallNotifications, syncPush } from '@/lib/push';
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
@@ -37,7 +43,11 @@ function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; col
   const { open } = useUI();
   const Icon = item.icon;
   const { unreadTotal } = useChat();
-  const badge = item.key === 'chat' && unreadTotal > 0 ? <span className={cn('grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[10.5px] font-bold text-white', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span> : null;
+  const { data: missedCalls = 0 } = useMissedCalls();
+  const { isAdmin } = usePerms();
+  const { data: pending = [] } = usePendingRequests(isAdmin && item.key === 'users');
+  const count = item.key === 'chat' ? unreadTotal : item.key === 'calls' ? missedCalls : item.key === 'users' ? pending.length : 0;
+  const badge = count > 0 ? <span title={item.key === 'calls' ? `${count} missed call${count === 1 ? '' : 's'}` : item.key === 'users' ? `${count} waiting for approval` : undefined} className={cn('grid min-w-5 place-items-center rounded-full px-1.5 text-[10.5px] font-bold text-white', item.key === 'calls' ? 'bg-bad' : 'bg-gold', collapsed ? 'absolute start-8 top-0.5 min-w-4 px-1 text-[9px] ring-2 ring-navy' : 'ms-auto')}>{count > 99 ? '99+' : count}</span> : null;
   const cls = (active: boolean) => cn(
     'sb-item group relative z-[1] flex h-10 w-full items-center gap-3 rounded-[14px] px-[17px] text-[13.5px] font-medium transition-[background-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-gold-2/80',
     active ? 'bg-white/[.13] text-white shadow-[inset_0_1px_0_rgba(255,255,255,.28),0_1px_2px_rgba(0,0,0,.25)] ring-1 ring-white/15 [&_.sb-ico]:text-gold-2' : 'text-white/60 hover:text-white',
@@ -99,18 +109,17 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
 function SidebarUser() {
   const { profile } = useAuth();
   const { connected } = useLive();
-  const initials = (profile?.full_name || profile?.email || '?').split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+  const { openProfile } = useProfileDialog();
   return (
-    <div className="flex items-center gap-3 px-1.5">
-      <span className="relative grid size-10 shrink-0 place-items-center rounded-full border-2 border-white/50 bg-[#0b1830] text-[13px] font-bold text-gold-2">
-        {initials}
+    <button type="button" onClick={openProfile} title="My profile" className="flex w-full items-center gap-3 rounded-2xl px-1.5 py-1 text-start outline-none hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-gold-2/80">
+      <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-10 border-2 border-white/50 bg-[#0b1830] text-[13px] text-gold-2">
         <span className={cn('absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white', connected ? 'bg-ok' : 'bg-white/40')} title={connected ? 'Live sync on' : 'Live sync offline'} />
-      </span>
+      </UserAvatar>
       <span className="sb-fade min-w-0 leading-tight">
         <span className="block truncate text-[13.5px] font-semibold text-white">{profile?.full_name || profile?.username}</span>
         <span className="block truncate text-[11.5px] text-white/50 capitalize">{profile?.role}</span>
       </span>
-    </div>
+    </button>
   );
 }
 
@@ -118,12 +127,12 @@ function UserMenu() {
   const { profile, signOut } = useAuth();
   const { t, i18n } = useTranslation();
   const { dark, toggle } = useTheme();
-  const initials = (profile?.full_name || profile?.email || '?').split(/\s+/).map((s) => s[0]).join('').slice(0, 2).toUpperCase();
+  const { openProfile } = useProfileDialog();
   return (
     <DM.Root>
       <DM.Trigger asChild>
         <button className="flex items-center gap-2 rounded-xl p-1 pe-2 transition hover:bg-surface-2" aria-label="Account">
-          <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-gold-2 to-gold text-[12px] font-bold text-white">{initials}</span>
+          <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-8 rounded-lg bg-gradient-to-br from-gold-2 to-gold text-[12px] text-white" />
           <span className="hidden text-start leading-tight md:block">
             <span className="block max-w-[140px] truncate text-[13px] font-semibold text-ink">{profile?.full_name || profile?.username}</span>
             <span className="block text-[11px] text-muted capitalize">{profile?.role}</span>
@@ -138,6 +147,7 @@ function UserMenu() {
           </div>
           <DM.Separator className="my-1 h-px bg-line" />
           {[
+            { icon: UserRound, label: 'My profile', on: openProfile },
             { icon: dark ? Sun : Moon, label: dark ? 'Light mode' : 'Dark mode', on: toggle },
             { icon: Languages, label: t('common.language'), on: () => setLanguage(i18n.language === 'ar' ? 'en' : 'ar') },
             { icon: LogOut, label: t('common.signOut'), on: () => void signOut() },
@@ -159,6 +169,19 @@ function ChatButton() {
     <Button variant="ghost" size="icon" aria-label={`Team chat${unreadTotal ? `, ${unreadTotal} unread` : ''}`} className="relative" onClick={() => nav('/chat')}>
       <MessageSquare />
       {unreadTotal > 0 && <span className={cn('absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold text-white', mentionTotal ? 'bg-bad' : 'bg-gold')}>{unreadTotal > 99 ? '99+' : unreadTotal}</span>}
+    </Button>
+  );
+}
+
+/** Only shows when you have missed calls you haven't looked at (the sidebar badge isn't on phones). */
+function MissedCallsButton() {
+  const { data: missed = 0 } = useMissedCalls();
+  const nav = useNavigate();
+  if (!missed) return null;
+  return (
+    <Button variant="ghost" size="icon" aria-label={`${missed} missed call${missed === 1 ? '' : 's'}`} title="Missed calls" className="relative text-bad" onClick={() => nav('/calls')}>
+      <PhoneMissed />
+      <span className="absolute end-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-bad px-1 text-[9px] font-bold text-white">{missed > 99 ? '99+' : missed}</span>
     </Button>
   );
 }
@@ -202,13 +225,15 @@ function OnlineNow() {
   const { online, connected } = useLive();
   const { profile } = useAuth();
   const others = online.filter((u) => u.id !== profile?.id);
+  const { data: people = [] } = useProfiles();
+  const avatars = useMemo(() => new Map(people.map((p) => [p.id, p.avatar_url])), [people]);
   return (
     <DM.Root>
       <DM.Trigger asChild>
         <button className="hidden items-center gap-1.5 rounded-xl px-2 py-1.5 hover:bg-surface-2 md:flex" aria-label="Who is online" title={connected ? 'Live sync on' : 'Live sync offline'}>
           <span className={`size-2 rounded-full ${connected ? 'bg-ok shadow-[0_0_0_3px_var(--green-soft)]' : 'bg-line-strong'}`} />
           <span className="flex -space-x-1.5 rtl:space-x-reverse">
-            {others.slice(0, 3).map((u) => <span key={u.id} className="grid size-6 place-items-center rounded-full border-2 border-bg bg-info text-[9px] font-bold text-white">{u.name.split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase()}</span>)}
+            {others.slice(0, 3).map((u) => <UserAvatar key={u.id} name={u.name} url={avatars.get(u.id)} className="size-6 border-2 border-bg bg-info text-[9px] text-white" />)}
           </span>
           <span className="text-xs font-semibold text-muted">{connected ? (others.length ? `${others.length} online` : 'Live') : 'Offline'}</span>
         </button>
@@ -228,6 +253,51 @@ function OnlineNow() {
   );
 }
 
+const ProfileCtx = createContext<{ openProfile(): void }>({ openProfile: () => {} });
+const useProfileDialog = () => useContext(ProfileCtx);
+
+/**
+ * Notifications and account requests while the app is open: keeps this device's notifications pointed at whoever
+ * is signed in, clears "calling you" notifications once the app is on screen, follows notification taps without
+ * reloading (so a call isn't cut off), and tells you when an admin decides on your request.
+ */
+function useAccountBridge() {
+  const { profile, refreshProfile } = useAuth();
+  const { isAdmin } = usePerms();
+  const nav = useNavigate();
+  const uid = profile?.id;
+  useEffect(() => { if (uid) void syncPush(); }, [uid]);
+  useEffect(() => {
+    void clearCallNotifications();
+    const vis = () => { if (document.visibilityState === 'visible') void clearCallNotifications(); };
+    document.addEventListener('visibilitychange', vis);
+    const msg = (e: MessageEvent) => {
+      const d = e.data as { type?: string; url?: string } | null;
+      if (d?.type !== 'bims-open' || !d.url) return;
+      try { const u = new URL(d.url); if (u.origin === location.origin) nav(u.pathname + u.search); } catch { /* ignore */ }
+    };
+    navigator.serviceWorker?.addEventListener('message', msg);
+    return () => { document.removeEventListener('visibilitychange', vis); navigator.serviceWorker?.removeEventListener('message', msg); };
+  }, [nav]);
+  usePendingRequests(isAdmin, true);
+  const { data: mine } = useMyRequests(uid, true);
+  const seen = useRef<Map<string, AccountRequest['status']> | null>(null);
+  useEffect(() => {
+    if (!mine) return;
+    const prev = seen.current;
+    seen.current = new Map(mine.map((r) => [r.id, r.status]));
+    if (!prev) return;
+    for (const r of mine) {
+      const was = prev.get(r.id);
+      if (!was || was === r.status || was !== 'pending') continue;
+      const what = r.kind === 'email' ? 'email change' : 'password change';
+      if (r.status === 'done' && r.kind === 'email') { toast.success('Your email was changed', { description: `Sign in with ${r.new_email} from now on.` }); void refreshProfile(); }
+      else if (r.status === 'approved') toast.success('Password change approved', { description: 'Open My profile to choose your new password.', action: { label: 'Open', onClick: () => nav('?profile=1') } });
+      else if (r.status === 'rejected') toast.error(`Your ${what} was not approved`, { description: r.admin_note || undefined });
+    }
+  }, [mine, refreshProfile, nav]);
+}
+
 const MOBILE_TABS = [
   { to: '/', key: 'home', icon: LayoutDashboard },
   { to: '/products', key: 'inventory', icon: Package },
@@ -242,6 +312,12 @@ export function AppShell() {
   const { setPaletteOpen, open } = useUI();
   const loc = useLocation();
   const [collapsed, setCollapsed] = useState(() => safeLocal('bims_sidebar_collapsed') === '1');
+  const [params, setParams] = useSearchParams();
+  const profileOpen = params.get('profile') === '1';
+  const openProfile = useCallback(() => setParams((p) => { const n = new URLSearchParams(p); n.set('profile', '1'); return n; }), [setParams]);
+  const closeProfile = useCallback(() => setParams((p) => { const n = new URLSearchParams(p); n.delete('profile'); return n; }, { replace: true }), [setParams]);
+  const profileCtx = useMemo(() => ({ openProfile }), [openProfile]);
+  useAccountBridge();
 
   useEffect(() => { setActivityUser(profile); }, [profile]);
   useEffect(() => { safeLocal('bims_sidebar_collapsed', collapsed ? '1' : '0'); }, [collapsed]);
@@ -255,6 +331,7 @@ export function AppShell() {
   if (isPrint) return <Outlet />;
 
   return (
+    <ProfileCtx.Provider value={profileCtx}>
     <div className="min-h-dvh">
       {/* Desktop sidebar: a floating glass pane */}
       <aside className={cn('fixed inset-y-3 start-3 z-30 hidden lg:block transition-[width] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'sb-closed w-[76px]' : 'sb-open w-[256px]')}>
@@ -284,6 +361,7 @@ export function AppShell() {
             <OnlineNow />
             <Button variant="ghost" size="icon" aria-label="Scan barcode" title="Scan a QR label or barcode" onClick={() => open({ kind: 'scan' })}><ScanLine /></Button>
             {perms.canEdit && <Button variant="primary" size="sm" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Product</Button>}
+            <MissedCallsButton />
             <ChatButton />
             <Notifications />
             <UserMenu />
@@ -312,7 +390,9 @@ export function AppShell() {
 
       <CommandPalette />
       <GlobalDialogs />
+      <ProfileDialog open={profileOpen} onClose={closeProfile} />
     </div>
+    </ProfileCtx.Provider>
   );
 }
 

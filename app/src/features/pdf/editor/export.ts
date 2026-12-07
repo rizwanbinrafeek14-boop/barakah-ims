@@ -8,6 +8,7 @@ import {
   BASELINE, LINE_HEIGHT, cssFont, hexToRgb01, isRtl, isWinAnsi, measureText, toPdf,
   type Ann, type FontKey, type PageGeom, type TextAnn,
 } from './model';
+import { isolatePage } from '../pdf-core';
 
 const STD: Record<FontKey, [StandardFonts, StandardFonts]> = {
   helv: [StandardFonts.Helvetica, StandardFonts.HelveticaBold],
@@ -68,9 +69,11 @@ export async function exportAnnotations(file: File, anns: Ann[]): Promise<Blob> 
     return images.get(src)!;
   };
 
+  const isolated = new Set<number>();
   for (const a of anns) {
     const page = pages[a.page];
     if (!page) continue;
+    if (!isolated.has(a.page)) { isolatePage(doc, page); isolated.add(a.page); }
     const g = geomOf(page);
     const rot = degrees(g.rotate);
 
