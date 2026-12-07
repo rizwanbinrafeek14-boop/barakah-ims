@@ -46,7 +46,7 @@ function StockStrip({ p, highlight }: { p: Product; highlight?: CompanyCode[] })
       {COMPANIES.map((co) => (
         <div key={co} className={`rounded-xl border px-3 py-2 ${highlight?.includes(co) ? 'border-gold bg-gold-soft' : 'border-line bg-surface-2'}`}>
           <p className="text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
-          <p className="text-lg font-extrabold text-ink tabular">{qtyOf(p, co)}</p>
+          <p className="text-lg font-semibold text-ink tabular">{qtyOf(p, co)}</p>
         </div>
       ))}
     </div>
@@ -84,7 +84,7 @@ export function StockUpdateDialog({ open, onClose, product }: { open: boolean; o
           const diff = (parseInt(q[co]) || 0) - qtyOf(product, co);
           return (
             <Field key={co} label={COMPANY_NAMES[co]} hint={diff ? <span className={diff > 0 ? 'text-ok' : 'text-bad'}>{diff > 0 ? '+' : ''}{diff}</span> : `now ${qtyOf(product, co)}`}>
-              <Input type="number" min="0" inputMode="numeric" value={q[co]} onChange={(e) => setQ({ ...q, [co]: e.target.value })} className="text-center text-lg font-bold tabular" />
+              <Input type="number" min="0" inputMode="numeric" value={q[co]} onChange={(e) => setQ({ ...q, [co]: e.target.value })} className="text-center text-lg font-semibold tabular" />
             </Field>
           );
         })}

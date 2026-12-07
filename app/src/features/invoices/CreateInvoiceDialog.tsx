@@ -84,7 +84,7 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
           )}
           {shortages.length > 0 && (
             <div className="mt-2 rounded-lg bg-bad-soft p-2 text-xs text-bad">
-              <p className="flex items-center gap-1 font-bold"><TriangleAlert className="size-3.5" />Not enough stock at {COMPANY_NAMES[co]}</p>
+              <p className="flex items-center gap-1 font-semibold"><TriangleAlert className="size-3.5" />Not enough stock at {COMPANY_NAMES[co]}</p>
               {shortages.map((x) => <p key={x.l.desc}>{x.l.desc}: need {x.l.qty}, have {x.have}</p>)}
             </div>
           )}

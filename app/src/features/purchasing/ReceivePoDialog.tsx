@@ -56,7 +56,7 @@ export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(
           return (
             <div key={l.id} className="flex items-center gap-3 p-3">
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-ink">{l.product_name || p?.name || 'Product'}</p><p className="text-xs text-muted">Ordered {l.qty_ordered} · received {l.qty_received || 0} · <b>{remaining} remaining</b></p></div>
-              <Input type="number" min="0" max={remaining} disabled={!remaining || !l.product_id} value={qty[l.id!] ?? ''} onChange={(e) => setQty({ ...qty, [l.id!]: e.target.value })} className="w-24 text-center font-bold tabular" aria-label="Received qty" />
+              <Input type="number" min="0" max={remaining} disabled={!remaining || !l.product_id} value={qty[l.id!] ?? ''} onChange={(e) => setQty({ ...qty, [l.id!]: e.target.value })} className="w-24 text-center font-semibold tabular" aria-label="Received qty" />
             </div>
           );
         })}

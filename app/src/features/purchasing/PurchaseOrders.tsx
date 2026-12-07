@@ -63,7 +63,7 @@ export default function PurchaseOrders() {
     return (
       <DM.Root>
         <DM.Trigger asChild><Button size="icon-sm" variant="ghost" aria-label="Actions"><MoreHorizontal /></Button></DM.Trigger>
-        <DM.Portal><DM.Content align="end" sideOffset={4} className="z-50 min-w-[190px] rounded-xl border border-line bg-surface p-1.5 shadow-pop animate-fade-up">
+        <DM.Portal><DM.Content align="end" sideOffset={4} className="z-50 min-w-[190px] rounded-xl border border-line bg-surface p-1.5 shadow-pop">
           {items.filter((i) => i.show).map((i) => <DM.Item key={i.label} onSelect={i.on} className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none data-[highlighted]:bg-surface-2 ${i.danger ? 'text-bad' : 'text-ink-2'}`}><i.icon className="size-4" />{i.label}</DM.Item>)}
         </DM.Content></DM.Portal>
       </DM.Root>
@@ -97,7 +97,7 @@ export default function PurchaseOrders() {
                         <Td>
                           <div className="flex items-center gap-2"><div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-ok" style={{ width: `${ord ? Math.min(100, (rec / ord) * 100) : 0}%` }} /></div><span className="text-xs text-muted tabular">{rec}/{ord}</span></div>
                         </Td>
-                        <Td className="font-bold tabular">{formatSAR(poTotal(po))}</Td>
+                        <Td className="font-semibold tabular">{formatSAR(poTotal(po))}</Td>
                         <Td><PoStatusBadge status={po.status} /></Td>
                         <Td className="text-end whitespace-nowrap">
                           {(po.status === 'pending' || po.status === 'partial') && <Button size="sm" variant="success" className="me-1" onClick={() => setReceiving(po)}><PackageCheck />Receive</Button>}

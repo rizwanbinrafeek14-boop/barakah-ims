@@ -54,7 +54,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
   return (
     <div className={cn('flex flex-col items-center justify-center gap-2 px-6 py-14 text-center', className)}>
       {Icon && <span className="mb-1 grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted"><Icon className="size-6" /></span>}
-      <p className="text-[15px] font-bold text-ink">{title}</p>
+      <p className="text-[15px] font-semibold text-ink">{title}</p>
       {description && <p className="max-w-sm text-sm text-muted">{description}</p>}
       {action && <div className="mt-3">{action}</div>}
     </div>
@@ -98,7 +98,7 @@ export function Table({ head, children, className }: { head: ReactNode[]; childr
       <table className="w-full min-w-[640px] text-sm">
         <thead>
           <tr className="border-b border-line bg-surface-2/60 text-start">
-            {head.map((h, i) => <th key={i} className="px-4 py-2.5 text-start text-[11px] font-bold tracking-wider whitespace-nowrap text-muted uppercase">{h}</th>)}
+            {head.map((h, i) => <th key={i} className="px-4 py-2.5 text-start text-xs font-medium whitespace-nowrap text-muted">{h}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-line">{children}</tbody>

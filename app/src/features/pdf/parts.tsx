@@ -82,7 +82,7 @@ export function Progress({ done, total, label, rounded }: { done: number; total:
   return (
     <div className="grid gap-1.5">
       <div className="flex justify-between text-xs font-semibold text-muted"><span>{label}</span><span>{rounded ? `${pct}%` : `${done} / ${total}`}</span></div>
-      <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gold transition-all" style={{ width: `${pct}%` }} /></div>
+      <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${pct}%` }} /></div>
     </div>
   );
 }

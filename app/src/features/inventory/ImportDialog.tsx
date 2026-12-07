@@ -113,7 +113,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-line-strong p-10 text-center hover:border-gold hover:bg-gold-soft/30"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void read(f); }}>
           <UploadCloud className="size-10 text-gold" />
-          <span className="text-[15px] font-bold text-ink">Drop an Excel or CSV file here</span>
+          <span className="text-[15px] font-semibold text-ink">Drop an Excel or CSV file here</span>
           <span className="text-sm text-muted">or click to browse · .xlsx, .xls, .csv</span>
           {file && <Badge tone="info"><FileSpreadsheet className="size-3" />{file.name}</Badge>}
           {err && <p className="max-w-md text-sm text-bad">{err}</p>}
@@ -134,7 +134,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
           </div>
           <div className="max-h-[48vh] overflow-auto rounded-xl border border-line">
             <table className="w-full min-w-[900px] text-[13px]">
-              <thead className="sticky top-0 bg-surface-2 text-[11px] font-bold tracking-wider text-muted uppercase">
+              <thead className="sticky top-0 bg-surface-2 text-xs font-medium text-muted">
                 <tr>{['', 'Name', 'Code', 'Size', 'Material', 'Category', 'Sub-type', 'Qty', 'Unit'].map((h) => <th key={h} className="px-2 py-2 text-start">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-line">

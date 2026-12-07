@@ -89,7 +89,7 @@ export function PoEditor({ open, onClose, po }: { open: boolean; onClose(): void
           <Field label="Supplier reference"><Input value={h.reference} onChange={(e) => setH({ ...h, reference: e.target.value })} placeholder="Quote / invoice no." /></Field>
         </div>
         <div className="rounded-2xl border border-line">
-          <p className="border-b border-line bg-surface-2/60 px-3 py-2 text-[11px] font-bold tracking-wider text-muted uppercase">Items</p>
+          <p className="border-b border-line bg-surface-2/60 px-3 py-2 text-xs font-medium text-muted">Items</p>
           <div className="divide-y divide-line">
             {lines.map((l, i) => {
               const lp = l.product_id ? lastPrice(l.product_id) : undefined;

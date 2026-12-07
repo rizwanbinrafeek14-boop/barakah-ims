@@ -8,7 +8,7 @@ export function UserAvatar({ name, url, className, children }: { name?: string |
   const [broken, setBroken] = useState<string | null>(null);
   const show = url && broken !== url;
   return (
-    <span className={cn('relative grid shrink-0 place-items-center rounded-full font-bold select-none', className)}>
+    <span className={cn('relative grid shrink-0 place-items-center rounded-full font-semibold select-none', className)}>
       {show ? <img src={url} alt="" loading="lazy" draggable={false} onError={() => setBroken(url)} className="absolute inset-0 size-full rounded-[inherit] object-cover" /> : initialsOf(name)}
       {children}
     </span>

@@ -75,7 +75,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
             {COMPANIES.map((co) => (
               <div key={co} className="rounded-xl border border-line bg-surface-2 px-3 py-2">
                 <p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
-                <p className="text-xl font-extrabold text-ink tabular">{qtyOf(p, co)}</p>
+                <p className="text-xl font-semibold text-ink tabular">{qtyOf(p, co)}</p>
               </div>
             ))}
           </div>
@@ -85,7 +85,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
 
       {perms.isAdmin && (
         <section className="mt-6">
-          <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-ink"><Truck className="size-4 text-gold" />Suppliers for this product</h4>
+          <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink"><Truck className="size-4 text-gold" />Suppliers for this product</h4>
           {sp.isError ? <p className="text-xs text-muted">Suppliers aren't set up yet (Settings → Database setup).</p>
             : sources.length === 0 ? <p className="text-xs text-muted">No supplier linked yet. Receiving a PO links its supplier automatically.</p> : (
               <div className="divide-y divide-line rounded-xl border border-line">
@@ -103,7 +103,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
 
       {pdocs.length > 0 && (
         <section className="mt-6">
-          <h4 className="mb-2 text-sm font-bold text-ink">Documents</h4>
+          <h4 className="mb-2 text-sm font-semibold text-ink">Documents</h4>
           <div className="grid gap-2 sm:grid-cols-2">
             {pdocs.map((d) => (
               <a key={d.id} href={d.file_url} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-xl border border-line px-3 py-2 text-sm hover:bg-surface-2">
@@ -115,7 +115,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
       )}
 
       <section className="mt-6">
-        <h4 className="mb-2 text-sm font-bold text-ink">Recent movements</h4>
+        <h4 className="mb-2 text-sm font-semibold text-ink">Recent movements</h4>
         {recent.length === 0 ? <p className="text-xs text-muted">No movements in the last year.</p> : (
           <div className="divide-y divide-line rounded-xl border border-line">
             {recent.map((m) => {
@@ -124,7 +124,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
                 <div key={m.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <span className={`grid size-7 place-items-center rounded-lg ${d >= 0 ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad'}`}>{d >= 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span>
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink capitalize">{m.type} · {COMPANY_NAMES[m.company] || m.company}</span><span className="block truncate text-xs text-muted">{m.reference || m.notes || '—'}</span></span>
-                  <span className={`font-bold tabular ${d >= 0 ? 'text-ok' : 'text-bad'}`}>{d >= 0 ? '+' : '−'}{movementQty(m)}</span>
+                  <span className={`font-semibold tabular ${d >= 0 ? 'text-ok' : 'text-bad'}`}>{d >= 0 ? '+' : '−'}{movementQty(m)}</span>
                   <span className="hidden w-20 text-end text-xs text-muted sm:block" title={fmtDate(m.created_at)}>{relTime(m.created_at)}</span>
                 </div>
               );

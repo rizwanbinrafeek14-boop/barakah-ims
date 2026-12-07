@@ -27,14 +27,12 @@ export function Login() {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-navy p-12 text-white lg:flex lg:flex-col">
-        <div className="pointer-events-none absolute -end-40 -top-40 size-[520px] rounded-full bg-gold/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-48 -start-24 size-[420px] rounded-full bg-blue-500/10 blur-3xl" />
         <div className="relative">
           <Logo variant="white" mark={false} className="h-24 w-auto" />
-          <p className="mt-3 text-xs font-semibold tracking-[0.18em] text-white/50 uppercase">Barakah Group · Inventory Management System</p>
+          <p className="mt-3 text-sm text-white/50">Barakah Group · Inventory management system</p>
         </div>
         <div className="relative mt-auto max-w-lg">
-          <h2 className="text-4xl leading-tight font-extrabold tracking-tight">Every valve, fitting and flange — <span className="text-gold-2">accounted for.</span></h2>
+          <h2 className="text-4xl leading-tight font-medium tracking-tight">Every valve, fitting and flange, <span className="text-gold-2">accounted for</span></h2>
           <p className="mt-4 text-[15px] leading-relaxed text-white/60">{t('login.tagline')}</p>
           <div className="mt-10 grid grid-cols-3 gap-3">
             {[{ i: Boxes, l: 'Live stock across 3 companies' }, { i: FileText, l: 'Quotations, POs & delivery notes' }, { i: ShieldCheck, l: 'Role-based access' }].map(({ i: I, l }) => (
@@ -51,7 +49,7 @@ export function Login() {
         </div>
         <form onSubmit={submit} className="m-auto w-full max-w-sm animate-fade-up">
           <Logo className="mb-8 h-10 w-auto lg:hidden" />
-          <h1 className="text-3xl font-extrabold tracking-tight text-ink">{t('login.title')}</h1>
+          <h1 className="text-3xl font-medium text-ink">{t('login.title')}</h1>
           <p className="mt-1.5 text-sm text-muted">{t('login.subtitle')}</p>
           <div className="mt-8 grid gap-4">
             <Field label={t('login.email')}><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@barakahgroup.com" className="h-11" autoFocus /></Field>

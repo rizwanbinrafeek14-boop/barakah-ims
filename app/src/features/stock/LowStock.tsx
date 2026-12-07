@@ -37,7 +37,7 @@ export default function LowStock() {
                 <tr key={p.id} className="hover:bg-surface-2/60">
                   <Td><button className="flex items-center gap-3 text-start" onClick={() => open({ kind: 'product-detail', id: p.id })}><ProductThumb url={p.photo_url} className="size-9" /><span className="min-w-0"><span className="block max-w-[320px] truncate font-semibold text-ink">{p.name}</span><span className="font-mono text-xs text-muted">{p.code || '—'}</span></span></button></Td>
                   {COMPANIES.map((c) => { const n = qtyOf(p, c); return <Td key={c}><Badge tone={n === 0 ? 'bad' : n < 5 ? 'warn' : 'neutral'} className="tabular">{n}</Badge></Td>; })}
-                  <Td className="font-bold tabular">{totalQty(p)}</Td>
+                  <Td className="font-semibold tabular">{totalQty(p)}</Td>
                   <Td className={cn('tabular', p.min_qty && totalQty(p) < p.min_qty ? 'font-semibold text-bad' : 'text-muted')}>{p.min_qty ?? '—'}</Td>
                   <Td className="text-end">{perms.canEdit && <Button size="sm" onClick={() => open({ kind: 'stock-update', id: p.id })}><Boxes />Restock</Button>}</Td>
                 </tr>

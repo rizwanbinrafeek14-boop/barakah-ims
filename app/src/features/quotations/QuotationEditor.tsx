@@ -134,7 +134,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
         </div>
 
         <div className="rounded-2xl border border-line">
-          <div className="hidden grid-cols-[minmax(0,1fr)_80px_96px_110px_110px_36px] gap-2 border-b border-line bg-surface-2/60 px-3 py-2 text-[11px] font-bold tracking-wider text-muted uppercase md:grid">
+          <div className="hidden grid-cols-[minmax(0,1fr)_80px_96px_110px_110px_36px] gap-2 border-b border-line bg-surface-2/60 px-3 py-2 text-xs font-medium text-muted md:grid">
             <span>Item</span><span>Qty</span><span>Unit</span><span>Unit price</span><span className="text-end">Line total</span><span />
           </div>
           <div className="divide-y divide-line">
@@ -149,7 +149,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
                 <Input type="number" min="0" step="any" aria-label="Qty" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className="tabular" />
                 <Select aria-label="Unit" value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</Select>
                 <Input type="number" min="0" step="0.01" aria-label="Unit price" placeholder="0.00" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} className="tabular" />
-                <p className="text-end text-sm font-bold text-ink tabular">{formatSAR(lineTotal(l))}</p>
+                <p className="text-end text-sm font-semibold text-ink tabular">{formatSAR(lineTotal(l))}</p>
                 <Button size="icon-sm" variant="ghost" aria-label="Remove line" disabled={lines.length === 1} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 /></Button>
               </div>
             ))}
@@ -159,7 +159,7 @@ export function QuotationEditor({ open, onClose, quotation, prefill }: { open: b
             <dl className="grid min-w-[240px] grid-cols-2 gap-x-6 gap-y-1 text-sm">
               <dt className="text-muted">Subtotal</dt><dd className="text-end font-semibold tabular">{formatSAR(t.subtotal)}</dd>
               <dt className="text-muted">VAT {vatRate}%</dt><dd className="text-end font-semibold tabular">{formatSAR(t.vat)}</dd>
-              <dt className="font-bold text-ink">Total</dt><dd className="text-end text-base font-extrabold text-ink tabular">{formatSAR(t.total)}</dd>
+              <dt className="font-semibold text-ink">Total</dt><dd className="text-end text-base font-semibold text-ink tabular">{formatSAR(t.total)}</dd>
             </dl>
           </div>
         </div>

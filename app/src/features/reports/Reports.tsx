@@ -105,8 +105,8 @@ export default function Reports() {
           <div className="divide-y divide-line">
             {top.map(([id, n], i) => (
               <div key={id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                <span className="grid size-6 place-items-center rounded-md bg-gold-soft text-[11px] font-bold text-gold-ink">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate font-medium text-ink">{pmap.get(id)?.name || 'Deleted product'}</span><span className="font-bold tabular">{n}</span>
+                <span className="grid size-6 place-items-center rounded-md bg-gold-soft text-[11px] font-semibold text-gold-ink">{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-ink">{pmap.get(id)?.name || 'Deleted product'}</span><span className="font-semibold tabular">{n}</span>
               </div>
             ))}
             {!top.length && <p className="px-5 py-8 text-center text-sm text-muted">No outgoing stock this month</p>}
@@ -130,7 +130,7 @@ export default function Reports() {
           <CardHeader title="Movement log" subtitle={`${inMonth.length} entries`} />
           <div className="max-h-[320px] overflow-y-auto">
             <Table head={['Date', 'Product', 'Qty']} className="[&_table]:min-w-0">
-              {inMonth.slice(0, 200).map((m) => { const d = movementDelta(m); return <tr key={m.id}><Td className="text-xs text-muted">{fmtDate(m.created_at, { day: '2-digit', month: 'short' })}</Td><Td className="max-w-[180px] truncate text-[13px]">{pmap.get(m.product_id)?.name || '—'}</Td><Td className={`font-bold tabular ${d > 0 ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}{movementQty(m)}</Td></tr>; })}
+              {inMonth.slice(0, 200).map((m) => { const d = movementDelta(m); return <tr key={m.id}><Td className="text-xs text-muted">{fmtDate(m.created_at, { day: '2-digit', month: 'short' })}</Td><Td className="max-w-[180px] truncate text-[13px]">{pmap.get(m.product_id)?.name || '—'}</Td><Td className={`font-semibold tabular ${d > 0 ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}{movementQty(m)}</Td></tr>; })}
             </Table>
           </div>
         </Card>

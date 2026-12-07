@@ -208,7 +208,7 @@ export function LibraryPicker({ open, onClose, onPick }: { open: boolean; onClos
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {list.slice(0, 200).map((p) => (
             <button key={p.id} onClick={() => onPick(p.file_url)} className="group overflow-hidden rounded-xl border border-line bg-surface-2 text-start hover:border-gold">
-              <img src={p.file_url} alt={p.name} loading="lazy" className="aspect-square w-full object-cover transition group-hover:scale-105" />
+              <img src={p.file_url} alt={p.name} loading="lazy" className="aspect-square w-full object-cover transition-opacity group-hover:opacity-90" />
               <span className="block truncate px-2 py-1 text-[11px] text-ink-2">{p.name}</span>
             </button>
           ))}
