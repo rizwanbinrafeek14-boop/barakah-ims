@@ -111,7 +111,7 @@ describe('status + companies', () => {
   });
 });
 
-import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree, subtypeMismatches } from './importGuess';
+import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree, productIssues } from './importGuess';
 describe('excel import heuristics', () => {
   it('finds header row below a title', () => {
     const rows = [['STOCK REPORT 2026'], [], ['S.No', 'Item Code', 'Description', 'Size', 'Qty', 'UOM']];
@@ -130,42 +130,44 @@ describe('excel import heuristics', () => {
     expect(guessSubtype('CS Pipe Steel Sch40', 'Fittings')).toBe(null); // "steel" is not a Tee
     expect(guessSubtype('CS Equal Tees 2"', 'Fittings')).toBe('Tee');
   });
-  it('finds products filed under the wrong sub-type', () => {
-    const p = (name: string, sub_type: string | null, category = 'Fittings') => ({ name, sub_type, category });
-    const r = subtypeMismatches([
+  it('finds products filed under the wrong material, category or sub-type', () => {
+    const p = (name: string, sub_type: string | null, category = 'Fittings', material: string | null = 'CS') => ({ name, sub_type, category, material });
+    const r = productIssues([
       p('CS CON RED S/80 BW ASTM A234 WPB 1 1/2"X1 1/4"', 'Elbow'),
       p('CS ELBOW 90° LR S/40 BW A234 WPB 3"', 'Elbow'),
       p('CS ELBOW 90° LR S/40 BW A234 WPB 4"', 'elbow '),
       p('Mystery part', 'Elbow'),
       p('CS Tee 2"', null),
+      p('SS316 BALL VALVE 2"', 'Ball Valve', 'Fittings', 'CS'),
+      p('CS SOCKET WELD ELBOW 3000#', 'Elbow', 'Forged Steel Fittings'), // overlapping category: fine
+      p('CS ELBOW 90° LR 2"', 'Long Radius Elbow'), // more specific sub-type: fine
+      p('CS SCREWED ELBOW 1"', 'Elbow'), // "screwed" is not a screw
+      p('PRESSURE GAUGE 0-10 BAR', 'Pressure Gauge', 'Instruments', null),
     ]);
-    expect(r.map((x) => [x.p.name.slice(0, 10), x.suggested])).toEqual([['CS CON RED', 'Con Red'], ['CS Tee 2"', 'Tee']]);
+    expect(r.map((x) => [x.p.name.slice(0, 10), x.fix])).toEqual([
+      ['CS CON RED', { sub_type: 'Con Red' }],
+      ['CS Tee 2"', { sub_type: 'Tee' }],
+      ['SS316 BALL', { material: 'SS', category: 'Valves' }],
+    ]);
   });
-  it('knows reducer tees and leaves more specific saved sub-types alone', () => {
-    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
+  it('knows reducer tees', () => {
     expect(guessSubtype('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Fittings')).toBe('Reducer Tee');
     expect(guessSubtype('CS Reducing Tee 4"x2"', 'Fittings')).toBe('Reducer Tee');
     expect(guessSubtype('CS EQUAL TEE 2"', 'Fittings')).toBe('Tee');
-    const r = subtypeMismatches([
-      p('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Reducer Tee'),
-      p('CS ELBOW 90° LR 2"', 'Long Radius Elbow'),
-      p('CS RED TEE 4"X2"', 'Tee'),
-      p('CS TEE 2"', 'Elbow'),
-    ]);
-    expect(r.map((x) => [x.p.name, x.suggested, x.rename])).toEqual([['CS RED TEE 4"X2"', 'Reducer Tee', null], ['CS TEE 2"', 'Tee', null]]);
+    expect(productIssues([{ name: 'CS RED TEE 5"X2 1/2"', sub_type: 'Reducer Tee', category: 'Fittings', material: 'CS' }])).toEqual([]);
   });
   it('treats CONC RED / CONCENTRIC REDUCER as Con Red and suggests the standard name', () => {
-    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
-    const r = subtypeMismatches([
+    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings', material: 'CS' });
+    const r = productIssues([
       p('CS CONCENTRIC REDUCER S/40 BW 2"X1"', 'Con Red'),
       p('CS CONC RED S/40 BW 3"X2"', 'Elbow'),
       p('CS Eccentric Reducer 4"x3"', null),
       p('CS CON RED S/40 BW 2"X1"', 'Con Red'),
     ]);
-    expect(r.map((x) => [x.suggested, x.wrongSub, x.rename])).toEqual([
-      ['Con Red', false, 'CS CON RED S/40 BW 2"X1"'],
-      ['Con Red', true, 'CS CON RED S/40 BW 3"X2"'],
-      ['Ecc Red', true, 'CS Ecc Red 4"x3"'],
+    expect(r.map((x) => x.fix)).toEqual([
+      { name: 'CS CON RED S/40 BW 2"X1"' },
+      { sub_type: 'Con Red', name: 'CS CON RED S/40 BW 3"X2"' },
+      { sub_type: 'Ecc Red', name: 'CS Ecc Red 4"x3"' },
     ]);
   });
   it('parses quantities and splits evenly', () => {
