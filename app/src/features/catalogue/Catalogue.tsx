@@ -58,7 +58,7 @@ function Home() {
   return (
     <div>
       <PageHeader title="Catalogue" subtitle="Browse by material, then category and sub-type" />
-      <FindBar products={products} value={EMPTY_FIND} onSearch={(q) => nav(`/products?${new URLSearchParams(findToParams(q))}`)} />
+      <FindBar products={products} value={EMPTY_FIND} live={false} onSearch={(q) => nav(`/products?${new URLSearchParams(findToParams(q))}`)} />
       <h2 className="mb-3 text-xs font-medium text-muted">Materials</h2>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">{materials.map((t) => <Tile key={t.key} t={t} />)}</div>
       <h2 className="mt-7 mb-3 text-xs font-medium text-muted">Product groups</h2>

@@ -35,11 +35,12 @@ describe('find by', () => {
 
   it('matches by one way at a time, plus category', () => {
     const elbow = p('CS ELBOW 90° LR S/40 BW ASTM A234 WPB 3"');
-    expect(matchesFind(elbow, { ...EMPTY_FIND, by: 'size', size: '3"' })).toBe(true);
-    expect(matchesFind(elbow, { ...EMPTY_FIND, by: 'size', size: '2"' })).toBe(false);
-    expect(matchesFind(elbow, { ...EMPTY_FIND, by: 'standard', standard: 'ASTM A234 WPB' })).toBe(true);
-    expect(matchesFind(elbow, { ...EMPTY_FIND, by: 'material', material: 'SS' })).toBe(false);
-    expect(matchesFind(elbow, { ...EMPTY_FIND, text: 'elbow lr', size: '2"' })).toBe(true); // other tabs' values don't apply
+    expect(matchesFind(elbow, { ...EMPTY_FIND, size: '3"' })).toBe(true);
+    expect(matchesFind(elbow, { ...EMPTY_FIND, size: '2"' })).toBe(false);
+    expect(matchesFind(elbow, { ...EMPTY_FIND, standard: 'ASTM A234 WPB' })).toBe(true);
+    expect(matchesFind(elbow, { ...EMPTY_FIND, material: 'SS' })).toBe(false);
+    expect(matchesFind(elbow, { ...EMPTY_FIND, text: 'elbow lr', size: '3"' })).toBe(true); // filters combine
+    expect(matchesFind(elbow, { ...EMPTY_FIND, text: 'elbow lr', size: '2"' })).toBe(false);
     expect(matchesFind(elbow, { ...EMPTY_FIND, category: 'Valves' })).toBe(false);
   });
 
@@ -51,9 +52,9 @@ describe('find by', () => {
   });
 
   it('round-trips through the URL and reads old links', () => {
-    const f = { ...EMPTY_FIND, by: 'size' as const, size: '1 1/2"', category: 'Fittings' };
+    const f = { ...EMPTY_FIND, size: '1 1/2"', category: 'Fittings' };
     expect(findFromParams(new URLSearchParams(findToParams(f)))).toEqual(f);
     expect(findFromParams(new URLSearchParams('q=elbow&category=Valves'))).toEqual({ ...EMPTY_FIND, text: 'elbow', category: 'Valves' });
-    expect(findFromParams(new URLSearchParams('material=SS')).by).toBe('material');
+    expect(findFromParams(new URLSearchParams('material=SS&q=valve')).material).toBe('SS');
   });
 });
