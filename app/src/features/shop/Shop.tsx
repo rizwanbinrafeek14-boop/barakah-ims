@@ -80,11 +80,11 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   const active = f.materials.length + f.brands.length + f.sizes.length;
 
   const filters = (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <FacetList title="Material" rows={facetCounts(items, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
       <FacetList title="Brand" rows={facetCounts(items, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
-      <FacetList title="Size" rows={facetCounts(items, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
-      {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
+      <FacetList title="Size" rows={facetCounts(items, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} />
+      {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="col-span-full justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
     </div>
   );
 
@@ -99,16 +99,14 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">{filters}</aside>
-        <details className="rounded-2xl border border-line bg-surface p-4 lg:hidden">
-          <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink"><SlidersHorizontal className="size-4 text-muted" />Filters{active > 0 && <span className="text-muted tabular">· {active}</span>}</summary>
-          <div className="mt-4">{filters}</div>
-        </details>
-
-        <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
+      <div>
+        <div>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <p className="me-auto text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
+            <details className="relative">
+              <summary className={cn('flex h-9 cursor-pointer list-none items-center gap-2 rounded-full border px-4 text-sm [&::-webkit-details-marker]:hidden', active ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}><SlidersHorizontal className="size-4" />Filters{active > 0 && <span className="tabular">· {active}</span>}</summary>
+              <div className="absolute end-0 z-30 mt-2 w-[min(92vw,640px)] rounded-2xl border border-line bg-surface p-4 shadow-xl [&>div]:sm:grid-cols-3">{filters}</div>
+            </details>
             <Segmented value={sort} onChange={setSort} options={[{ value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name A–Z' }, { value: 'price', label: 'Price: low to high' }]} />
           </div>
 
@@ -140,12 +138,12 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   );
 }
 
-function FacetList({ title, rows, selected, onToggle, label, scroll }: { title: string; rows: [string, number][]; selected: string[]; onToggle(v: string): void; label?(v: string): ReactNode; scroll?: boolean }) {
+function FacetList({ title, rows, selected, onToggle, label }: { title: string; rows: [string, number][]; selected: string[]; onToggle(v: string): void; label?(v: string): ReactNode }) {
   if (!rows.length) return null;
   return (
     <section>
       <h2 className="mb-2 text-sm font-medium text-ink">{title}</h2>
-      <div className={cn('grid gap-1', scroll && 'max-h-72 overflow-y-auto pe-1')}>
+      <div className="grid max-h-60 gap-1 overflow-y-auto pe-1">
         {rows.map(([v, n]) => (
           <div key={v} className="flex h-8 items-center justify-between gap-2">
             <Checkbox checked={selected.includes(v)} onChange={() => onToggle(v)} label={<span className="truncate text-ink-2">{label ? label(v) : v}</span>} className="min-w-0" />
@@ -178,27 +176,26 @@ function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart:
   const single = g.variants.length === 1;
   const v = g.variants[0];
   const qty = g.variants.reduce((a, p) => a + totalQty(p), 0);
+  // One fixed-height line, so every card in a row lines up.
+  const meta = single
+    ? [v.material, v.size, v.brand].filter(Boolean).join(' · ')
+    : [`${g.variants.length} variants`, g.materials.join(' ')].filter(Boolean).join(' · ');
   return (
-    <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer sm:cursor-auto')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
+    <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer transition-shadow hover:shadow-md')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
       <button onClick={onOpen} className="relative grid h-16 place-items-center bg-surface-2 p-1.5 sm:h-28 sm:p-2" aria-label={`Open ${g.title}`}>
-        {g.photo ? <img src={g.photo} alt="" loading="lazy" className="size-full rounded-md bg-white object-contain" /> : <Package className="size-7 text-muted/60" />}
+        {g.photo ? <img src={g.photo} alt="" loading="lazy" className="size-full rounded-md bg-white object-contain" /> : <Package className="size-7 text-muted/50" />}
         {g.brands.length > 1 && <span className="absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}
-        <span title="Total in stock" className={cn('absolute start-1.5 bottom-1.5 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold tabular shadow-sm', qty ? 'text-ink' : 'text-bad')}>{formatNum(qty)} {v.unit || 'PCS'}</span>
       </button>
-      <div className="flex flex-1 flex-col gap-1 p-2 sm:gap-1.5 sm:p-2.5">
-        <button onClick={onOpen} className="line-clamp-2 text-start text-[13px] leading-snug font-medium text-ink hover:underline">{single ? v.name : g.title}</button>
-        <p className="truncate text-[11px] text-muted">{single ? [v.brand, g.category].filter(Boolean).join(' · ') : `${g.category} · ${g.variants.length} variants`}</p>
-        {g.materials.length > 0 && (
-          <div className="flex flex-wrap gap-1">{g.materials.slice(0, 4).map((m) => <span key={m} className="rounded border border-line px-1 font-mono text-[10px] text-ink-2">{m}</span>)}{g.materials.length > 4 && <span className="text-[10px] text-muted">+{g.materials.length - 4}</span>}</div>
-        )}
-        <div className="mt-auto grid gap-1.5 pt-0.5">
-          <p className="truncate text-xs text-ink-2 tabular">{g.minPrice == null ? 'Price on request' : `${single ? '' : 'From '}${formatSAR(g.minPrice)}`}</p>
-          {manage
-            ? <Button size="sm" onClick={onOpen} className="hidden h-8 w-full text-xs sm:inline-flex">{single ? 'Open' : `${g.variants.length} variants`}</Button>
-            : single
-            ? <Button size="sm" onClick={onAdd} className="h-8 w-full text-xs">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add more' : 'Add'}</Button>
-            : <Button size="sm" onClick={onOpen} className="h-8 w-full text-xs">{inCart && <Check />}Choose</Button>}
+      <div className="flex flex-1 flex-col gap-1 p-2.5">
+        <div className="min-h-[2lh] text-[13px] leading-snug"><button onClick={onOpen} className="line-clamp-2 text-start font-medium text-ink">{single ? v.name : g.title}</button></div>
+        <p className="h-4 truncate text-[11px] leading-4 text-muted">{meta}</p>
+        <div className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs tabular">
+          <span className={cn('shrink-0', g.minPrice == null ? 'text-muted' : 'font-medium text-ink')}>{g.minPrice == null ? 'On request' : formatSAR(g.minPrice)}</span>
+          <span title="Total in stock" className={cn('truncate font-medium', qty ? 'text-ink-2' : 'text-bad')}>{qty ? `${formatNum(qty)} ${v.unit || 'PCS'}` : 'Out'}</span>
         </div>
+        {!manage && (single
+          ? <Button size="sm" onClick={onAdd} className="mt-1 h-8 w-full text-xs">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add more' : 'Add'}</Button>
+          : <Button size="sm" onClick={onOpen} className="mt-1 h-8 w-full text-xs">{inCart && <Check />}Choose</Button>)}
       </div>
     </Card>
   );
