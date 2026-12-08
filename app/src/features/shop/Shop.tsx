@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, ClipboardPlus, Package, ShoppingCart, SlidersHorizontal } from 'lucide-react';
+import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
 import { useProducts } from '@/data/queries';
@@ -11,6 +11,9 @@ import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, matchesFind } from '@/domain/find';
 import { qtyOf, totalQty } from '@/domain/stock';
 import { useUI } from '@/lib/ui-store';
+import { usePerms } from '@/lib/auth';
+import { BulkEditDialog } from '@/features/inventory/BulkEditDialog';
+import { MATERIALS } from '@/domain/catalogue';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
@@ -49,6 +52,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   const lines = useCart();
   const nav = useNavigate();
   const { open: openPanel } = useUI();
+  const { isAdmin } = usePerms();
   const [facets, setFacets] = useState<Pick<ShopFilter, Facet>>({ materials: [], brands: [], sizes: [] });
   const [sort, setSort] = useState<Sort>(manage ? 'name' : 'newest');
   const [shown, setShown] = useState(PAGE);
@@ -115,6 +119,12 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
           ) : (
             <>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
+                {manage && isAdmin && (
+                  <button onClick={() => openPanel({ kind: 'product-form', preset: category ? { category } : undefined })}
+                    className="grid min-h-40 place-items-center rounded-2xl border-2 border-dashed border-line text-sm font-medium text-ink-2 transition-colors hover:border-gold hover:text-ink">
+                    <span className="grid justify-items-center gap-1.5"><Plus className="size-6" />Add product</span>
+                  </button>
+                )}
                 {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
                   onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen(g))} onAdd={() => added(g.variants[0], 1)} />)}
               </div>
@@ -124,7 +134,8 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         </div>
       </div>
 
-      {open && <VariantsDialog g={open} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined} />}
+      {open && <VariantsDialog g={open} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
+        onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin} />}
     </>
   );
 }
@@ -193,11 +204,12 @@ function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart:
   );
 }
 
-function VariantsDialog({ g, onClose, onAdd, onShow }: { g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void }) {
+function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void; onAddVariant?(preset: Partial<Product>): void; admin?: boolean }) {
   const lines = useCart();
   const [brand, setBrand] = useState('');
   const [material, setMaterial] = useState('');
   const [qty, setQty] = useState<Record<string, string>>({});
+  const [bulk, setBulk] = useState(false);
   const rows = g.variants.filter((v) => (!brand || v.brand === brand) && (!material || v.material === material));
   const Chips = ({ values, value, onChange, mono }: { values: string[]; value: string; onChange(v: string): void; mono?: boolean }) => values.length > 1 ? (
     <div className="flex flex-wrap gap-1.5">
@@ -209,7 +221,12 @@ function VariantsDialog({ g, onClose, onAdd, onShow }: { g: ShopGroup; onClose()
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" title={g.title} description={`${g.category} · ${g.variants.length} variants`}
-      footer={<><Button onClick={onClose}>Close</Button>{!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}</>}>
+      footer={<>
+        {admin && <Button className="me-auto" onClick={() => setBulk(true)} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
+        {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add variant</Button>}
+        <Button onClick={onClose}>Close</Button>
+        {!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}
+      </>}>
       <div className="grid gap-3">
         <Chips values={g.brands} value={brand} onChange={setBrand} />
         <Chips values={g.materials} value={material} onChange={setMaterial} mono />
@@ -239,6 +256,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow }: { g: ShopGroup; onClose()
           {!rows.length && <p className="p-6 text-center text-sm text-muted">No variant with this brand and material</p>}
         </div>
       </div>
+      <BulkEditDialog open={bulk} onClose={() => setBulk(false)} ids={rows.map((v) => v.id)} onDone={onClose} />
     </Dialog>
   );
 }

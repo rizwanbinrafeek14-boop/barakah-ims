@@ -5,6 +5,7 @@ import type {
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
+import { parseFeatureOff, type FeatureOff } from '@/domain/access';
 import { DEFAULT_LOW_THRESHOLD } from '@/domain/stock';
 import { DEFAULT_VAT_RATE } from '@/domain/money';
 import { parseCompanySettings } from '@/domain/companies';
@@ -51,6 +52,7 @@ export interface AppSettings {
   vatRate: number;
   letterheadUrl: string;
   catMatrix: ReturnType<typeof parseCatMatrix>;
+  featureOff: FeatureOff;
   company: Record<'bv' | 'is' | 'sw', ReturnType<typeof parseCompanySettings>>;
 }
 export function useSettings() {
@@ -66,6 +68,7 @@ export function useSettings() {
         vatRate: parseFloat(raw.vatRate || '') || DEFAULT_VAT_RATE,
         letterheadUrl: raw.letterheadUrl || '',
         catMatrix: parseCatMatrix(raw.catalogue_matrix),
+        featureOff: parseFeatureOff(raw.feature_access),
         company: { bv: parseCompanySettings(raw.company_bv), is: parseCompanySettings(raw.company_is), sw: parseCompanySettings(raw.company_sw) },
       };
     },

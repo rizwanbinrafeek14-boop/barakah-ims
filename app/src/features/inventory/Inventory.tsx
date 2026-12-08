@@ -118,7 +118,7 @@ export function Inventory() {
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
             <Button size="sm" disabled={!sel.size} onClick={() => nav(`/labels?ids=${[...sel].join(',')}`)}><QrCode />Labels</Button>
-            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Edit category</Button>}
+            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Bulk edit</Button>}
             {perms.isAdmin && <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>}
           </div>
         </div>
