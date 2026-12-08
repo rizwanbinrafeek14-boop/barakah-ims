@@ -30,7 +30,7 @@ export const CATALOGUE_MATERIALS: Record<string, CatalogueMaterial> = {
   Gaskets: { label: 'Gaskets', color: '#be185d', categoryPage: true },
 };
 
-const FITTING_SUBTYPES = ['Coupling', 'Bush', 'End Cap', 'Sockolet', 'Weld Olet', 'Tee', 'Reducer Tee', 'Elbow', 'Con Red', 'Ecc Red', 'Pipe Nipple', 'Swage Nipple', 'Hex Nipple', 'King Nipple', 'Union', 'Plug', 'Female Adapter', 'Male Adapter'];
+const FITTING_SUBTYPES = ['Coupling', 'Bush', 'End Cap', 'Sockolet', 'Weld Olet', 'Tee', 'Reducer Tee', 'Elbow', 'Con Red', 'Ecc Red', 'Pipe Nipple', 'Swage Nipple', 'Hex Nipple', 'King Nipple', 'Union', 'Plug', 'Female Adapter', 'Male Adapter', 'Welding Boss'];
 
 export const CATALOGUE_SUBTYPES: Record<string, string[]> = {
   Valves: ['Gate Valve', 'Ball Valve', 'Check Valve', 'Globe Valve', 'Butterfly Valve', 'Y Stainer', 'Air Vents', 'Storm Valve', 'Angle Valve', 'Hose Valve'],

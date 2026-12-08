@@ -66,7 +66,7 @@ const CAT_PATTERNS: [RegExp, string][] = [
   [/\bbolt|\bnut\b|washer|threaded rod|stud|anchor|\bscrews?\b/i, 'Fasteners'], // "SCREWED ELBOW" is a fitting
   [/cable|conduit|mcb|switch|breaker|junction box|gland|socket outlet/i, 'Electrical'],
   [/gauge|\bmeters?\b|flowmeter|transmitter|sensor|actuator/i, 'Instruments'], // before bars: "0-10 BAR" is a gauge range
-  [/elbow|tee\b|coupling|sleeve|reducer|\bred\b|nipple|bush|cap\b|union|socket|olet|adapter|plug/i, 'Fittings'],
+  [/elbow|tee\b|coupling|sleeve|\bboss\b|reducer|\bred\b|nipple|bush|cap\b|union|socket|olet|adapter|plug/i, 'Fittings'],
   [/pipe|tube|hollow section/i, 'Pipes & Tubes'],
   [/\bbar\b|beam|angle|channel/i, 'Rods / Bars / Beams'],
   [/helmet|glove|boot|harness|goggle|vest|mask/i, 'Safety Equipment'],
@@ -90,6 +90,7 @@ const SUBTYPE_ALIASES: Record<string, RegExp> = {
   Threaded: /\b(?:threaded|thr?d|thrf)\b/i,
   'Female Adapter': /\bfemale\s*adapt(?:er|or)s?\b/i,
   'Male Adapter': /\bmale\s*adapt(?:er|or)s?\b/i,
+  'Welding Boss': /\bweld(?:ing)?\s*boss(?:es)?\b/i,
 };
 /** Sub-types whose other spellings Check sub-types offers to rename to the standard words. */
 const RENAME_TO_STANDARD = new Set(['Con Red', 'Ecc Red']);
