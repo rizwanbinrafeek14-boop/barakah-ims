@@ -19,7 +19,7 @@ export function HeaderActions({ items, primary }: { items: ActionItem[]; primary
         <DM.Root>
           <DM.Trigger asChild><Button variant="secondary" size="icon" className="sm:hidden" aria-label="More actions"><MoreHorizontal /></Button></DM.Trigger>
           <DM.Portal>
-            <DM.Content align="end" sideOffset={6} className="liquid-frost z-50 min-w-[200px] p-1.5">
+            <DM.Content align="end" sideOffset={6} className="liquid-frost frost-thick z-50 min-w-[200px] p-1.5">
               {visible.map((i) => (
                 <DM.Item key={i.label} onSelect={i.onClick} className={cn('flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-sm outline-none data-[highlighted]:bg-surface-2', i.danger ? 'text-bad' : 'text-ink-2')}>
                   <i.icon className="size-4" />{i.label}
