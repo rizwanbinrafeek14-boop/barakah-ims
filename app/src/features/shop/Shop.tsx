@@ -2,11 +2,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Check, ClipboardPlus, Package, ShoppingCart, SlidersHorizontal } from 'lucide-react';
-import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, SearchInput, Segmented, Skeleton } from '@/components/ui';
+import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
 import { useProducts } from '@/data/queries';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { facetCounts, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
+import { FindBar } from '@/components/FindBar';
+import { EMPTY_FIND, matchesFind } from '@/domain/find';
 import { qtyOf } from '@/domain/stock';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type Product } from '@/domain/types';
@@ -23,6 +25,7 @@ export default function Shop() {
   const lines = useCart();
   const nav = useNavigate();
   const [f, setF] = useState<ShopFilter>({ q: '', category: '', materials: [], brands: [], sizes: [] });
+  const [find, setFind] = useState(EMPTY_FIND);
   const [sort, setSort] = useState<Sort>('newest');
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<ShopGroup | null>(null);
@@ -32,16 +35,18 @@ export default function Shop() {
     toast.success(`${p.name} added to quote`, { action: { label: 'View cart', onClick: () => nav('/cart') } });
   };
 
+  // the Find bar's category is the shop's category buttons, so it is left to variantMatches
+  const found = useMemo(() => products.filter((p) => matchesFind(p, { ...find, category: '' })), [products, find]);
   const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const groups = useMemo(() => {
-    const gs = groupProducts(products.filter((p) => variantMatches(p, f)));
+    const gs = groupProducts(found.filter((p) => variantMatches(p, f)));
     const by: Record<Sort, (a: ShopGroup, b: ShopGroup) => number> = {
       newest: (a, b) => b.newest.localeCompare(a.newest) || a.title.localeCompare(b.title),
       name: (a, b) => a.title.localeCompare(b.title),
       price: (a, b) => (a.minPrice ?? Infinity) - (b.minPrice ?? Infinity) || a.title.localeCompare(b.title),
     };
     return gs.sort(by[sort]);
-  }, [products, f, sort]);
+  }, [found, f, sort]);
 
   const set = (patch: Partial<ShopFilter>) => { setF((x) => ({ ...x, ...patch })); setShown(PAGE); };
   const toggle = (facet: Facet, v: string) => set({ [facet]: f[facet].includes(v) ? f[facet].filter((x) => x !== v) : [...f[facet], v] });
@@ -50,10 +55,9 @@ export default function Shop() {
 
   const filters = (
     <div className="grid gap-6">
-      <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="Search name, code, size" />
-      <FacetList title="Material" rows={facetCounts(products, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
-      <FacetList title="Brand" rows={facetCounts(products, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
-      <FacetList title="Size" rows={facetCounts(products, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
+      <FacetList title="Material" rows={facetCounts(found, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
+      <FacetList title="Brand" rows={facetCounts(found, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
+      <FacetList title="Size" rows={facetCounts(found, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
       {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
     </div>
   );
@@ -63,6 +67,7 @@ export default function Shop() {
       <PageHeader title="Shop" subtitle="Pick products for a customer, then turn the cart into a quotation"
         actions={<Link to="/cart"><Button variant={cartCount ? 'primary' : 'secondary'}><ShoppingCart />Quote cart{cartCount > 0 && <span className="tabular">· {cartCount}</span>}</Button></Link>} />
 
+      <FindBar products={products} value={{ ...find, category: f.category }} onSearch={(q) => { setFind(q); set({ category: q.category }); }} />
       <div className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1">
         {['', ...categories].map((c) => (
           <button key={c || 'all'} onClick={() => set({ category: c })}

@@ -3,11 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
-import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
+import { FindBar } from '@/components/FindBar';
+import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
 import { deleteProduct } from '@/data/mutations';
-import { CATEGORIES, MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
@@ -34,10 +35,8 @@ export function Inventory() {
   const nav = useNavigate();
   const threshold = settings?.lowStockThreshold ?? 10;
 
-  const [q, setQ] = useState(params.get('q') || '');
+  const [find, setFind] = useState(() => findFromParams(params));
   const [co, setCo] = useState<'' | CompanyCode>('');
-  const [mat, setMat] = useState(params.get('material') || '');
-  const [cat, setCat] = useState(params.get('category') || '');
   const [level, setLevel] = useState<Level>((params.get('level') as Level) || '');
   const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view') as 'list' | 'grid') || 'list');
   const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
@@ -53,32 +52,22 @@ export function Inventory() {
   useEffect(() => { safeLocal('bims_inv_view', view); }, [view]);
   useEffect(() => { safeLocal('bims_inv_grouped', grouped ? null : '0'); }, [grouped]);
   useEffect(() => {
-    const next = new URLSearchParams();
-    if (q) next.set('q', q); if (mat) next.set('material', mat); if (cat) next.set('category', cat); if (level) next.set('level', level);
-    setParams(next, { replace: true });
-  }, [q, mat, cat, level, setParams]);
+    setParams({ ...findToParams(find), ...(level && { level }) }, { replace: true });
+  }, [find, level, setParams]);
 
-  const materials = useMemo(() => [...new Set([...MATERIALS, ...products.map((p) => p.material).filter(Boolean) as string[]])].sort(), [products]);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const words = s.split(/\s+/).filter(Boolean);
     return products.filter((p) => {
-      if (words.length) {
-        const hay = `${p.name} ${p.code || ''} ${p.material || ''} ${p.size || ''} ${p.brand || ''} ${p.sub_type || ''}`.toLowerCase();
-        if (!words.every((w) => hay.includes(w))) return false;
-      }
+      if (!matchesFind(p, find)) return false;
       if (co && qtyOf(p, co) <= 0) return false;
-      if (mat && p.material !== mat) return false;
-      if (cat && normalizeCat(p.category) !== cat) return false;
       if (level === 'low' && !isLowStock(p, threshold)) return false;
       if (level === 'critical' && !isCritical(p)) return false;
       if (level === 'out' && totalQty(p) !== 0) return false;
       if (level === 'ok' && isLowStock(p, threshold)) return false;
       return true;
     });
-  }, [products, q, co, mat, cat, level, threshold]);
+  }, [products, find, co, level, threshold]);
 
-  const activeFilters = [q, co, mat, cat, level].filter(Boolean).length;
+  const activeFilters = [isFinding(find), co, level].filter(Boolean).length;
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedProducts = products.filter((p) => sel.has(p.id));
 
@@ -102,21 +91,19 @@ export function Inventory() {
             { label: 'Check products', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
-            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(mat && { material: mat }), ...(cat && { category: cat }), ...(q && { q }) })}`) },
+            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(find.by === 'material' && find.material && { material: find.material }), ...(find.category && { category: find.category }), ...(find.by === 'product' && find.text && { q: find.text }) })}`) },
             { label: selecting ? 'Done selecting' : 'Select', icon: CheckSquare, onClick: () => { setSelecting((x) => !x); setSel(new Set()); }, show: perms.canEdit },
           ]}
           primary={perms.canEdit && <Button variant="primary" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>} />} />
 
-      <FilterPanel active={[co, mat, cat, level].filter(Boolean).length}
-        search={<SearchInput value={q} onChange={setQ} placeholder="Search name, code, size, brand…" />}
+      <FindBar products={products} value={find} onSearch={setFind} />
+      <FilterPanel active={[co, level].filter(Boolean).length} search={null}
         trailing={<>
-          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setQ(''); setCo(''); setMat(''); setCat(''); setLevel(''); }}><X />Clear</Button>}
+          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setFind(EMPTY_FIND); setCo(''); setLevel(''); }}><X />Clear</Button>}
           {view === 'list' && <Checkbox checked={grouped} onChange={setGrouped} label="Group by item" className="px-1 whitespace-nowrap text-ink-2" />}
           <Segmented value={view} onChange={setView} options={[{ value: 'list', label: <List className="size-4" /> }, { value: 'grid', label: <LayoutGrid className="size-4" /> }]} />
         </>}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}</Select>
-        <Select value={mat} onChange={(e) => setMat(e.target.value)} className="lg:w-36"><option value="">All materials</option>{materials.map((m) => <option key={m}>{m}</option>)}</Select>
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} className="lg:w-44"><option value="">All categories</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select>
         <Select value={level} onChange={(e) => setLevel(e.target.value as Level)} className="lg:w-40"><option value="">Any stock level</option><option value="low">Low stock</option><option value="critical">Critical (&lt;5)</option><option value="out">Out of stock</option><option value="ok">Healthy</option></Select>
       </FilterPanel>
 
@@ -139,7 +126,7 @@ export function Inventory() {
         <Card><EmptyState icon={PackageSearch} title={products.length ? 'No products match' : 'No products yet'} description={products.length ? 'Try a different search or clear the filters.' : 'Add your first product or import an Excel sheet.'}
           action={perms.canEdit && !products.length ? <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button> : undefined} /></Card>
       ) : view === 'list' ? (
-        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={!!q.trim()} />
+        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={isFinding(find)} />
       ) : (
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
