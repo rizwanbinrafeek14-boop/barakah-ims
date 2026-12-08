@@ -4,14 +4,17 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Button, Checkbox, Select } from '@/components/ui';
 import { useProducts, useSettings } from '@/data/queries';
-import { CATEGORIES, normalizeCat } from '@/domain/catalogue';
+import { CATALOGUE_MATERIALS, CATALOGUE_SUBTYPES, CATEGORIES, normalizeCat } from '@/domain/catalogue';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_INFO, companyInfo } from '@/domain/companies';
 import { totalQty } from '@/domain/stock';
 import { Logo } from '@/components/Logo';
 import { printA4 } from './PrintLayout';
 
-/** Customer-facing product catalogue / price list, grouped by category and sub-type. */
+// Known names first, in their list order; anything else after, A–Z.
+const rank = (order: string[], v: string) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
+
+/** Customer-facing product catalogue / price list, grouped by material, then category, then sub-type. */
 export default function CataloguePrint() {
   const [params] = useSearchParams();
   const nav = useNavigate();
@@ -26,13 +29,20 @@ export default function CataloguePrint() {
 
   const groups = useMemo(() => {
     const list = products.filter((p) => (!mat || p.material === mat) && (!cat || normalizeCat(p.category) === cat) && (!q || `${p.name} ${p.code} ${p.size}`.toLowerCase().includes(q)) && (!onlyStock || totalQty(p) > 0));
-    return CATEGORIES.map((c) => {
-      const inCat = list.filter((p) => normalizeCat(p.category) === c);
-      const subs = [...new Set(inCat.map((p) => p.sub_type || 'General'))].sort();
-      return { c, subs: subs.map((s) => ({ s, items: inCat.filter((p) => (p.sub_type || 'General') === s).sort((a, b) => a.name.localeCompare(b.name)) })) };
-    }).filter((g) => g.subs.length);
+    const known = Object.keys(CATALOGUE_MATERIALS).filter((m) => !CATALOGUE_MATERIALS[m].categoryPage);
+    const mats = [...new Set(list.map((p) => p.material || 'Other'))].sort((a, b) => rank(known, a) - rank(known, b) || a.localeCompare(b));
+    return mats.map((m) => {
+      const inMat = list.filter((p) => (p.material || 'Other') === m);
+      const cats = CATEGORIES.map((c) => {
+        const inCat = inMat.filter((p) => normalizeCat(p.category) === c);
+        const order = CATALOGUE_SUBTYPES[c] || [];
+        const subs = [...new Set(inCat.map((p) => p.sub_type || 'General'))].sort((a, b) => rank(order, a) - rank(order, b) || a.localeCompare(b));
+        return { c, subs: subs.map((s) => ({ s, items: inCat.filter((p) => (p.sub_type || 'General') === s).sort((a, b) => a.name.localeCompare(b.name)) })) };
+      }).filter((g) => g.subs.length);
+      return { m, label: CATALOGUE_MATERIALS[m]?.label || m, cats };
+    });
   }, [products, mat, cat, q, onlyStock]);
-  const count = groups.reduce((a, g) => a + g.subs.reduce((b, s) => b + s.items.length, 0), 0);
+  const count = groups.reduce((a, g) => a + g.cats.reduce((b, c) => b + c.subs.reduce((n, s) => n + s.items.length, 0), 0), 0);
   const title = ['Product catalogue', mat, cat].filter(Boolean).join(' · ');
 
   return (
@@ -57,12 +67,15 @@ export default function CataloguePrint() {
           </div>
           <div className="text-end text-[10px] text-[#555]"><p>{new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p><p>{COMPANY_INFO.bv.phone}</p><p>www.barakahims.com</p></div>
         </header>
-        {groups.map((g) => (
+        {groups.map((mg) => (
+          <section key={mg.m} className="mb-8">
+            <h2 className="mb-3 border-b-2 border-[#d97706] pb-1 text-[17px] font-extrabold text-[#0f1f3d] uppercase" style={{ breakAfter: 'avoid' }}>{mg.label}</h2>
+            {mg.cats.map((g) => (
           <section key={g.c} className="mb-6">
-            <h2 className="mb-2 rounded-md bg-[#0f1f3d] px-3 py-1.5 text-[13px] font-bold text-white" style={{ breakAfter: 'avoid' }}>{g.c}</h2>
+            <h3 className="mb-2 rounded-md bg-[#0f1f3d] px-3 py-1.5 text-[13px] font-bold text-white" style={{ breakAfter: 'avoid' }}>{mg.label} — {g.c}</h3>
             {g.subs.map((s) => (
               <div key={s.s} className="mb-4">
-                <h3 className="mb-2 border-b border-[#e5e5e5] pb-1 text-[11.5px] font-bold text-[#d97706]" style={{ breakAfter: 'avoid' }}>{s.s} <span className="font-normal text-[#999]">({s.items.length})</span></h3>
+                <h4 className="mb-2 border-b border-[#e5e5e5] pb-1 text-[11.5px] font-bold text-[#d97706]" style={{ breakAfter: 'avoid' }}>{s.s} <span className="font-normal text-[#999]">({s.items.length})</span></h4>
                 <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
                   {sizeBuckets(s.items).map((bk) => [
                     bk.items.length > 1 && <p key={bk.key} className="mt-1 text-[10px] font-bold text-[#0f1f3d]" style={{ gridColumn: '1 / -1', breakAfter: 'avoid' }}>{bk.title} <span className="font-normal text-[#999]">· {bk.items.length}</span></p>,
@@ -82,6 +95,8 @@ export default function CataloguePrint() {
                   ))])}
                 </div>
               </div>
+            ))}
+          </section>
             ))}
           </section>
         ))}
