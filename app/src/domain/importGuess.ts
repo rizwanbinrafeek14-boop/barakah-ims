@@ -1,4 +1,4 @@
-import { CATALOGUE_SUBTYPES, MATERIALS } from './catalogue';
+import { CATALOGUE_SUBTYPES, MATERIALS, normalizeCat } from './catalogue';
 
 export type ColKey = 'name' | 'code' | 'qty' | 'size' | 'material' | 'unit' | 'brand' | 'price' | 'category' | 'grade';
 const HEADER_WORDS: Record<ColKey, RegExp> = {
@@ -78,8 +78,20 @@ export function guessSubtype(text: string, category: string): string | null {
   const t = text.toLowerCase();
   const list = CATALOGUE_SUBTYPES[category] || [];
   // longest match wins ("Swage Nipple" over "Pipe Nipple" etc.)
-  const hits = list.filter((s) => t.includes(s.toLowerCase().replace(/\s*\(.*\)/, ''))).sort((a, b) => b.length - a.length);
+  // whole words only, so "steel" is not a "Tee"; a trailing s allows plurals
+  const word = (s: string) => new RegExp(`\\b${s.toLowerCase().replace(/\s*\(.*\)/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`);
+  const hits = list.filter((s) => word(s).test(t)).sort((a, b) => b.length - a.length);
   return hits[0] || null;
+}
+
+/** Products whose name clearly names a different sub-type than the one saved, e.g. "CS CON RED …" saved as Elbow. */
+export function subtypeMismatches<T extends { name: string; category: string | null; sub_type: string | null }>(products: T[]) {
+  const out: { p: T; suggested: string }[] = [];
+  for (const p of products) {
+    const g = guessSubtype(p.name, normalizeCat(p.category));
+    if (g && g.toLowerCase() !== (p.sub_type || '').trim().toLowerCase()) out.push({ p, suggested: g });
+  }
+  return out;
 }
 
 export function parseQty(v: unknown): number {
