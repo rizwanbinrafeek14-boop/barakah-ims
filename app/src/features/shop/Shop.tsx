@@ -109,12 +109,12 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
           </div>
 
           {isLoading ? (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-80 rounded-2xl" />)}</div>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="h-56 rounded-2xl" />)}</div>
           ) : !groups.length ? (
             <Card><EmptyState icon={Package} title="No products match" description="Try another category or clear the filters." /></Card>
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
                 {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
                   onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen(g))} onAdd={() => added(g.variants[0], 1)} />)}
               </div>
@@ -166,33 +166,27 @@ function StoreStock({ items, className }: { items: Product[]; className?: string
 function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean }) {
   const single = g.variants.length === 1;
   const v = g.variants[0];
+  const qty = g.variants.reduce((a, p) => a + totalQty(p), 0);
   return (
-    <Card className="flex flex-col overflow-hidden">
-      <button onClick={onOpen} className="relative grid aspect-[4/3] place-items-center bg-surface-2 p-4" aria-label={`Open ${g.title}`}>
-        {g.photo ? <img src={g.photo} alt="" loading="lazy" className="size-full rounded-lg bg-white object-contain" /> : <Package className="size-10 text-muted/60" />}
-        {g.brands.length > 1 && <span className="absolute end-3 top-3 rounded-md bg-ink px-2 py-0.5 text-xs font-medium text-surface">{g.brands.length} brands</span>}
+    <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer sm:cursor-auto')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
+      <button onClick={onOpen} className="relative grid h-16 place-items-center bg-surface-2 p-1.5 sm:h-28 sm:p-2" aria-label={`Open ${g.title}`}>
+        {g.photo ? <img src={g.photo} alt="" loading="lazy" className="size-full rounded-md bg-white object-contain" /> : <Package className="size-7 text-muted/60" />}
+        {g.brands.length > 1 && <span className="absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}
+        <span title="Total in stock" className={cn('absolute start-1.5 bottom-1.5 rounded bg-surface/90 px-1.5 py-0.5 text-[10px] font-semibold tabular shadow-sm', qty ? 'text-ink' : 'text-bad')}>{formatNum(qty)} {v.unit || 'PCS'}</span>
       </button>
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          {single && v.brand && <p className="mb-1 text-xs text-muted">{v.brand}</p>}
-          <button onClick={onOpen} className="text-start text-[15px] font-medium text-ink hover:underline">{single ? v.name : g.title}</button>
-          <p className="text-xs text-muted">{g.category}{!single && ` · ${g.variants.length} variants`}</p>
-        </div>
+      <div className="flex flex-1 flex-col gap-1 p-2 sm:gap-1.5 sm:p-2.5">
+        <button onClick={onOpen} className="line-clamp-2 text-start text-[13px] leading-snug font-medium text-ink hover:underline">{single ? v.name : g.title}</button>
+        <p className="truncate text-[11px] text-muted">{single ? [v.brand, g.category].filter(Boolean).join(' · ') : `${g.category} · ${g.variants.length} variants`}</p>
         {g.materials.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-            {g.materials.length > 1 && 'Materials'}
-            {g.materials.map((m) => <span key={m} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-2">{m}</span>)}
-          </div>
+          <div className="flex flex-wrap gap-1">{g.materials.slice(0, 4).map((m) => <span key={m} className="rounded border border-line px-1 font-mono text-[10px] text-ink-2">{m}</span>)}{g.materials.length > 4 && <span className="text-[10px] text-muted">+{g.materials.length - 4}</span>}</div>
         )}
-        {g.brands.length > 1 && <p className="text-xs text-muted"><span className="text-ink-2">Available in {g.brands.length} brands:</span> {g.brands.join(', ')}</p>}
-        <div className="mt-auto grid gap-3 pt-1">
-          <StoreStock items={g.variants} />
-          <p className="text-sm text-ink-2 tabular">{g.minPrice == null ? 'Price on request' : `${single ? '' : 'From '}${formatSAR(g.minPrice)}`}</p>
+        <div className="mt-auto grid gap-1.5 pt-0.5">
+          <p className="truncate text-xs text-ink-2 tabular">{g.minPrice == null ? 'Price on request' : `${single ? '' : 'From '}${formatSAR(g.minPrice)}`}</p>
           {manage
-            ? <Button onClick={onOpen} className="w-full">{single ? 'Open product' : `View ${g.variants.length} variants`}</Button>
+            ? <Button size="sm" onClick={onOpen} className="hidden h-8 w-full text-xs sm:inline-flex">{single ? 'Open' : `${g.variants.length} variants`}</Button>
             : single
-            ? <Button onClick={onAdd} className="w-full">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add another' : 'Add to quote'}</Button>
-            : <Button onClick={onOpen} className="w-full">{inCart && <Check />}Choose variant</Button>}
+            ? <Button size="sm" onClick={onAdd} className="h-8 w-full text-xs">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add more' : 'Add'}</Button>
+            : <Button size="sm" onClick={onOpen} className="h-8 w-full text-xs">{inCart && <Check />}Choose</Button>}
         </div>
       </div>
     </Card>
