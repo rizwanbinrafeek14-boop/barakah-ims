@@ -19,6 +19,18 @@ export interface Product {
   qty_sw: number | null;
   min_qty: number | null;
   photo_url: string | null;
+  // 012 (product editor): optional, absent until that database update is run
+  model_number?: string | null;
+  short_description?: string | null;
+  pressure_rating?: string | null;
+  connection_type?: string | null;
+  end_connection?: string | null;
+  standard?: string | null;
+  coating?: string | null;
+  origin?: string | null;
+  specs?: Record<string, string> | null;
+  show_price?: boolean | null;
+  archived_at?: string | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string | null;
@@ -162,6 +174,16 @@ export interface ProductDocument {
   uploaded_by: string | null;
   created_at: string;
   products?: { name: string } | null;
+}
+export type ProductImageKind = 'gallery' | 'drawing' | 'application';
+export interface ProductImage {
+  id: string;
+  product_id: string;
+  photo_id: string | null;
+  file_url: string;
+  kind: ProductImageKind;
+  sort: number;
+  created_at?: string;
 }
 export interface PhotoLibraryItem {
   id: string;

@@ -19,7 +19,7 @@ import { CreateInvoiceDialog } from '@/features/invoices/CreateInvoiceDialog';
 
 export default function Quotations() {
   const { data: quotations = [], isLoading } = useQuotations();
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: settings } = useSettings();
   const customers = useCustomers();
   const perms = usePerms();

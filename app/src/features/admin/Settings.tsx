@@ -26,6 +26,7 @@ import sql008 from '../../../supabase/migrations/008_chat.sql?raw';
 import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
 import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?raw';
 import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
+import sql012 from '../../../supabase/migrations/012_product_details.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -274,6 +275,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('account_requests').select('id').limit(1)).error },
   { id: '011', title: 'Quotation terms', why: 'Gives quotations their own Validity, Delivery time and Payment terms fields, printed in the quotation’s details box.', sql: sql011,
     check: async () => !(await sb.from('quotations').select('validity, delivery_time, payment_terms').limit(1)).error },
+  { id: '012', title: 'Product editor', why: 'Model number, pressure rating, connections, standard, coating, origin, custom specifications, archiving, and several images per product (main image, drawings, application photos) linked to the Photo Library.', sql: sql012,
+    check: async () => !(await sb.from('product_images').select('id').limit(1)).error && !(await sb.from('products').select('id, specs, archived_at').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

@@ -15,7 +15,7 @@ import { errMsg } from '@/lib/utils';
 interface Row { include: boolean; name: string; code: string; size: string; material: string | null; category: string; sub_type: string | null; unit: string; brand: string; price: number | null; qty: number; duplicate: boolean }
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { profile } = useAuth();
   const invalidate = useInvalidate();
   const [file, setFile] = useState<File | null>(null);

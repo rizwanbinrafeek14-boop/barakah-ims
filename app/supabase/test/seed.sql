@@ -16,3 +16,6 @@ INSERT INTO purchase_orders (id, po_no, supplier, company, po_date, total) VALUE
  ('30000000-0000-0000-0000-000000000001','PO-OLD-1','Gulf Valve Supply','bv','2026-01-01',500),
  ('30000000-0000-0000-0000-000000000002','PO-OLD-2',' gulf valve supply ','is','2026-02-01',300),
  ('30000000-0000-0000-0000-000000000003','PO-OLD-3','Eastern Pipes','sw','2026-03-01',200);
+-- 012: three products with photos, one of them from the Photo Library
+UPDATE products SET photo_url = 'https://x/p' || substr(id::text, 34) || '.jpg' WHERE name IN ('Product 1', 'Product 2', 'Product 3');
+INSERT INTO photo_library (name, file_url) SELECT 'P1', photo_url FROM products WHERE name = 'Product 1';

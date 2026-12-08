@@ -6,7 +6,7 @@ import { DocTitle, InfoGrid, NotFound, PrintFooter, PrintLayout } from './PrintL
 export default function DeliveryNotePrint() {
   const { id } = useParams();
   const { data: quotations, isLoading } = useQuotations();
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const q = quotations?.find((x) => x.id === id);
   if (isLoading) return null;
   if (!q) return <NotFound what="Quotation" />;

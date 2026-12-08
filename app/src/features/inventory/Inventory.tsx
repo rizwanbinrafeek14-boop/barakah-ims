@@ -26,10 +26,10 @@ import { exportProductsExcel } from './exportExcel';
 import { ShopBrowser } from '@/features/shop/Shop';
 import { normalizeCat } from '@/domain/catalogue';
 
-type Level = '' | 'low' | 'critical' | 'out' | 'ok';
+type Level = '' | 'low' | 'critical' | 'out' | 'ok' | 'archived';
 
 export function Inventory() {
-  const { data: products = [], isLoading } = useProducts();
+  const { data: all = [], isLoading } = useProducts({ withArchived: true });
   const { data: settings } = useSettings();
   const perms = usePerms();
   const { open } = useUI();
@@ -41,6 +41,8 @@ export function Inventory() {
   const [find, setFind] = useState(() => findFromParams(params));
   const [co, setCo] = useState<'' | CompanyCode>('');
   const [level, setLevel] = useState<Level>((params.get('level') as Level) || '');
+  // archived products only show under the Archived filter, where they can be opened and restored
+  const products = useMemo(() => all.filter((p) => !!p.archived_at === (level === 'archived')), [all, level]);
   // shop-style cards are the default; v2 key so everyone starts there once
   const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view2') as 'list' | 'grid') || 'grid');
   const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
@@ -109,7 +111,7 @@ export function Inventory() {
           <Segmented value={view} onChange={setView} options={[{ value: 'list', label: <List className="size-4" /> }, { value: 'grid', label: <LayoutGrid className="size-4" /> }]} />
         </>}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}</Select>
-        <Select value={level} onChange={(e) => setLevel(e.target.value as Level)} className="lg:w-40"><option value="">Any stock level</option><option value="low">Low stock</option><option value="critical">Critical (&lt;5)</option><option value="out">Out of stock</option><option value="ok">Healthy</option></Select>
+        <Select value={level} onChange={(e) => setLevel(e.target.value as Level)} className="lg:w-40"><option value="">Any stock level</option><option value="low">Low stock</option><option value="critical">Critical (&lt;5)</option><option value="out">Out of stock</option><option value="ok">Healthy</option><option value="archived">Archived</option></Select>
       </FilterPanel>
 
       {selecting && (

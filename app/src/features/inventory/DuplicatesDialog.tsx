@@ -10,7 +10,7 @@ function norm(s: string) { return s.toLowerCase().replace(/["'`]/g, '').replace(
 
 /** Groups products sharing a code, or the same name + size. */
 export function DuplicatesDialog({ open, onClose }: { open: boolean; onClose(): void }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { open: openDialog } = useUI();
   const groups = useMemo(() => {
     if (!open) return [];

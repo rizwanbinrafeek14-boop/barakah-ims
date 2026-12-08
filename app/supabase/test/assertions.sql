@@ -11,6 +11,11 @@ BEGIN
   PERFORM customer_id FROM quotations LIMIT 1;
   PERFORM validity, delivery_time, payment_terms FROM quotations LIMIT 1; -- 011
 
+  -- 012: photos became first gallery images, once (migrations ran twice), linked to the library where they came from
+  PERFORM model_number, short_description, pressure_rating, connection_type, end_connection, standard, coating, origin, specs, show_price, archived_at FROM products LIMIT 1;
+  SELECT count(*) INTO n FROM product_images; ASSERT n = 3, 'three product images, got ' || n;
+  SELECT count(*) INTO n FROM product_images WHERE photo_id IS NOT NULL; ASSERT n = 1, 'one image linked to the library';
+
   -- 002: suppliers backfilled from PO names (case/space-insensitive), POs linked
   SELECT count(*) INTO n FROM suppliers; ASSERT n = 2, 'two distinct suppliers, got ' || n;
   SELECT count(*) INTO n FROM purchase_orders WHERE supplier_id IS NULL; ASSERT n = 0, 'all POs linked';
@@ -56,6 +61,12 @@ BEGIN
   r := pg_temp.as_user(mgr, $q$INSERT INTO settings (key, value) VALUES ('x','y')$q$); ASSERT r LIKE 'denied%', 'manager cannot change settings: ' || r;
   r := pg_temp.as_user(viewer, $q$INSERT INTO activity_log (type, details) VALUES ('login','x')$q$); ASSERT r = 'ok', 'anyone can log activity: ' || r;
   r := pg_temp.as_user(admin, $q$DELETE FROM products WHERE name='mgr product'$q$); ASSERT r = 'ok', 'admin deletes: ' || r;
+
+  -- 012: product images follow product rules
+  r := pg_temp.as_user(viewer, $q$INSERT INTO product_images (product_id, file_url) SELECT id, 'x' FROM products LIMIT 1$q$); ASSERT r LIKE 'denied%', 'viewer cannot add images: ' || r;
+  r := pg_temp.as_user(mgr, $q$INSERT INTO product_images (product_id, file_url, kind) SELECT id, 'x', 'drawing' FROM products LIMIT 1$q$); ASSERT r = 'ok', 'manager adds images: ' || r;
+  r := pg_temp.as_user(mgr, $q$DELETE FROM product_images WHERE file_url = 'x'$q$); ASSERT r = 'ok', 'manager removes images: ' || r;
+  SELECT count(*) INTO n FROM product_images WHERE file_url = 'x'; ASSERT n = 0, 'image removed';
 
   -- Suppliers: admin only, even for reads
   PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated;
