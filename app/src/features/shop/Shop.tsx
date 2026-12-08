@@ -188,7 +188,7 @@ export function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; 
     ? [v.material, v.size, v.brand].filter(Boolean).join(' · ')
     : [`${g.variants.length} variants`, g.materials.join(' ')].filter(Boolean).join(' · ');
   return (
-    <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer transition-shadow hover:shadow-md')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
+    <Card data-glass className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer transition-shadow hover:shadow-md')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
       <button onClick={onOpen} className="relative grid h-16 shrink-0 place-items-center overflow-hidden bg-surface-2 sm:h-28" aria-label={`Open ${g.title}`}>
         {g.photo ? <img src={g.photo} alt="" loading="lazy" className="absolute inset-0 size-full bg-white object-contain p-1.5 sm:p-2" /> : <Package className="size-7 text-muted/50" />}
         {g.brands.length > 1 && <span className="absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}

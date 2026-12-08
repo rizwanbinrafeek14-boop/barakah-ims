@@ -32,7 +32,7 @@ export function FindBar({ products, value, onSearch, live = true, className }: {
   ];
 
   return (
-    <form onSubmit={submit} role="search" className={cn('fg-stage relative isolate mb-4 overflow-hidden rounded-3xl p-3 sm:p-4', className)}>
+    <form onSubmit={submit} role="search" data-glass className={cn('fg-stage relative isolate mb-4 overflow-hidden rounded-3xl p-3 sm:p-4', className)}>
       {/* the colour the glass blurs */}
       <div aria-hidden className="pointer-events-none absolute -top-20 -left-12 -z-10 size-56 rounded-full bg-gold/35 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -right-12 -bottom-24 -z-10 size-64 rounded-full bg-sky-400/25 blur-3xl" />

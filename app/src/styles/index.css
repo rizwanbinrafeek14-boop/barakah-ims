@@ -118,8 +118,15 @@ html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .t-d
 p { text-wrap: pretty; }
 
 /* Materials */
-.glass { background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border-color: var(--glass-line); }
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); border-color: var(--glass-line); }
 .glass-top { box-shadow: inset 0 1px 0 var(--glass-line); }
+
+/* Real refracting glass (src/lib/liquid-glass.js): --glass-tint is the colour mixed into each shape, "r,g,b,alpha",
+   so the text on it stays readable. Navy panes keep their white text. */
+[data-glass] { --glass-tint: 255,255,255,.5; }
+.dark [data-glass] { --glass-tint: 16,28,51,.55; }
+.sb-glass, .fg-stage { --glass-tint: 15,31,61,.78; }
+.dark .sb-glass, .dark .fg-stage { --glass-tint: 6,12,26,.7; }
 
 /* Sidebar: a solid navy pane with a hairline edge. */
 .sb-glass { background: #0f1f3d; box-shadow: 0 12px 32px -12px rgba(10, 19, 37, .35), inset 0 0 0 1px rgba(255, 255, 255, .08); }
@@ -134,7 +141,7 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
   transition: transform .3s var(--ease-smooth), height .3s var(--ease-smooth), opacity .2s; }
 .sb-tip { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; padding: 7px 12px; border-radius: 12px; white-space: nowrap;
   background: rgba(255, 255, 255, .9); color: #0f1f3d; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(10, 19, 37, .28);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
 
 /* Scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
@@ -159,7 +166,7 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes scrim-out { to { opacity: 0; } }
-.dlg-scrim { background: rgba(10, 19, 37, .38); backdrop-filter: blur(10px) saturate(140%); -webkit-backdrop-filter: blur(10px) saturate(140%); }
+.dlg-scrim { background: rgba(10, 19, 37, .38); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
 .dlg-scrim[data-state="open"] { animation: scrim-in .25s ease-out both; }
 .dlg-scrim[data-state="closed"] { animation: scrim-out .2s ease-in both; }
 .dlg[data-state="open"] { animation: sheet-in .5s var(--ease-smooth) both; }
@@ -215,9 +222,9 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
   .dlg[data-state="open"], .dlg[data-state="closed"] { animation: scrim-in .15s linear both !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .fg-glass, .fg-row { background: rgba(15, 31, 61, .92); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .dlg-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(10, 19, 37, .6); }
+  .glass { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .fg-glass, .fg-row { background: rgba(15, 31, 61, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dlg-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(10, 19, 37, .6); }
 }
 @media (prefers-contrast: more) { .glass { background: var(--surface); } * { border-color: var(--border-strong); } }
 
