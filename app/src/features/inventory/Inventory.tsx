@@ -3,13 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { QrCode, BookOpen, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
-import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
+import { Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
+import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
 import { deleteProduct } from '@/data/mutations';
 import { CATEGORIES, MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
-import { COMPANY_NAMES } from '@/domain/companies';
+import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
 import { groupFamilies, type Family } from '@/domain/shop';
@@ -150,11 +151,16 @@ export function Inventory() {
   );
 }
 
+function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.ReactNode }) {
+  return <span className={cn('inline-flex items-center gap-1.5 text-xs whitespace-nowrap', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-muted')}>{tone && <span className="size-1.5 rounded-full bg-current" />}{children}</span>;
+}
+
 type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'product'; p: Product; nested: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
   const { open } = useUI();
   const perms = usePerms();
+  const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const rows = useMemo<ListRow[]>(() => {
@@ -178,6 +184,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
 
   const familyRow = (f: Family, isOpen: boolean) => {
     const low = f.items.filter((p) => isLowStock(p, threshold)).length;
+    const crit = f.items.filter((p) => isCritical(p)).length;
     const prices = f.items.map((p) => Number(p.price)).filter((x) => x > 0);
     const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
     const sizes = f.items.map((p) => p.size).filter(Boolean);
@@ -185,23 +192,21 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     return (
       <div onClick={() => (selecting ? selectFamily(f) : flip(f.key))} aria-expanded={isOpen}
         className={cn('grid cursor-pointer items-center gap-3 border-b border-line bg-surface-2/40 px-4 py-2.5 transition-colors hover:bg-surface-2', cols, selecting && allSel && 'bg-gold-soft/60')}>
-        <div className="flex items-center gap-3">
-          {selecting && <input type="checkbox" checked={allSel} ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }} readOnly className="size-4 accent-[var(--gold)]" />}
-          <span className="relative">
-            <ProductThumb url={f.items.find((p) => p.photo_url)?.photo_url} />
-            <ChevronRight className={cn('absolute -end-1.5 -bottom-1.5 size-4 rounded-full bg-surface p-0.5 text-ink-2 shadow-soft transition-transform rtl:rotate-180', isOpen && 'rotate-90 rtl:rotate-90')} />
-          </span>
+        <div className="flex items-center gap-2">
+          {selecting && <input type="checkbox" checked={allSel} ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
+          <ChevronRight className={cn('size-4 shrink-0 text-muted transition-transform rtl:rotate-180', isOpen && 'rotate-90 rtl:rotate-90')} />
+          <ProductThumb url={f.items.find((p) => p.photo_url)?.photo_url} />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-[13.5px] font-semibold text-ink">{f.title}</p>
+          <p className="truncate text-sm font-semibold text-ink">{f.title}</p>
           <p className="truncate text-xs text-muted">{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
         </div>
-        <span className="hidden truncate md:block"><Badge tone="gold">{f.items[0].material || '—'}</Badge></span>
-        {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm font-medium text-ink tabular md:block">{formatNum(f.items.reduce((a, p) => a + qtyOf(p, c), 0))}</span>)}
+        <span className="hidden truncate text-[13px] text-ink-2 md:block">{f.items[0].material || '—'}</span>
+        {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={f.items.reduce((a, p) => a + qtyOf(p, c), 0)} /></span>)}
         <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{lo == null ? '—' : lo === hi ? formatSAR(lo) : `${formatSAR(lo)}+`}</span>
-        <span className="hidden md:block">{low > 0 ? <Badge tone="bad" dot>{low} low</Badge> : <Badge tone="ok" dot>OK</Badge>}</span>
+        <span className="hidden md:block">{low > 0 ? <Status tone="bad">{low} low</Status> : crit > 0 ? <Status tone="warn">{crit} critical</Status> : <Status>OK</Status>}</span>
         <div className="flex items-center justify-end">
-          <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{formatNum(f.items.reduce((a, p) => a + totalQty(p), 0))}</span><span className="text-[10px] text-muted">{f.items.length} variants</span></span>
+          <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{formatNum(f.items.reduce((a, p) => a + totalQty(p), 0))}</span><span className="text-[11px] text-muted">total</span></span>
           <span className="hidden w-8 md:block" />
         </div>
       </div>
@@ -213,23 +218,24 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     const checked = sel.has(p.id);
     return (
       <div onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
-        className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && 'ps-10 md:ps-12', checked && 'bg-gold-soft/60')}>
-        <div className="flex items-center gap-3">
-          {selecting && <input type="checkbox" checked={checked} readOnly className="size-4 accent-[var(--gold)]" />}
+        className={cn('group/row grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && 'ps-8 md:ps-10', checked && 'bg-gold-soft/60')}>
+        <div className="flex items-center gap-2">
+          {selecting && <input type="checkbox" checked={checked} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
+          {grouped && <span className="size-4 shrink-0" />}
           <ProductThumb url={p.photo_url} />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-[13.5px] font-semibold text-ink">{p.name}</p>
+          <p className="truncate text-sm font-medium text-ink">{p.name}</p>
           <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}<span className="md:hidden"> · {p.material}</span></p>
         </div>
-        <span className="hidden truncate md:block"><Badge tone="gold">{p.material || '—'}</Badge></span>
-        {COMPANIES.map((c) => <span key={c} className="hidden text-end md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
-        <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{p.price != null ? formatSAR(p.price) : '—'}</span>
-        <span className="hidden md:block"><StockBadge p={p} threshold={threshold} /></span>
+        <span className="hidden truncate text-[13px] text-ink-2 md:block">{p.material || '—'}</span>
+        {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
+        <span className="hidden text-end text-[13px] text-ink-2 tabular md:block">{Number(p.price) > 0 ? formatSAR(p.price!) : '—'}</span>
+        <span className="hidden md:block">{low ? <Status tone="bad">{t('status.low')}</Status> : isCritical(p) ? <Status tone="warn">{t('status.critical')}</Status> : <Status>{t('status.ok')}</Status>}</span>
         <div className="flex items-center justify-end gap-1">
           <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{totalQty(p)}</span><span className="text-[10px] text-muted">{p.unit || 'PCS'}</span></span>
           {perms.canEdit && !selecting && (
-            <Button size="icon-sm" variant="ghost" title="Update stock" className="hidden md:inline-flex" onClick={(e) => { e.stopPropagation(); open({ kind: 'stock-update', id: p.id }); }}><Boxes /></Button>
+            <Button size="icon-sm" variant="ghost" title="Update stock" aria-label="Update stock" className="hidden transition-opacity md:inline-flex md:opacity-0 md:group-hover/row:opacity-100 md:focus-visible:opacity-100" onClick={(e) => { e.stopPropagation(); open({ kind: 'stock-update', id: p.id }); }}><Boxes /></Button>
           )}
         </div>
       </div>
@@ -239,7 +245,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
   return (
     <Card className="overflow-hidden">
       <div className={cn('hidden items-center gap-3 border-b border-line bg-surface-2/60 px-4 py-2.5 text-xs font-medium text-muted md:grid', cols)}>
-        <span className="w-10" /><span>Product</span><span>Material</span>{COMPANIES.map((c) => <span key={c} className="text-end">{c.toUpperCase()}</span>)}<span className="text-end">Price</span><span>Status</span><span className="w-8" />
+        <span className={grouped ? 'w-16' : 'w-10'} /><span>Product</span><span>Material</span>{COMPANIES.map((c) => <span key={c} title={COMPANY_NAMES[c]} className="inline-flex items-center justify-end gap-1.5"><span className="size-1.5 rounded-full" style={{ background: COMPANY_COLORS[c] }} />{c.toUpperCase()}</span>)}<span className="text-end">Price</span><span>Status</span><span className="w-8" />
       </div>
       <div ref={listRef} style={{ height: v.getTotalSize(), position: 'relative' }}>
         {v.getVirtualItems().map((vr) => {
