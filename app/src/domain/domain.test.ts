@@ -111,7 +111,7 @@ describe('status + companies', () => {
   });
 });
 
-import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree } from './importGuess';
+import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree, subtypeMismatches } from './importGuess';
 describe('excel import heuristics', () => {
   it('finds header row below a title', () => {
     const rows = [['STOCK REPORT 2026'], [], ['S.No', 'Item Code', 'Description', 'Size', 'Qty', 'UOM']];
@@ -125,6 +125,35 @@ describe('excel import heuristics', () => {
     expect(guessCategory('Gate Valve 150#')).toBe('Valves');
     expect(guessSubtype('CS Gate Valve 150#', 'Valves')).toBe('Gate Valve');
     expect(guessSubtype('Seamless pipe sch40', 'Pipes & Tubes')).toBe('Seamless Pipe (SMLS)');
+  });
+  it('matches sub-types as whole words only', () => {
+    expect(guessSubtype('CS Pipe Steel Sch40', 'Fittings')).toBe(null); // "steel" is not a Tee
+    expect(guessSubtype('CS Equal Tees 2"', 'Fittings')).toBe('Tee');
+  });
+  it('finds products filed under the wrong sub-type', () => {
+    const p = (name: string, sub_type: string | null, category = 'Fittings') => ({ name, sub_type, category });
+    const r = subtypeMismatches([
+      p('CS CON RED S/80 BW ASTM A234 WPB 1 1/2"X1 1/4"', 'Elbow'),
+      p('CS ELBOW 90° LR S/40 BW A234 WPB 3"', 'Elbow'),
+      p('CS ELBOW 90° LR S/40 BW A234 WPB 4"', 'elbow '),
+      p('Mystery part', 'Elbow'),
+      p('CS Tee 2"', null),
+    ]);
+    expect(r.map((x) => [x.p.name.slice(0, 10), x.suggested])).toEqual([['CS CON RED', 'Con Red'], ['CS Tee 2"', 'Tee']]);
+  });
+  it('treats CONC RED / CONCENTRIC REDUCER as Con Red and suggests the standard name', () => {
+    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
+    const r = subtypeMismatches([
+      p('CS CONCENTRIC REDUCER S/40 BW 2"X1"', 'Con Red'),
+      p('CS CONC RED S/40 BW 3"X2"', 'Elbow'),
+      p('CS Eccentric Reducer 4"x3"', null),
+      p('CS CON RED S/40 BW 2"X1"', 'Con Red'),
+    ]);
+    expect(r.map((x) => [x.suggested, x.wrongSub, x.rename])).toEqual([
+      ['Con Red', false, 'CS CON RED S/40 BW 2"X1"'],
+      ['Con Red', true, 'CS CON RED S/40 BW 3"X2"'],
+      ['Ecc Red', true, 'CS Ecc Red 4"x3"'],
+    ]);
   });
   it('parses quantities and splits evenly', () => {
     expect(parseQty('1,250')).toBe(1250);

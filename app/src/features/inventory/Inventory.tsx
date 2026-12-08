@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { QrCode, BookOpen, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
+import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
@@ -18,6 +18,7 @@ import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
 import { BulkEditDialog } from './BulkEditDialog';
 import { DuplicatesDialog } from './DuplicatesDialog';
+import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
 
@@ -46,6 +47,7 @@ export function Inventory() {
   const [bulkDel, setBulkDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [dups, setDups] = useState(false);
+  const [subCheck, setSubCheck] = useState(false);
   const [imp, setImp] = useState(false);
 
   useEffect(() => { safeLocal('bims_inv_view', view); }, [view]);
@@ -97,6 +99,7 @@ export function Inventory() {
         actions={<HeaderActions
           items={[
             { label: 'Duplicates', icon: Copy, onClick: () => setDups(true), show: perms.isAdmin },
+            { label: 'Check sub-types', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
             { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(mat && { material: mat }), ...(cat && { category: cat }), ...(q && { q }) })}`) },
@@ -145,6 +148,7 @@ export function Inventory() {
       <ConfirmDialog open={bulkDel} onOpenChange={setBulkDel} loading={deleting} onConfirm={runBulkDelete} title={`Delete ${sel.size} products?`}
         message="Their stock history and documents are removed. Quotation lines keep the product name as text. This can't be undone." confirmLabel={`Delete ${sel.size}`} />
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
+      <SubtypeCheckDialog open={subCheck} onClose={() => setSubCheck(false)} />
       <ImportDialog open={imp} onClose={() => setImp(false)} />
     </div>
   );

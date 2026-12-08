@@ -56,6 +56,14 @@ const MIC: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: t
 const CAM: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
 const NO_MEDIA: MediaFlags = { video: false, screen: false };
 const RING_MS = 45_000;
+/** Say why the microphone failed, so people know what to fix. */
+export function micError(e: unknown, action: string) {
+  const n = (e as { name?: string })?.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return `Microphone blocked. Tap the lock icon next to the address (or the app's ⋯ menu → App info) and allow the microphone, then reload to ${action}.`;
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return `No microphone found. Connect a microphone or headset to ${action}.`;
+  if (n === 'NotReadableError' || n === 'AbortError') return `The microphone is busy in another app (Teams, Zoom, WhatsApp…). Close it, then try again to ${action}.`;
+  return `Couldn’t use the microphone to ${action}: ${(e as Error)?.message || n || 'unknown error'}`;
+}
 /** Chrome, Edge and Firefox can send call audio to a chosen speaker or headset; Safari on iPhone can't. */
 export const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
 /** Screen sharing works in desktop browsers only (phones don't offer it to websites). */
@@ -422,7 +430,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (st.current.phase !== 'idle') return void toast('You are already in a call');
     const who = people.filter((x) => x.id !== me);
     if (!who.length) return;
-    try { await mic(); } catch { return void toast.error('Allow the microphone to make calls.'); }
+    try { await mic(); } catch (e) { return void toast.error(micError(e, 'make calls')); }
     if (kind === 'video') await tryCamera();
     callId.current = crypto.randomUUID(); originator.current = true;
     const group = who.length > 1 ? title || 'Group call' : '';
@@ -439,7 +447,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const accept: Ctx['accept'] = async (withVideo = false) => {
     const s = st.current; if (s.phase !== 'incoming') return;
-    try { await mic(); } catch { toast.error('Allow the microphone to answer calls.'); return void end('declined'); }
+    try { await mic(); } catch (e) { toast.error(micError(e, 'answer calls')); return void end('declined'); }
     if (withVideo) await tryCamera();
     ring(false);
     if (incomingTimer.current) { clearTimeout(incomingTimer.current); incomingTimer.current = null; }
