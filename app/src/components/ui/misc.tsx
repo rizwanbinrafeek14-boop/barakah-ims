@@ -45,7 +45,7 @@ export function PageHeader({ title, subtitle, actions, children, look = 'prism' 
   useHeroGlass(ref, look, title);
   return (
     <section ref={ref} className="page-hero mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 overflow-hidden rounded-[28px] px-5 pt-12 pb-5 sm:px-9 sm:pt-16 sm:pb-8">
-      <div className="min-w-0 flex-1 basis-[55%]">
+      <div className="min-w-0 flex-1 basis-full sm:basis-[55%]">
         <h1 data-glass-layer className={cn('hero-title', look === 'dome' && 'hero-title-dome')}>{title}</h1>
         {subtitle && <p className="mt-3 text-sm text-white/70">{subtitle}</p>}
         {children}

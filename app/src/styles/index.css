@@ -138,7 +138,7 @@ html[dir="rtl"] .app-photo { background: linear-gradient(-90deg, rgba(5, 10, 22,
 
 /* Hero banners: the photo, dark in both themes, with white display type for the glass to bend. */
 .page-hero { background: var(--photo); color: #fff; }
-.hero-title { font-size: 52px; font-weight: 800; line-height: .98; letter-spacing: -.035em; color: #fff; overflow-wrap: anywhere; }
+.hero-title { font-size: min(52px, 13vw); font-weight: 800; line-height: .98; letter-spacing: -.035em; color: #fff; overflow-wrap: break-word; }
 @media (min-width: 640px) { .hero-title { font-size: 80px; } .hero-title-dome { font-size: 104px; } }
 html[dir="rtl"] .hero-title { letter-spacing: 0; line-height: 1.25; }
 
@@ -147,6 +147,9 @@ html[dir="rtl"] .hero-title { letter-spacing: 0; line-height: 1.25; }
 .frost-bar { --side: 56px; }
 .frost-tabs { --side: 64px; }
 .frost-panel { --side: 120px; }
+/* Menus and the bars float over busy, scrolling content, where the veil's 5.9 % white leaves their text unreadable:
+   they keep the frost's blur, rim and shadows on a near-solid fill. */
+.frost-thick { background: color-mix(in srgb, var(--surface) 86%, transparent); }
 @media (prefers-reduced-transparency: reduce) { .liquid-frost { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* Labels fade in after the pane has started to open. */
