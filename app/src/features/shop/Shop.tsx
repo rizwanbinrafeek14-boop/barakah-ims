@@ -9,7 +9,8 @@ import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { facetCounts, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, matchesFind } from '@/domain/find';
-import { qtyOf } from '@/domain/stock';
+import { qtyOf, totalQty } from '@/domain/stock';
+import { useUI } from '@/lib/ui-store';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
@@ -23,55 +24,72 @@ const PAGE = 48;
 export default function Shop() {
   const { data: products = [], isLoading } = useProducts();
   const lines = useCart();
-  const nav = useNavigate();
-  const [f, setF] = useState<ShopFilter>({ q: '', category: '', materials: [], brands: [], sizes: [] });
   const [find, setFind] = useState(EMPTY_FIND);
-  const [sort, setSort] = useState<Sort>('newest');
+  const [category, setCategory] = useState('');
+  // the Find bar's category is the shop's category buttons, so it is left to ShopBrowser
+  const found = useMemo(() => products.filter((p) => matchesFind(p, { ...find, category: '' })), [products, find]);
+  const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
+  const cartCount = lines.length;
+
+  return (
+    <div>
+      <PageHeader title="Shop" subtitle="Pick products for a customer, then turn the cart into a quotation"
+        actions={<Link to="/cart"><Button variant={cartCount ? 'primary' : 'secondary'}><ShoppingCart />Quote cart{cartCount > 0 && <span className="tabular">· {cartCount}</span>}</Button></Link>} />
+      <FindBar products={products} value={{ ...find, category }} onSearch={(q) => { setFind(q); setCategory(q.category); }} />
+      <ShopBrowser items={found} categories={categories} category={category} onCategory={setCategory} isLoading={isLoading} />
+    </div>
+  );
+}
+
+/**
+ * Category chips, Material / Brand / Size filters and one card per item (brands and sizes grouped inside).
+ * manage: the Products page; cards open the product instead of adding it to a quote.
+ */
+export function ShopBrowser({ items, categories, category, onCategory, isLoading, manage }: { items: Product[]; categories: string[]; category: string; onCategory(c: string): void; isLoading: boolean; manage?: boolean }) {
+  const lines = useCart();
+  const nav = useNavigate();
+  const { open: openPanel } = useUI();
+  const [facets, setFacets] = useState<Pick<ShopFilter, Facet>>({ materials: [], brands: [], sizes: [] });
+  const [sort, setSort] = useState<Sort>(manage ? 'name' : 'newest');
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<ShopGroup | null>(null);
+  const f: ShopFilter = { q: '', category, ...facets };
 
   const added = (p: Product, qty: number) => {
     cart.add(p.id, qty);
     toast.success(`${p.name} added to quote`, { action: { label: 'View cart', onClick: () => nav('/cart') } });
   };
+  const showProduct = (p: Product) => openPanel({ kind: 'product-detail', id: p.id });
 
-  // the Find bar's category is the shop's category buttons, so it is left to variantMatches
-  const found = useMemo(() => products.filter((p) => matchesFind(p, { ...find, category: '' })), [products, find]);
-  const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const groups = useMemo(() => {
-    const gs = groupProducts(found.filter((p) => variantMatches(p, f)));
+    const gs = groupProducts(items.filter((p) => variantMatches(p, f)));
     const by: Record<Sort, (a: ShopGroup, b: ShopGroup) => number> = {
       newest: (a, b) => b.newest.localeCompare(a.newest) || a.title.localeCompare(b.title),
       name: (a, b) => a.title.localeCompare(b.title),
       price: (a, b) => (a.minPrice ?? Infinity) - (b.minPrice ?? Infinity) || a.title.localeCompare(b.title),
     };
     return gs.sort(by[sort]);
-  }, [found, f, sort]);
+  }, [items, category, facets, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const set = (patch: Partial<ShopFilter>) => { setF((x) => ({ ...x, ...patch })); setShown(PAGE); };
+  const set = (patch: Partial<typeof facets>) => { setFacets((x) => ({ ...x, ...patch })); setShown(PAGE); };
   const toggle = (facet: Facet, v: string) => set({ [facet]: f[facet].includes(v) ? f[facet].filter((x) => x !== v) : [...f[facet], v] });
   const active = f.materials.length + f.brands.length + f.sizes.length;
-  const cartCount = lines.length;
 
   const filters = (
     <div className="grid gap-6">
-      <FacetList title="Material" rows={facetCounts(found, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
-      <FacetList title="Brand" rows={facetCounts(found, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
-      <FacetList title="Size" rows={facetCounts(found, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
+      <FacetList title="Material" rows={facetCounts(items, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
+      <FacetList title="Brand" rows={facetCounts(items, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
+      <FacetList title="Size" rows={facetCounts(items, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
       {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
     </div>
   );
 
   return (
-    <div>
-      <PageHeader title="Shop" subtitle="Pick products for a customer, then turn the cart into a quotation"
-        actions={<Link to="/cart"><Button variant={cartCount ? 'primary' : 'secondary'}><ShoppingCart />Quote cart{cartCount > 0 && <span className="tabular">· {cartCount}</span>}</Button></Link>} />
-
-      <FindBar products={products} value={{ ...find, category: f.category }} onSearch={(q) => { setFind(q); set({ category: q.category }); }} />
+    <>
       <div className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1">
         {['', ...categories].map((c) => (
-          <button key={c || 'all'} onClick={() => set({ category: c })}
-            className={cn('h-9 shrink-0 rounded-full border px-4 text-sm transition-colors', f.category === c ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}>
+          <button key={c || 'all'} onClick={() => { onCategory(c); setShown(PAGE); }}
+            className={cn('h-9 shrink-0 rounded-full border px-4 text-sm transition-colors', category === c ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}>
             {c || 'All products'}
           </button>
         ))}
@@ -86,7 +104,7 @@ export default function Shop() {
 
         <div className="min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} products`}</p>
+            <p className="text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
             <Segmented value={sort} onChange={setSort} options={[{ value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name A–Z' }, { value: 'price', label: 'Price: low to high' }]} />
           </div>
 
@@ -97,8 +115,8 @@ export default function Shop() {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
-                  onOpen={() => setOpen(g)} onAdd={() => added(g.variants[0], 1)} />)}
+                {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
+                  onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen(g))} onAdd={() => added(g.variants[0], 1)} />)}
               </div>
               {shown < groups.length && <div className="mt-6 flex justify-center"><Button onClick={() => setShown((n) => n + PAGE)}>Show more · {formatNum(groups.length - shown)} left</Button></div>}
             </>
@@ -106,8 +124,8 @@ export default function Shop() {
         </div>
       </div>
 
-      {open && <VariantsDialog g={open} onClose={() => setOpen(null)} onAdd={added} />}
-    </div>
+      {open && <VariantsDialog g={open} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined} />}
+    </>
   );
 }
 
@@ -145,7 +163,7 @@ function StoreStock({ items, className }: { items: Product[]; className?: string
   );
 }
 
-function GroupCard({ g, inCart, onOpen, onAdd }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void }) {
+function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean }) {
   const single = g.variants.length === 1;
   const v = g.variants[0];
   return (
@@ -170,7 +188,9 @@ function GroupCard({ g, inCart, onOpen, onAdd }: { g: ShopGroup; inCart: boolean
         <div className="mt-auto grid gap-3 pt-1">
           <StoreStock items={g.variants} />
           <p className="text-sm text-ink-2 tabular">{g.minPrice == null ? 'Price on request' : `${single ? '' : 'From '}${formatSAR(g.minPrice)}`}</p>
-          {single
+          {manage
+            ? <Button onClick={onOpen} className="w-full">{single ? 'Open product' : `View ${g.variants.length} variants`}</Button>
+            : single
             ? <Button onClick={onAdd} className="w-full">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add another' : 'Add to quote'}</Button>
             : <Button onClick={onOpen} className="w-full">{inCart && <Check />}Choose variant</Button>}
         </div>
@@ -179,7 +199,7 @@ function GroupCard({ g, inCart, onOpen, onAdd }: { g: ShopGroup; inCart: boolean
   );
 }
 
-function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void }) {
+function VariantsDialog({ g, onClose, onAdd, onShow }: { g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void }) {
   const lines = useCart();
   const [brand, setBrand] = useState('');
   const [material, setMaterial] = useState('');
@@ -195,7 +215,7 @@ function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" title={g.title} description={`${g.category} · ${g.variants.length} variants`}
-      footer={<><Button onClick={onClose}>Close</Button><Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link></>}>
+      footer={<><Button onClick={onClose}>Close</Button>{!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}</>}>
       <div className="grid gap-3">
         <Chips values={g.brands} value={brand} onChange={setBrand} />
         <Chips values={g.materials} value={material} onChange={setMaterial} mono />
@@ -213,12 +233,12 @@ function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; 
                 </div>
                 <StoreStock items={[v]} className="w-full sm:w-56" />
                 <p className="w-24 text-end text-sm text-ink-2 tabular">{v.price ? formatSAR(Number(v.price)) : 'On request'}</p>
-                <div className="ms-auto flex items-center gap-2">
+                {onShow ? <Button size="sm" className="ms-auto h-9" onClick={() => onShow(v)}>Open · {formatNum(totalQty(v))} {v.unit || 'PCS'}</Button> : <div className="ms-auto flex items-center gap-2">
                   <Input type="number" min={1} inputMode="numeric" aria-label="Quantity" value={qty[v.id] ?? '1'} onChange={(e) => setQty((q) => ({ ...q, [v.id]: e.target.value }))} className="h-9 w-20 text-end tabular" />
                   <Button size="sm" className="h-9 w-28" onClick={() => onAdd(v, Math.max(1, Math.floor(Number(qty[v.id] ?? 1)) || 1))}>
                     {n ? <Check /> : <ClipboardPlus />}{n ? `In cart · ${n}` : 'Add'}
                   </Button>
-                </div>
+                </div>}
               </div>
             );
           })])}
