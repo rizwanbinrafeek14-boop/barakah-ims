@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { toast } from 'sonner';
 import {
   ArrowUpRight, Bold, CalendarDays, Check, Copy, Eraser, Highlighter, Loader2, Minus, MousePointer2, PenLine, Plus, Redo2,
@@ -122,12 +122,17 @@ export function EditorTool() {
       const d = await openPdf(f);
       const info: PageInfo[] = [];
       for (let i = 1; i <= d.numPages; i++) { const vp = (await d.getPage(i)).getViewport({ scale: 1 }); info.push({ w: vp.width, h: vp.height }); }
-      const avail = (scroller.current?.clientWidth || window.innerWidth) - 24;
-      setZoom(clamp(Math.floor((avail / Math.max(...info.map((p) => p.w))) * 20) / 20, 0.4, 1.5));
       setFile(f); setDoc(d); setPages(info); h.reset();
     } catch (e) { toast.error('Could not open this PDF', { description: errMsg(e) }); }
     finally { setLoading(false); }
   };
+
+  // Fit page width once the page area exists (it isn't rendered yet while the file is opening).
+  useLayoutEffect(() => {
+    if (!pages.length || !scroller.current) return;
+    const avail = scroller.current.clientWidth - 24;
+    setZoom(clamp(Math.floor((avail / Math.max(...pages.map((p) => p.w))) * 20) / 20, 0.3, 1.5));
+  }, [pages]);
 
   /* ── leave warning ── */
   useEffect(() => {
@@ -387,9 +392,9 @@ export function EditorTool() {
   const hint = tool === 'place' ? 'Tap the page where it should go' : TOOLS.find((t) => t.key === tool)?.hint;
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {/* Toolbar */}
-      <div className="sticky top-16 z-10 -mx-1 grid gap-2 rounded-2xl border border-line bg-surface/95 p-2 shadow-soft backdrop-blur">
+      <div className="sticky top-16 z-10 -mx-1 grid grid-cols-1 gap-2 rounded-2xl border border-line bg-surface/95 p-2 shadow-soft backdrop-blur">
         <div className="flex items-center gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
           {TOOLS.map((t) => <ToolBtn key={t.key} icon={t.icon} label={t.label} active={tool === t.key} onClick={() => pickTool(t.key)} />)}
