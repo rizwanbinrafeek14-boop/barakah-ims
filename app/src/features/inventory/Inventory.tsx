@@ -22,6 +22,8 @@ import { DuplicatesDialog } from './DuplicatesDialog';
 import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
+import { ShopBrowser } from '@/features/shop/Shop';
+import { normalizeCat } from '@/domain/catalogue';
 
 type Level = '' | 'low' | 'critical' | 'out' | 'ok';
 
@@ -38,7 +40,8 @@ export function Inventory() {
   const [find, setFind] = useState(() => findFromParams(params));
   const [co, setCo] = useState<'' | CompanyCode>('');
   const [level, setLevel] = useState<Level>((params.get('level') as Level) || '');
-  const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view') as 'list' | 'grid') || 'list');
+  // shop-style cards are the default; v2 key so everyone starts there once
+  const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view2') as 'list' | 'grid') || 'grid');
   const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -49,7 +52,7 @@ export function Inventory() {
   const [subCheck, setSubCheck] = useState(false);
   const [imp, setImp] = useState(false);
 
-  useEffect(() => { safeLocal('bims_inv_view', view); }, [view]);
+  useEffect(() => { safeLocal('bims_inv_view2', view); }, [view]);
   useEffect(() => { safeLocal('bims_inv_grouped', grouped ? null : '0'); }, [grouped]);
   useEffect(() => {
     setParams({ ...findToParams(find), ...(level && { level }) }, { replace: true });
@@ -68,6 +71,7 @@ export function Inventory() {
   }, [products, find, co, level, threshold]);
 
   const activeFilters = [isFinding(find), co, level].filter(Boolean).length;
+  const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedProducts = products.filter((p) => sel.has(p.id));
 
@@ -122,6 +126,8 @@ export function Inventory() {
 
       {isLoading ? (
         <Card className="divide-y divide-line">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="flex items-center gap-3 p-4"><Skeleton className="size-10" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-24" /></div>)}</Card>
+      ) : view === 'grid' && !selecting ? (
+        <ShopBrowser manage items={filtered} categories={categories} category={find.category} onCategory={(category) => setFind({ ...find, category })} isLoading={false} />
       ) : filtered.length === 0 ? (
         <Card><EmptyState icon={PackageSearch} title={products.length ? 'No products match' : 'No products yet'} description={products.length ? 'Try a different search or clear the filters.' : 'Add your first product or import an Excel sheet.'}
           action={perms.canEdit && !products.length ? <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button> : undefined} /></Card>
