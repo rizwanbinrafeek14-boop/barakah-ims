@@ -66,7 +66,7 @@ export function Skeleton({ className }: { className?: string }) { return <div cl
 /** A stat is a number: label, figure, context. Only `bad` colours the figure; `icon` is accepted but not drawn. */
 export function StatCard({ label, value, sub, tone, loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
   return (
-    <Card onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-surface-2/60 sm:p-5', onClick && 'cursor-pointer hover:bg-surface-2/60')}>
+    <Card data-glass onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-surface-2/60 sm:p-5', onClick && 'cursor-pointer hover:bg-surface-2/60')}>
       <p className="truncate text-xs text-muted">{label}</p>
       {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className={cn('mt-1 truncate text-2xl font-medium text-ink tabular sm:text-[28px]', tone === 'bad' && 'text-bad')}>{value}</p>}
       {sub && <p className="mt-1 truncate text-xs text-muted">{sub}</p>}
