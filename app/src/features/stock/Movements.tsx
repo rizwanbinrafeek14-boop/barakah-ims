@@ -14,7 +14,7 @@ const TYPE_ICON = { in: ArrowDownLeft, out: ArrowUpRight, transfer: Repeat, adju
 
 export default function Movements() {
   const { data: movements = [], isLoading } = useMovements();
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const perms = usePerms();
   const { open } = useUI();
   const [q, setQ] = useState('');

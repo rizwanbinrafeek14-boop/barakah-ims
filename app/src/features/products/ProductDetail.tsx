@@ -15,7 +15,7 @@ import { useUI } from '@/lib/ui-store';
 import { errMsg, fmtDate, relTime } from '@/lib/utils';
 
 export function ProductDetail({ open, onClose, id }: { open: boolean; onClose(): void; id: string }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: settings } = useSettings();
   const { data: movements = [] } = useMovements();
   const { data: docs = [] } = useDocuments();
@@ -62,6 +62,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
         <div className="grid content-start gap-4">
           <div className="flex flex-wrap gap-1.5">
             <StockBadge p={p} threshold={threshold} />
+            {p.archived_at && <Badge tone="bad">Archived</Badge>}
             {p.material && <Badge tone="gold">{p.material}</Badge>}
             {p.category && <Badge>{p.category}</Badge>}
             {p.sub_type && <Badge>{p.sub_type}</Badge>}

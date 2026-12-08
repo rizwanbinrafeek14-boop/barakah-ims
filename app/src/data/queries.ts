@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, Enquiry, Rfq, Invoice, PhotoLibraryItem, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Enquiry, Rfq, Invoice, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
@@ -22,6 +22,7 @@ export const qk = {
   profiles: ['profiles'] as const,
   documents: ['product_documents'] as const,
   photos: ['photo_library'] as const,
+  productImages: ['product_images'] as const,
   activity: ['activity_log'] as const,
   invoices: ['invoices'] as const,
   enquiries: ['enquiries'] as const,
@@ -80,11 +81,24 @@ export async function saveSetting(key: string, value: string) {
 }
 
 // ── Products ────────────────────────────────────────────────
-export function useProducts() {
+const activeOnly = (ps: Product[]) => ps.filter((p) => !p.archived_at);
+/** Archived products are left out unless `withArchived`: pass it where old records are looked up by id (history, prints). */
+export function useProducts(opts: { withArchived?: boolean } = {}) {
   return useQuery({
     queryKey: qk.products,
     queryFn: () => fetchAll<Product>((a, b) => sb.from('products').select('*').order('name').range(a, b)),
+    select: opts.withArchived ? undefined : activeOnly,
     staleTime: 60_000,
+  });
+}
+
+/** One product's images (012). Throws NotSetUpError before that database update, so the editor can say so. */
+export function useProductImages(productId?: string) {
+  return useQuery({
+    queryKey: [...qk.productImages, productId],
+    // with no product it still asks for the table (no rows), so a new product's editor knows whether 012 has been run
+    queryFn: () => optional('product_images', async () => must(await (productId ? sb.from('product_images').select('*').eq('product_id', productId).order('sort') : sb.from('product_images').select('*').limit(0))) as ProductImage[]),
+    retry: false,
   });
 }
 

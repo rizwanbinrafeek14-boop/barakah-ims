@@ -15,7 +15,7 @@ function monthKey(d: string | Date) { const x = new Date(d); return `${x.getFull
 function monthLabel(k: string) { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }); }
 
 export default function Reports() {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: movements = [] } = useMovements();
   const { data: quotations = [] } = useQuotations();
   const { data: settings } = useSettings();

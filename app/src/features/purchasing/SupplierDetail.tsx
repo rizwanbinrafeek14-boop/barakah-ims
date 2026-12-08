@@ -20,7 +20,7 @@ export default function SupplierDetail() {
   const { open: openDialog } = useUI();
   const suppliers = useSuppliers();
   const { data: sp = [] } = useSupplierProducts();
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: pos = [] } = usePurchaseOrders();
   const invalidate = useInvalidate();
   const [edit, setEdit] = useState(false);

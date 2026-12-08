@@ -50,6 +50,7 @@ const StockCount = lazy(() => import('@/features/scan/StockCount'));
 const Invoices = lazy(() => import('@/features/invoices/Invoices'));
 const InvoicePrint = lazy(() => import('@/features/print/InvoicePrint'));
 const CataloguePrint = lazy(() => import('@/features/print/CataloguePrint'));
+const ProductEditorPage = lazy(() => import('@/features/products/ProductEditorPage'));
 
 const qc = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -99,6 +100,8 @@ function Gate() {
           <Route element={<FeatureGuard />}>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Inventory />} />
+            <Route path="products/new" element={<Guard role="manager"><ProductEditorPage /></Guard>} />
+            <Route path="products/:id/edit" element={<Guard role="manager"><ProductEditorPage /></Guard>} />
             <Route path="catalogue/:mat?/:cat?" element={<Catalogue />} />
             <Route path="movements" element={<Movements />} />
             <Route path="low-stock" element={<LowStock />} />

@@ -4,6 +4,7 @@ import type { CompanyCode, MovementType, Product } from '@/domain/types';
 import { COMPANIES } from '@/domain/types';
 import { movementColumns, qtyOf } from '@/domain/stock';
 import { COMPANY_NAMES } from '@/domain/companies';
+import { mainImage, type ImageDraft } from '@/domain/productSpec';
 
 export async function uploadPublic(bucket: string, path: string, file: File): Promise<string> {
   must(await sb.storage.from(bucket).upload(path, file, { upsert: true, contentType: file.type || undefined }));
@@ -14,9 +15,33 @@ function safeName(n: string) { return n.replace(/[^\w.-]+/g, '_').slice(-80); }
 
 export type ProductInput = Omit<Product, 'id' | 'created_at' | 'updated_at' | 'created_by'>;
 
-export async function saveProduct(input: ProductInput, opts: { id?: string; photoFile?: File | null; docFiles?: File[]; userId?: string | null }) {
+export type DocDraft = { file: File; type: 'datasheet' | 'certificate' | 'other' };
+
+/** Uploads a new image once, into the Photo Library, so any product can reuse it without uploading it again. */
+async function libraryPhoto(f: File, userId?: string | null) {
+  const path = `library/${Date.now()}_${safeName(f.name)}`;
+  const file_url = await uploadPublic('product-images', path, f);
+  const row = must(await sb.from('photo_library').insert({ name: f.name.replace(/\.[^.]+$/, ''), category: 'Products', file_url, file_path: path, uploaded_by: userId ?? null }).select('id').single()) as { id: string };
+  return { file_url, photo_id: row.id };
+}
+
+/**
+ * Saves a product. With `images` (database update 012) the ordered images replace the product's image list and the
+ * first gallery image becomes photo_url; without it only photoFile/photo_url are used, as before 012.
+ * `supplier` (admins) records the supplier and purchase price in the admin-only supplier_products list.
+ */
+export async function saveProduct(input: ProductInput, opts: {
+  id?: string; photoFile?: File | null; docFiles?: (File | DocDraft)[]; userId?: string | null;
+  images?: ImageDraft[]; supplier?: { supplierId: string; price: number | null; code?: string | null } | null;
+}) {
   let photo_url = input.photo_url;
   if (opts.photoFile) photo_url = await uploadPublic('product-images', `products/${Date.now()}.${ext(opts.photoFile)}`, opts.photoFile);
+  let images: Omit<ImageDraft, 'file'>[] | undefined;
+  if (opts.images) {
+    images = [];
+    for (const img of opts.images) images.push(img.file ? { kind: img.kind, ...(await libraryPhoto(img.file, opts.userId)) } : { kind: img.kind, file_url: img.file_url, photo_id: img.photo_id });
+    photo_url = mainImage(images);
+  }
   const row = { ...input, photo_url, updated_at: new Date().toISOString() };
   let saved: Product;
   if (opts.id) {
@@ -31,13 +56,27 @@ export async function saveProduct(input: ProductInput, opts: { id?: string; phot
       await sb.from('stock_movements').insert(opening.map(({ co, q }) => ({ product_id: saved.id, type: 'in', company: co, ...movementColumns(q), reference: 'Opening stock', notes: 'New product', created_by: opts.userId ?? null })));
     }
   }
-  for (const f of opts.docFiles || []) {
+  if (images) {
+    must(await sb.from('product_images').delete().eq('product_id', saved.id));
+    if (images.length) must(await sb.from('product_images').insert(images.map((img, sort) => ({ ...img, product_id: saved.id, sort }))));
+  }
+  if (opts.supplier) {
+    must(await sb.from('supplier_products').upsert({ supplier_id: opts.supplier.supplierId, product_id: saved.id, last_price: opts.supplier.price, supplier_code: opts.supplier.code ?? null, updated_at: new Date().toISOString() }, { onConflict: 'supplier_id,product_id' }));
+  }
+  for (const d of opts.docFiles || []) {
+    const f = d instanceof File ? d : d.file;
     const url = await uploadPublic('product-docs', `docs/${saved.id}/${Date.now()}_${safeName(f.name)}`, f);
     const n = f.name.toLowerCase();
-    const type = n.includes('mtc') ? 'mtc' : n.includes('datasheet') || n.includes('ds') ? 'datasheet' : f.type.startsWith('image/') ? 'photo' : 'other';
+    const type = !(d instanceof File) ? d.type : n.includes('mtc') ? 'mtc' : n.includes('datasheet') || n.includes('ds') ? 'datasheet' : f.type.startsWith('image/') ? 'photo' : 'other';
     must(await sb.from('product_documents').insert({ product_id: saved.id, name: f.name, type, file_url: url, file_size: f.size, uploaded_by: opts.userId ?? null }));
   }
   return saved;
+}
+
+/** Archived products leave every list and picker but keep their history; restoring brings them back. */
+export async function setArchived(p: Product, archived: boolean) {
+  must(await sb.from('products').update({ archived_at: archived ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq('id', p.id));
+  logActivity('product_edit', `${archived ? 'Archived' : 'Restored'} ${p.name}`, { product_id: p.id });
 }
 
 /**

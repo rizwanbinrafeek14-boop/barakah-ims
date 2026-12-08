@@ -13,7 +13,7 @@ const cell = 'border border-[#555] px-1.5 py-1';
 export default function QuotationPrint() {
   const { id } = useParams();
   const { data: quotations, isLoading } = useQuotations();
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: settings } = useSettings();
   const { data: customers = [] } = useCustomers();
   const { data: profiles = [] } = useProfiles();
