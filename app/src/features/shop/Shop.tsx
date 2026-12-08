@@ -80,11 +80,11 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   const active = f.materials.length + f.brands.length + f.sizes.length;
 
   const filters = (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <FacetList title="Material" rows={facetCounts(items, f, 'materials')} selected={f.materials} onToggle={(v) => toggle('materials', v)} label={(v) => <><span className="font-mono text-xs text-muted">{v}</span> {CATALOGUE_MATERIALS[v]?.label && CATALOGUE_MATERIALS[v].label !== v ? CATALOGUE_MATERIALS[v].label : ''}</>} />
       <FacetList title="Brand" rows={facetCounts(items, f, 'brands')} selected={f.brands} onToggle={(v) => toggle('brands', v)} />
-      <FacetList title="Size" rows={facetCounts(items, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} scroll />
-      {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
+      <FacetList title="Size" rows={facetCounts(items, f, 'sizes')} selected={f.sizes} onToggle={(v) => toggle('sizes', v)} />
+      {active > 0 && <button onClick={() => set({ materials: [], brands: [], sizes: [] })} className="col-span-full justify-self-start text-sm text-muted underline-offset-4 hover:text-ink hover:underline">Clear filters</button>}
     </div>
   );
 
@@ -99,16 +99,14 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         ))}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="hidden lg:block">{filters}</aside>
-        <details className="rounded-2xl border border-line bg-surface p-4 lg:hidden">
-          <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink"><SlidersHorizontal className="size-4 text-muted" />Filters{active > 0 && <span className="text-muted tabular">· {active}</span>}</summary>
-          <div className="mt-4">{filters}</div>
-        </details>
-
-        <div className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
+      <div>
+        <div>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <p className="me-auto text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
+            <details className="relative">
+              <summary className={cn('flex h-9 cursor-pointer list-none items-center gap-2 rounded-full border px-4 text-sm [&::-webkit-details-marker]:hidden', active ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}><SlidersHorizontal className="size-4" />Filters{active > 0 && <span className="tabular">· {active}</span>}</summary>
+              <div className="absolute end-0 z-30 mt-2 w-[min(92vw,640px)] rounded-2xl border border-line bg-surface p-4 shadow-xl [&>div]:sm:grid-cols-3">{filters}</div>
+            </details>
             <Segmented value={sort} onChange={setSort} options={[{ value: 'newest', label: 'Newest' }, { value: 'name', label: 'Name A–Z' }, { value: 'price', label: 'Price: low to high' }]} />
           </div>
 
@@ -140,12 +138,12 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   );
 }
 
-function FacetList({ title, rows, selected, onToggle, label, scroll }: { title: string; rows: [string, number][]; selected: string[]; onToggle(v: string): void; label?(v: string): ReactNode; scroll?: boolean }) {
+function FacetList({ title, rows, selected, onToggle, label }: { title: string; rows: [string, number][]; selected: string[]; onToggle(v: string): void; label?(v: string): ReactNode }) {
   if (!rows.length) return null;
   return (
     <section>
       <h2 className="mb-2 text-sm font-medium text-ink">{title}</h2>
-      <div className={cn('grid gap-1', scroll && 'max-h-72 overflow-y-auto pe-1')}>
+      <div className="grid max-h-60 gap-1 overflow-y-auto pe-1">
         {rows.map(([v, n]) => (
           <div key={v} className="flex h-8 items-center justify-between gap-2">
             <Checkbox checked={selected.includes(v)} onChange={() => onToggle(v)} label={<span className="truncate text-ink-2">{label ? label(v) : v}</span>} className="min-w-0" />
