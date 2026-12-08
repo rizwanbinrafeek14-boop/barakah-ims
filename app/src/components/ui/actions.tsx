@@ -38,10 +38,11 @@ export function HeaderActions({ items, primary }: { items: ActionItem[]; primary
 export function FilterPanel({ search, children, active, trailing }: { search: ReactNode; children?: ReactNode; active: number; trailing?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mb-4 rounded-2xl border border-line bg-surface p-3 shadow-card">
-      <div className="flex flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
-        <div className="flex gap-2 lg:min-w-[260px] lg:flex-1">
-          <div className="min-w-0 flex-1">{search}</div>
+    <div className={cn('mb-4 rounded-2xl border border-line bg-surface shadow-card', search ? 'p-3' : 'p-2')}>
+      {/* No search: one compact row (filter toggle + trailing), filters wrap below when opened. */}
+      <div className={cn('flex gap-2 lg:flex-row lg:flex-wrap lg:items-center', search ? 'flex-col' : 'flex-wrap items-center')}>
+        <div className={cn('flex gap-2', search && 'lg:min-w-[260px] lg:flex-1')}>
+          {search && <div className="min-w-0 flex-1">{search}</div>}
           {children && (
             <Button variant="secondary" size="icon" className="relative lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Filters">
               <SlidersHorizontal />
@@ -49,8 +50,8 @@ export function FilterPanel({ search, children, active, trailing }: { search: Re
             </Button>
           )}
         </div>
-        {children && <div className={cn('grid grid-cols-2 gap-2 lg:flex lg:flex-wrap', !open && 'hidden lg:flex')}>{children}</div>}
-        {trailing && <div className="flex items-center gap-2 lg:ms-auto">{trailing}</div>}
+        {children && <div className={cn('grid grid-cols-2 gap-2 lg:flex lg:flex-wrap', !search && 'order-last basis-full lg:order-none lg:basis-auto', !open && 'hidden lg:flex')}>{children}</div>}
+        {trailing && <div className={cn('flex items-center gap-2 lg:ms-auto', !search && 'ms-auto')}>{trailing}</div>}
       </div>
     </div>
   );
