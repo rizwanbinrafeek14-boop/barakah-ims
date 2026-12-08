@@ -1,0 +1,10 @@
+{
+  "name": "charles-liquid-glass-scripts",
+  "private": true,
+  "type": "module",
+  "description": "The check script's one dependency: it drives the Google Chrome you already have.",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "playwright-core": "1.63.0"
+  }
+}
