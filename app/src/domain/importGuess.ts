@@ -59,16 +59,16 @@ export function guessMaterial(text: string, explicit?: string): string | null {
 
 const CAT_PATTERNS: [RegExp, string][] = [
   [/valve|strainer|stainer/i, 'Valves'],
+  [/gasket|o-?ring/i, 'Gaskets'], // before flanges: "FLANGE GASKET" is a gasket
   [/flange/i, 'Flanges'],
-  [/gasket|o-?ring/i, 'Gaskets'],
   [/clamp|u-?bolt/i, 'Clamps'],
-  [/\bbolt|\bnut\b|washer|threaded rod|stud|anchor|screw/i, 'Fasteners'],
+  [/\bbolt|\bnut\b|washer|threaded rod|stud|anchor|\bscrews?\b/i, 'Fasteners'], // "SCREWED ELBOW" is a fitting
+  [/cable|conduit|mcb|switch|breaker|junction box|gland|socket outlet/i, 'Electrical'],
+  [/gauge|\bmeters?\b|flowmeter|transmitter|sensor|actuator/i, 'Instruments'], // before bars: "0-10 BAR" is a gauge range
   [/elbow|tee\b|coupling|reducer|\bred\b|nipple|bush|cap\b|union|socket|olet|adapter|plug/i, 'Fittings'],
   [/pipe|tube|hollow section/i, 'Pipes & Tubes'],
   [/\bbar\b|beam|angle|channel/i, 'Rods / Bars / Beams'],
-  [/cable|conduit|mcb|switch|breaker|junction box|gland/i, 'Electrical'],
   [/helmet|glove|boot|harness|goggle|vest|mask/i, 'Safety Equipment'],
-  [/gauge|meter|transmitter|sensor|actuator/i, 'Instruments'],
 ];
 export function guessCategory(text: string): string {
   for (const [re, c] of CAT_PATTERNS) if (re.test(text)) return c;
@@ -93,22 +93,36 @@ export function guessSubtype(text: string, category: string): string | null {
   return hits[0] || null;
 }
 
+/** Categories that overlap, so a guess inside the same set is not a mistake. */
+const SAME_FAMILY = [['Fittings', 'Forged Steel Fittings'], ['Hardware & Tools', 'Fasteners', 'Clamps', 'Gaskets'], ['Valves', 'Instruments']];
+const sameCat = (a: string, b: string) => a === b || SAME_FAMILY.some((f) => f.includes(a) && f.includes(b));
+
+export interface ProductFix { material?: string; category?: string; sub_type?: string; name?: string }
+
 /**
- * Products to tidy: the name names a different sub-type than the one saved (e.g. "CS CON RED …" saved as Elbow),
- * and/or the name spells the sub-type another way ("CONCENTRIC REDUCER") — then `rename` is the name with the standard words.
+ * Products whose name says a different material, category or sub-type than the one saved
+ * (e.g. "CS CON RED …" saved as Elbow), and names that spell CON RED / ECC RED another way.
+ * `fix` holds only the fields to change.
  */
-export function subtypeMismatches<T extends { name: string; category: string | null; sub_type: string | null }>(products: T[]) {
-  const out: { p: T; suggested: string; wrongSub: boolean; rename: string | null }[] = [];
+export function productIssues<T extends { name: string; material: string | null; category: string | null; sub_type: string | null }>(products: T[]) {
+  const out: { p: T; fix: ProductFix }[] = [];
   for (const p of products) {
-    const g = guessSubtype(p.name, normalizeCat(p.category));
-    if (!g) continue;
-    const saved = (p.sub_type || '').trim().toLowerCase();
-    // a saved sub-type that is a more specific kind of the guess ("Long Radius Elbow" for Elbow) is fine
-    const wrongSub = saved !== g.toLowerCase() && !(saved && subtypeRe(g).test(saved) && !CATALOGUE_SUBTYPES[normalizeCat(p.category)]?.some((s) => s.toLowerCase() === saved));
-    const m = RENAME_TO_STANDARD.has(g) && p.name.match(SUBTYPE_ALIASES[g]);
-    const rename = m && m[0].replace(/\s+/g, ' ').toLowerCase() !== g.toLowerCase()
-      ? p.name.replace(m[0], m[0] === m[0].toUpperCase() ? g.toUpperCase() : g) : null;
-    if (wrongSub || rename) out.push({ p, suggested: g, wrongSub, rename });
+    const fix: ProductFix = {};
+    const mat = guessMaterial(p.name);
+    if (mat && mat !== p.material) fix.material = mat;
+    const savedCat = normalizeCat(p.category), cat = guessCategory(p.name);
+    if (cat !== 'Other' && !sameCat(cat, savedCat)) fix.category = cat;
+    const useCat = fix.category ?? savedCat;
+    const g = guessSubtype(p.name, useCat);
+    if (g) {
+      const saved = (p.sub_type || '').trim().toLowerCase();
+      // a saved sub-type that is a more specific kind of the guess ("Long Radius Elbow" for Elbow) is fine
+      const specific = saved && subtypeRe(g).test(saved) && !CATALOGUE_SUBTYPES[useCat]?.some((s) => s.toLowerCase() === saved);
+      if (saved !== g.toLowerCase() && !specific) fix.sub_type = g;
+      const m = RENAME_TO_STANDARD.has(g) && p.name.match(SUBTYPE_ALIASES[g]);
+      if (m && m[0].replace(/\s+/g, ' ').toLowerCase() !== g.toLowerCase()) fix.name = p.name.replace(m[0], m[0] === m[0].toUpperCase() ? g.toUpperCase() : g);
+    }
+    if (Object.keys(fix).length) out.push({ p, fix });
   }
   return out;
 }

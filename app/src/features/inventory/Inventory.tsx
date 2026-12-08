@@ -99,7 +99,7 @@ export function Inventory() {
         actions={<HeaderActions
           items={[
             { label: 'Duplicates', icon: Copy, onClick: () => setDups(true), show: perms.isAdmin },
-            { label: 'Check sub-types', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
+            { label: 'Check products', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
             { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(mat && { material: mat }), ...(cat && { category: cat }), ...(q && { q }) })}`) },
