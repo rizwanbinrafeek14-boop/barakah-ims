@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "charles-liquid-glass": {
+      "commit": "518ea460cde8c7b8378f404998a55b975a3b2877",
+      "computedHash": "50556e6a0b141b6bf1addadc8c5ef87ef04c8ae3cde4b3d25ca9a27f4103f8d2",
+      "skillPath": "skills/drops/charles-liquid-glass/SKILL.md",
+      "source": "LemonFace0309/charles-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
