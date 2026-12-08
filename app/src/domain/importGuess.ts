@@ -78,7 +78,10 @@ export function guessCategory(text: string): string {
 const SUBTYPE_ALIASES: Record<string, RegExp> = {
   'Con Red': /\bcon(?:c|centric)?\.?\s*red(?:ucer)?s?\b/i, // CON RED, CONC RED, CONCENTRIC REDUCER
   'Ecc Red': /\becc(?:entric)?\.?\s*red(?:ucer)?s?\b/i, // ECC RED, ECCENTRIC REDUCER
+  'Reducer Tee': /\bred(?:ucer|ucing)?\.?\s*tees?\b/i, // RED TEE, REDUCER TEE, REDUCING TEE
 };
+/** Sub-types whose other spellings Check sub-types offers to rename to the standard words. */
+const RENAME_TO_STANDARD = new Set(['Con Red', 'Ecc Red']);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // whole words only, so "steel" is not a "Tee"; a trailing s allows plurals
 const subtypeRe = (s: string) => SUBTYPE_ALIASES[s] ?? new RegExp(`\\b${esc(s.toLowerCase().replace(/\s*\(.*\)/, ''))}s?\\b`, 'i');
@@ -99,8 +102,10 @@ export function subtypeMismatches<T extends { name: string; category: string | n
   for (const p of products) {
     const g = guessSubtype(p.name, normalizeCat(p.category));
     if (!g) continue;
-    const wrongSub = g.toLowerCase() !== (p.sub_type || '').trim().toLowerCase();
-    const m = SUBTYPE_ALIASES[g] && p.name.match(SUBTYPE_ALIASES[g]);
+    const saved = (p.sub_type || '').trim().toLowerCase();
+    // a saved sub-type that is a more specific kind of the guess ("Long Radius Elbow" for Elbow) is fine
+    const wrongSub = saved !== g.toLowerCase() && !(saved && subtypeRe(g).test(saved) && !CATALOGUE_SUBTYPES[normalizeCat(p.category)]?.some((s) => s.toLowerCase() === saved));
+    const m = RENAME_TO_STANDARD.has(g) && p.name.match(SUBTYPE_ALIASES[g]);
     const rename = m && m[0].replace(/\s+/g, ' ').toLowerCase() !== g.toLowerCase()
       ? p.name.replace(m[0], m[0] === m[0].toUpperCase() ? g.toUpperCase() : g) : null;
     if (wrongSub || rename) out.push({ p, suggested: g, wrongSub, rename });

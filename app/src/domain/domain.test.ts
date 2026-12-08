@@ -141,6 +141,19 @@ describe('excel import heuristics', () => {
     ]);
     expect(r.map((x) => [x.p.name.slice(0, 10), x.suggested])).toEqual([['CS CON RED', 'Con Red'], ['CS Tee 2"', 'Tee']]);
   });
+  it('knows reducer tees and leaves more specific saved sub-types alone', () => {
+    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
+    expect(guessSubtype('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Fittings')).toBe('Reducer Tee');
+    expect(guessSubtype('CS Reducing Tee 4"x2"', 'Fittings')).toBe('Reducer Tee');
+    expect(guessSubtype('CS EQUAL TEE 2"', 'Fittings')).toBe('Tee');
+    const r = subtypeMismatches([
+      p('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Reducer Tee'),
+      p('CS ELBOW 90° LR 2"', 'Long Radius Elbow'),
+      p('CS RED TEE 4"X2"', 'Tee'),
+      p('CS TEE 2"', 'Elbow'),
+    ]);
+    expect(r.map((x) => [x.p.name, x.suggested, x.rename])).toEqual([['CS RED TEE 4"X2"', 'Reducer Tee', null], ['CS TEE 2"', 'Tee', null]]);
+  });
   it('treats CONC RED / CONCENTRIC REDUCER as Con Red and suggests the standard name', () => {
     const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
     const r = subtypeMismatches([
