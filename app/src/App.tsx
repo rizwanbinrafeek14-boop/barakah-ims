@@ -42,6 +42,7 @@ const PdfTools = lazy(() => import('@/features/pdf/PdfTools'));
 const Reports = lazy(() => import('@/features/reports/Reports'));
 const Insights = lazy(() => import('@/features/reports/Insights'));
 const ActivityLog = lazy(() => import('@/features/admin/ActivityLog'));
+const ProductEditor = lazy(() => import('@/features/admin/ProductEditor'));
 const Users = lazy(() => import('@/features/admin/Users'));
 const Settings = lazy(() => import('@/features/admin/Settings'));
 const Labels = lazy(() => import('@/features/scan/Labels'));
@@ -122,6 +123,7 @@ function Gate() {
             <Route path="pdf-tools" element={<PdfTools />} />
             <Route path="reports" element={<Reports />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="product-editor" element={<Guard role="admin"><ProductEditor /></Guard>} />
             <Route path="activity" element={<Guard role="admin"><ActivityLog /></Guard>} />
             <Route path="users" element={<Guard role="admin"><Users /></Guard>} />
             <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />

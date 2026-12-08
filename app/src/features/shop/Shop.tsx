@@ -179,7 +179,7 @@ function StoreStock({ items, className }: { items: Product[]; className?: string
   );
 }
 
-function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean }) {
+export function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean }) {
   const single = g.variants.length === 1;
   const v = g.variants[0];
   const qty = g.variants.reduce((a, p) => a + totalQty(p), 0);

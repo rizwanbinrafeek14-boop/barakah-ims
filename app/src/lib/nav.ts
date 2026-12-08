@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, LayoutGrid, ArrowLeftRight, Repeat, TriangleAlert, Activity, FileText, Users, ShoppingCart,
-  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, Store, ClipboardList, type LucideIcon,
+  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, Store, ClipboardList, PencilRuler, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/domain/types';
 
@@ -40,6 +40,7 @@ export const NAV: NavGroup[] = [
   ] },
   { key: 'admin', items: [
     { key: 'reports', to: '/reports', icon: BarChart3 },
+    { key: 'productEditor', to: '/product-editor', icon: PencilRuler, role: 'admin' },
     { key: 'activity', to: '/activity', icon: History, role: 'admin' },
     { key: 'users', to: '/users', icon: UserCog, role: 'admin' },
     { key: 'settings', to: '/settings', icon: Settings, role: 'admin' },
