@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal } from 'lucide-react';
@@ -55,6 +55,13 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   const { isAdmin } = usePerms();
   const [facets, setFacets] = useState<Pick<ShopFilter, Facet>>({ materials: [], brands: [], sizes: [] });
   const [sort, setSort] = useState<Sort>(manage ? 'name' : 'newest');
+  const filtersRef = useRef<HTMLDetailsElement>(null);
+  // Close the Filters pop-over on a press outside it, or on Escape.
+  useEffect(() => {
+    const close = (e: Event) => { const d = filtersRef.current; if (d?.open && (e instanceof KeyboardEvent ? e.key === 'Escape' : !d.contains(e.target as Node))) d.open = false; };
+    document.addEventListener('pointerdown', close); document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
+  }, []);
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<ShopGroup | null>(null);
   const f: ShopFilter = { q: '', category, ...facets };
@@ -103,7 +110,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         <div>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <p className="me-auto text-sm text-muted tabular">{isLoading ? 'Loading…' : `${formatNum(groups.length)} items`}</p>
-            <details className="relative">
+            <details ref={filtersRef} className="relative">
               <summary className={cn('flex h-9 cursor-pointer list-none items-center gap-2 rounded-full border px-4 text-sm [&::-webkit-details-marker]:hidden', active ? 'border-ink bg-ink text-surface' : 'border-line bg-surface text-ink-2 hover:border-line-strong')}><SlidersHorizontal className="size-4" />Filters{active > 0 && <span className="tabular">· {active}</span>}</summary>
               <div className="absolute end-0 z-30 mt-2 w-[min(92vw,640px)] rounded-2xl border border-line bg-surface p-4 shadow-xl [&>div]:sm:grid-cols-3">{filters}</div>
             </details>
