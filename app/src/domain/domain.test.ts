@@ -141,6 +141,20 @@ describe('excel import heuristics', () => {
     ]);
     expect(r.map((x) => [x.p.name.slice(0, 10), x.suggested])).toEqual([['CS CON RED', 'Con Red'], ['CS Tee 2"', 'Tee']]);
   });
+  it('treats CONC RED / CONCENTRIC REDUCER as Con Red and suggests the standard name', () => {
+    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings' });
+    const r = subtypeMismatches([
+      p('CS CONCENTRIC REDUCER S/40 BW 2"X1"', 'Con Red'),
+      p('CS CONC RED S/40 BW 3"X2"', 'Elbow'),
+      p('CS Eccentric Reducer 4"x3"', null),
+      p('CS CON RED S/40 BW 2"X1"', 'Con Red'),
+    ]);
+    expect(r.map((x) => [x.suggested, x.wrongSub, x.rename])).toEqual([
+      ['Con Red', false, 'CS CON RED S/40 BW 2"X1"'],
+      ['Con Red', true, 'CS CON RED S/40 BW 3"X2"'],
+      ['Ecc Red', true, 'CS Ecc Red 4"x3"'],
+    ]);
+  });
   it('parses quantities and splits evenly', () => {
     expect(parseQty('1,250')).toBe(1250);
     expect(parseQty('abc')).toBe(0);

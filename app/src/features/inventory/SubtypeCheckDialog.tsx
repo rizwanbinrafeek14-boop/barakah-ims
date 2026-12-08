@@ -20,10 +20,14 @@ export function SubtypeCheckDialog({ open, onClose }: { open: boolean; onClose()
   const fix = async (list: typeof rows, key: string) => {
     setBusy(key);
     try {
+      // Sub-type-only fixes go in one update per sub-type; renames are one product at a time.
       const bySub = new Map<string, string[]>();
-      for (const r of list) bySub.set(r.suggested, [...(bySub.get(r.suggested) || []), r.p.id]);
+      for (const r of list) {
+        if (r.rename) await bulkUpdateProducts([r.p.id], { name: r.rename, ...(r.wrongSub && { sub_type: r.suggested }) });
+        else bySub.set(r.suggested, [...(bySub.get(r.suggested) || []), r.p.id]);
+      }
       for (const [sub, ids] of bySub) await bulkUpdateProducts(ids, { sub_type: sub });
-      logActivity('product_edit', `Fixed sub-type of ${list.length} product(s): ${list.slice(0, 20).map((r) => `${r.p.code || r.p.name} → ${r.suggested}`).join(', ')}`);
+      logActivity('product_edit', `Tidied ${list.length} product(s): ${list.slice(0, 20).map((r) => `${r.p.code || r.p.name}${r.wrongSub ? ` sub-type → ${r.suggested}` : ''}${r.rename ? ` name → ${r.rename}` : ''}`).join(', ')}`);
       await invalidate(qk.products);
       toast.success(`Fixed ${list.length} product${list.length === 1 ? '' : 's'}`);
     } catch (e) { toast.error('Could not fix sub-types', { description: errMsg(e) }); } finally { setBusy(null); }
@@ -31,8 +35,8 @@ export function SubtypeCheckDialog({ open, onClose }: { open: boolean; onClose()
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()} size="lg" title="Check sub-types"
-      description="Products whose name says a different sub-type than the one saved. Check each suggestion before fixing.">
-      {rows.length === 0 ? <EmptyState icon={CheckCircle2} title="All sub-types look right" description="No product name names a different sub-type than the one saved." /> : (
+      description="Products filed under the wrong sub-type, or whose name spells the sub-type another way (e.g. CONCENTRIC REDUCER → CON RED). Check each suggestion before fixing.">
+      {rows.length === 0 ? <EmptyState icon={CheckCircle2} title="All sub-types look right" description="Every product is filed under the sub-type its name says, using the standard words." /> : (
         <div className="grid grid-cols-1 gap-3">
           <div className="flex items-center gap-2">
             <p className="flex-1 text-sm text-muted">{rows.length} product{rows.length === 1 ? '' : 's'} to check</p>
@@ -45,7 +49,10 @@ export function SubtypeCheckDialog({ open, onClose }: { open: boolean; onClose()
                   <span className="block truncate font-semibold text-ink">{r.p.name}</span>
                   <span className="font-mono text-xs text-muted">{r.p.code || '—'}</span>
                 </span>
-                <span className="text-xs"><span className="text-bad line-through">{r.p.sub_type || 'None'}</span> → <span className="font-semibold text-ok">{r.suggested}</span></span>
+                <span className="grid gap-0.5 text-xs">
+                  {r.wrongSub && <span>Sub-type: <span className="text-bad line-through">{r.p.sub_type || 'None'}</span> → <span className="font-semibold text-ok">{r.suggested}</span></span>}
+                  {r.rename && <span className="break-words">Rename: <span className="font-semibold text-ok">{r.rename}</span></span>}
+                </span>
                 <Button size="sm" variant="ghost" onClick={() => openDialog({ kind: 'product-detail', id: r.p.id })}>Open</Button>
                 <Button size="sm" loading={busy === r.p.id} disabled={!!busy} onClick={() => void fix([r], r.p.id)}>Fix</Button>
               </div>

@@ -74,22 +74,36 @@ export function guessCategory(text: string): string {
   for (const [re, c] of CAT_PATTERNS) if (re.test(text)) return c;
   return 'Other';
 }
+/** Other ways people write a sub-type; each also matches the standard words. */
+const SUBTYPE_ALIASES: Record<string, RegExp> = {
+  'Con Red': /\bcon(?:c|centric)?\.?\s*red(?:ucer)?s?\b/i, // CON RED, CONC RED, CONCENTRIC REDUCER
+  'Ecc Red': /\becc(?:entric)?\.?\s*red(?:ucer)?s?\b/i, // ECC RED, ECCENTRIC REDUCER
+};
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// whole words only, so "steel" is not a "Tee"; a trailing s allows plurals
+const subtypeRe = (s: string) => SUBTYPE_ALIASES[s] ?? new RegExp(`\\b${esc(s.toLowerCase().replace(/\s*\(.*\)/, ''))}s?\\b`, 'i');
+
 export function guessSubtype(text: string, category: string): string | null {
-  const t = text.toLowerCase();
   const list = CATALOGUE_SUBTYPES[category] || [];
   // longest match wins ("Swage Nipple" over "Pipe Nipple" etc.)
-  // whole words only, so "steel" is not a "Tee"; a trailing s allows plurals
-  const word = (s: string) => new RegExp(`\\b${s.toLowerCase().replace(/\s*\(.*\)/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\b`);
-  const hits = list.filter((s) => word(s).test(t)).sort((a, b) => b.length - a.length);
+  const hits = list.filter((s) => subtypeRe(s).test(text)).sort((a, b) => b.length - a.length);
   return hits[0] || null;
 }
 
-/** Products whose name clearly names a different sub-type than the one saved, e.g. "CS CON RED …" saved as Elbow. */
+/**
+ * Products to tidy: the name names a different sub-type than the one saved (e.g. "CS CON RED …" saved as Elbow),
+ * and/or the name spells the sub-type another way ("CONCENTRIC REDUCER") — then `rename` is the name with the standard words.
+ */
 export function subtypeMismatches<T extends { name: string; category: string | null; sub_type: string | null }>(products: T[]) {
-  const out: { p: T; suggested: string }[] = [];
+  const out: { p: T; suggested: string; wrongSub: boolean; rename: string | null }[] = [];
   for (const p of products) {
     const g = guessSubtype(p.name, normalizeCat(p.category));
-    if (g && g.toLowerCase() !== (p.sub_type || '').trim().toLowerCase()) out.push({ p, suggested: g });
+    if (!g) continue;
+    const wrongSub = g.toLowerCase() !== (p.sub_type || '').trim().toLowerCase();
+    const m = SUBTYPE_ALIASES[g] && p.name.match(SUBTYPE_ALIASES[g]);
+    const rename = m && m[0].replace(/\s+/g, ' ').toLowerCase() !== g.toLowerCase()
+      ? p.name.replace(m[0], m[0] === m[0].toUpperCase() ? g.toUpperCase() : g) : null;
+    if (wrongSub || rename) out.push({ p, suggested: g, wrongSub, rename });
   }
   return out;
 }
