@@ -1,61 +1,78 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Search } from 'lucide-react';
-import { Button, Input, Select } from '@/components/ui';
-import { findOptions, type FindBy, type FindQuery } from '@/domain/find';
+import { ChevronDown, Search, X } from 'lucide-react';
+import { EMPTY_FIND, findOptions, isFinding, type FindQuery } from '@/domain/find';
 import type { Product } from '@/domain/types';
 import { cn } from '@/lib/utils';
 
-const TABS: { by: FindBy; label: string }[] = [
-  { by: 'product', label: 'Product' },
-  { by: 'size', label: 'Size' },
-  { by: 'standard', label: 'Standard' },
-  { by: 'material', label: 'Material' },
-];
+type Facet = 'size' | 'standard' | 'material' | 'category';
 
-/** "Find by Product / Size / Standard / Material" + category, applied with Search (or Enter). */
-export function FindBar({ products, value, onSearch, className }: { products: Product[]; value: FindQuery; onSearch(q: FindQuery): void; className?: string }) {
+/**
+ * Glass search panel: type anything, narrow with Size / Standard / Material / Category chips; all combine.
+ * live: results follow as you type (default). Off, it waits for Search / Enter (the Catalogue jumps to Products).
+ */
+export function FindBar({ products, value, onSearch, live = true, className }: { products: Product[]; value: FindQuery; onSearch(q: FindQuery): void; live?: boolean; className?: string }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const opts = useMemo(() => findOptions(products), [products]);
-  const set = (patch: Partial<FindQuery>) => setDraft((d) => ({ ...d, ...patch }));
+
+  // Typing is debounced; picking a chip applies at once.
+  useEffect(() => {
+    if (!live || draft.text === value.text) return;
+    const t = setTimeout(() => onSearch(draft), 250);
+    return () => clearTimeout(t);
+  }, [draft, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (patch: Partial<FindQuery>) => { const q = { ...draft, ...patch }; setDraft(q); if (live) onSearch(q); };
   const submit = (e?: FormEvent) => { e?.preventDefault(); onSearch(draft); };
-  const field = 'h-auto border-0 bg-transparent p-0 text-[15px] shadow-none focus:ring-0 focus-visible:ring-0';
-  const label = 'block text-[10.5px] font-semibold tracking-[0.12em] text-muted uppercase';
-  const pick = (k: 'size' | 'standard' | 'material', list: string[], all: string) => (
-    <Select aria-label={all} value={draft[k]} onChange={(e) => set({ [k]: e.target.value })} className={field}>
-      <option value="">{all}</option>
-      {list.map((v) => <option key={v}>{v}</option>)}
-    </Select>
-  );
+
+  const chips: { k: Facet; label: string; list: string[] }[] = [
+    { k: 'size', label: 'Size', list: opts.sizes },
+    { k: 'standard', label: 'Standard', list: opts.standards },
+    { k: 'material', label: 'Material', list: opts.materials },
+    { k: 'category', label: 'Category', list: opts.categories },
+  ];
 
   return (
-    <form onSubmit={submit} className={cn('mb-4 overflow-hidden rounded-2xl border border-line bg-surface shadow-card', className)}>
-      <div role="tablist" aria-label="Find by" className="flex border-b border-line">
-        <span className="hidden items-center bg-navy px-4 text-[11px] font-semibold tracking-[0.14em] text-white uppercase sm:flex">Find by</span>
-        {TABS.map((t) => (
-          <button key={t.by} type="button" role="tab" aria-selected={draft.by === t.by} onClick={() => set({ by: t.by })}
-            className={cn('relative min-w-0 flex-1 px-2 py-3 text-sm font-medium transition-colors',
-              draft.by === t.by ? 'bg-surface text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-gold' : 'bg-surface-2/60 text-ink-2 hover:text-ink')}>
-            {t.label}
+    <form onSubmit={submit} role="search" className={cn('relative isolate mb-4 overflow-hidden rounded-3xl bg-navy p-3 sm:p-4', className)}>
+      {/* the colour the glass blurs */}
+      <div aria-hidden className="pointer-events-none absolute -top-16 -left-10 -z-10 size-56 rounded-full bg-gold/60 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-10 -bottom-20 -z-10 size-64 rounded-full bg-sky-500/50 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute top-0 left-1/2 -z-10 size-40 rounded-full bg-fuchsia-500/25 blur-3xl" />
+
+      <div className="rounded-2xl border border-white/25 bg-white/10 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.25)] backdrop-blur-xl">
+        <div className="flex items-center gap-2 rounded-xl bg-white/15 ps-3 ring-1 ring-white/20 focus-within:ring-2 focus-within:ring-gold">
+          <Search className="size-5 shrink-0 text-white/80" />
+          <input type="search" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+            placeholder="Search name, code, brand, size…" aria-label="Search products"
+            className="h-12 min-w-0 flex-1 bg-transparent text-[16px] text-white outline-none placeholder:text-white/60 [&::-webkit-search-cancel-button]:hidden" />
+          {draft.text && (
+            <button type="button" aria-label="Clear text" onClick={() => pick({ text: '' })} className="grid size-8 shrink-0 place-items-center rounded-full text-white/80 hover:bg-white/15">
+              <X className="size-4" />
+            </button>
+          )}
+          <button type="submit" aria-label="Search" className="m-1 flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-gold px-4 text-sm font-semibold text-navy shadow-lg hover:brightness-110">
+            <Search className="size-4" /><span className="hidden sm:inline">Search</span>
           </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto]">
-        <label className="col-span-2 border-b border-line px-4 py-2.5 sm:col-span-1 sm:border-e sm:border-b-0">
-          <span className={label}>{TABS.find((t) => t.by === draft.by)?.label}</span>
-          {draft.by === 'product' && <Input type="search" value={draft.text} onChange={(e) => set({ text: e.target.value })} placeholder="Name, code, brand…" className={field} />}
-          {draft.by === 'size' && pick('size', opts.sizes, 'Choose…')}
-          {draft.by === 'standard' && pick('standard', opts.standards, 'Choose…')}
-          {draft.by === 'material' && pick('material', opts.materials, 'Choose…')}
-        </label>
-        <label className="px-4 py-2.5">
-          <span className={label}>Category</span>
-          <Select value={draft.category} onChange={(e) => set({ category: e.target.value })} className={field}>
-            <option value="">All categories</option>
-            {opts.categories.map((c) => <option key={c}>{c}</option>)}
-          </Select>
-        </label>
-        <Button type="submit" variant="primary" className="h-full rounded-none px-6 text-[15px]"><Search />Search</Button>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {chips.map(({ k, label, list }) => (
+            <label key={k} className={cn('relative flex items-center rounded-full border text-sm transition-colors',
+              draft[k] ? 'border-gold bg-gold/90 text-navy' : 'border-white/25 bg-white/10 text-white hover:bg-white/20')}>
+              {draft[k] && <span className="ps-3.5 text-xs font-semibold opacity-70">{label}</span>}
+              <select aria-label={label} value={draft[k]} onChange={(e) => pick({ [k]: e.target.value })}
+                className={cn('h-9 cursor-pointer appearance-none bg-transparent pe-8 font-semibold outline-none', draft[k] ? 'ps-1.5' : 'ps-3.5')}>
+                <option value="" className="bg-surface text-ink">{label}: Any</option>
+                {list.map((v) => <option key={v} value={v} className="bg-surface text-ink">{v}</option>)}
+              </select>
+              <ChevronDown className="pointer-events-none absolute end-2.5 size-4 opacity-70" />
+            </label>
+          ))}
+          {isFinding(draft) && (
+            <button type="button" onClick={() => pick(EMPTY_FIND)} className="ms-auto rounded-full px-3 py-1.5 text-sm text-white/80 hover:bg-white/15 hover:text-white">
+              Clear all
+            </button>
+          )}
+        </div>
       </div>
     </form>
   );

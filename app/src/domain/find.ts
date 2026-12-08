@@ -2,10 +2,9 @@ import type { Product } from './types';
 import { normalizeCat } from './catalogue';
 import { sizeRank } from './shop';
 
-/** The "Find by" bar: one way of searching at a time, plus a category. */
-export type FindBy = 'product' | 'size' | 'standard' | 'material';
-export interface FindQuery { by: FindBy; text: string; size: string; standard: string; material: string; category: string }
-export const EMPTY_FIND: FindQuery = { by: 'product', text: '', size: '', standard: '', material: '', category: '' };
+/** The search bar: free text plus optional size, standard, material and category, all applied together. */
+export interface FindQuery { text: string; size: string; standard: string; material: string; category: string }
+export const EMPTY_FIND: FindQuery = { text: '', size: '', standard: '', material: '', category: '' };
 
 type P = Pick<Product, 'name' | 'size'> & Partial<Pick<Product, 'code' | 'material' | 'brand' | 'sub_type' | 'category'>>;
 
@@ -58,9 +57,9 @@ export const standardsOf = (name: string) => STANDARDS.filter(([re]) => re.test(
 
 export function matchesFind(p: P, f: FindQuery): boolean {
   if (f.category && normalizeCat(p.category) !== f.category) return false;
-  if (f.by === 'size') return !f.size || sizeOf(p) === f.size;
-  if (f.by === 'standard') return !f.standard || standardsOf(p.name).includes(f.standard);
-  if (f.by === 'material') return !f.material || p.material === f.material;
+  if (f.size && sizeOf(p) !== f.size) return false;
+  if (f.standard && !standardsOf(p.name).includes(f.standard)) return false;
+  if (f.material && p.material !== f.material) return false;
   const words = f.text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const hay = `${p.name} ${p.code || ''} ${p.material || ''} ${p.size || ''} ${p.brand || ''} ${p.sub_type || ''}`.toLowerCase();
   return words.every((w) => hay.includes(w));
@@ -81,15 +80,14 @@ export function findOptions(products: P[]) {
 }
 
 /** Is anything being searched for? */
-export const isFinding = (f: FindQuery) => !!(f.category || (f.by === 'product' ? f.text.trim() : f[f.by]));
+export const isFinding = (f: FindQuery) => !!(f.text.trim() || f.size || f.standard || f.material || f.category);
 
 /** URL form, so a search can be linked to and survives a reload. Old links (?q=, ?material=, ?category=) still work. */
 export function findToParams(f: FindQuery): Record<string, string> {
-  const v = f.by === 'product' ? f.text.trim() : f[f.by];
-  return { ...(v && { by: f.by, [f.by === 'product' ? 'q' : f.by]: v }), ...(f.category && { category: f.category }) };
+  const q = f.text.trim();
+  return Object.fromEntries(Object.entries({ q, size: f.size, standard: f.standard, material: f.material, category: f.category }).filter(([, v]) => v));
 }
 export function findFromParams(p: URLSearchParams): FindQuery {
   const get = (k: string) => p.get(k) || '';
-  const by = (get('by') || (get('material') ? 'material' : get('size') ? 'size' : get('standard') ? 'standard' : 'product')) as FindBy;
-  return { by, text: get('q'), size: get('size'), standard: get('standard'), material: get('material'), category: get('category') };
+  return { text: get('q'), size: get('size'), standard: get('standard'), material: get('material'), category: get('category') };
 }

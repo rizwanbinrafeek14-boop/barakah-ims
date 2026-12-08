@@ -91,7 +91,7 @@ export function Inventory() {
             { label: 'Check products', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
-            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(find.by === 'material' && find.material && { material: find.material }), ...(find.category && { category: find.category }), ...(find.by === 'product' && find.text && { q: find.text }) })}`) },
+            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(find.material && { material: find.material }), ...(find.category && { category: find.category }), ...(find.text && { q: find.text }) })}`) },
             { label: selecting ? 'Done selecting' : 'Select', icon: CheckSquare, onClick: () => { setSelecting((x) => !x); setSel(new Set()); }, show: perms.canEdit },
           ]}
           primary={perms.canEdit && <Button variant="primary" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>} />} />
