@@ -2,7 +2,7 @@
 export const CB_TYPE_CODES: Record<string, Record<string, string>> = {
   Valves: { 'Gate Valve': 'GV', 'Ball Valve': 'BV', 'Check Valve': 'CVT', 'Globe Valve': 'GLV', 'Butterfly Valve': 'BFV', 'Y Stainer': 'YS', 'Air Vents': 'AV', 'Storm Valve': 'STV', 'Angle Valve': 'ANV', 'Hose Valve': 'HV' },
   'Pipes & Tubes': { 'Seamless Pipe (SMLS)': 'PS', 'ERW Pipe': 'PERW', 'Welded Pipe': 'PWLD', 'Square Tube': 'TSQ', 'Rectangular Tube': 'TRC', 'Round Tube': 'TRD', 'Line Pipe': 'PL' },
-  Fittings: { Coupling: 'CPL', Bush: 'BSH', 'End Cap': 'CAP', Sockolet: 'SOL', 'Weld Olet': 'WOL', Tee: 'TEE', 'Reducer Tee': 'RT', Elbow: 'EL', 'Con Red': 'CR', 'Ecc Red': 'ER', 'Pipe Nipple': 'PNPL', 'Swage Nipple': 'SN', 'Female Adapter': 'FA', 'Male Adapter': 'MA' },
+  Fittings: { Coupling: 'CPL', Bush: 'BSH', 'End Cap': 'CAP', Sockolet: 'SOL', 'Weld Olet': 'WOL', Tee: 'TEE', 'Reducer Tee': 'RT', Elbow: 'EL', 'Con Red': 'CR', 'Ecc Red': 'ER', 'Pipe Nipple': 'PNPL', 'Swage Nipple': 'SN', 'Hex Nipple': 'HN', 'King Nipple': 'KN', Union: 'UN', Plug: 'PL', 'Female Adapter': 'FA', 'Male Adapter': 'MA' },
   'Forged Steel Fittings': { 'Socket Weld': 'SW', Threaded: 'THR', 'Weld Neck': 'WN' },
   Flanges: { 'Slip-On': 'FLSO', 'Socket Weld': 'FLSW', Blind: 'FLBL', Threaded: 'FLTHR', 'Lap Joint': 'FLLJ', 'Weld Neck': 'FLWN' },
   Clamps: { 'Pipe Clamp': 'CLP', 'U-Bolt Clamp': 'UBC', 'Grip Clamp': 'GRC', 'Beam Clamp': 'BEC', 'Hose Clamp': 'HCL', 'Cable Clamp': 'CCL', 'Saddle Clamp': 'SCL' },

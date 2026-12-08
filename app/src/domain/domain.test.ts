@@ -150,6 +150,35 @@ describe('excel import heuristics', () => {
       ['SS316 BALL', { material: 'SS', category: 'Valves' }],
     ]);
   });
+  it('tidies sub-types from the real product list', () => {
+    const p = (name: string, sub_type: string | null, category = 'Forged Steel Fittings', material = 'CS') => ({ name, sub_type, category, material });
+    const r = productIssues([
+      p('CS ELBOW 90° 3000 SW 1"', 'ELBOW 3000'),
+      p('CS RED BUSHING 3000 NPT 1"X1/2"', 'RED BUSHING 3000'),
+      p('CS RED TEE 3000 SW 1"X1/2"', 'RED TEE 3000'),
+      p('BMI CAP 150 NPT 1/4"', 'CAP', 'Fittings', 'BMI'),
+      p('SS FLANGE WNRF 150 S/40 316 ANSI 2', 'WELL NECK', 'Flanges', 'SS'),
+      p('CS FLANGE THRD 150 ANSI 2"', 'Blind', 'Flanges'),
+      p('CS FLANGE BLDRTJ 300 ANSI 4"', null, 'Flanges'),
+      p('CS HALF COUPLING 3000 1"', 'HALF COUPLING 3000'), // a different item: kept
+      p('GI UNION NPT 1"', 'UNION', 'Fittings', 'GI'), // standard, different case: fine
+      p('BMI HEX NIPPLE 150 NPT 1/2"', null, 'Fittings', 'BMI'),
+      p('PIPE CLEANER A65 1/2 KG', null, 'Other', 'CS'),
+      p('CS PIPE SLEEVE S/80 3"X4"', 'PIPE SLEEVE', 'Fittings'),
+      p('FSS ROUND PLUG 3000 316 1"', null, 'Valves', 'SS'),
+    ]);
+    expect(r.map((x) => [x.p.name.slice(0, 14), x.fix])).toEqual([
+      ['CS ELBOW 90° 3', { sub_type: 'Elbow' }],
+      ['CS RED BUSHING', { sub_type: 'Bush' }],
+      ['CS RED TEE 300', { sub_type: 'Reducer Tee' }],
+      ['BMI CAP 150 NP', { sub_type: 'End Cap' }],
+      ['SS FLANGE WNRF', { sub_type: 'Weld Neck' }],
+      ['CS FLANGE THRD', { sub_type: 'Threaded' }],
+      ['CS FLANGE BLDR', { sub_type: 'Blind' }],
+      ['BMI HEX NIPPLE', { sub_type: 'Hex Nipple' }],
+      ['FSS ROUND PLUG', { category: 'Forged Steel Fittings', sub_type: 'Plug' }],
+    ]);
+  });
   it('knows reducer tees', () => {
     expect(guessSubtype('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Fittings')).toBe('Reducer Tee');
     expect(guessSubtype('CS Reducing Tee 4"x2"', 'Fittings')).toBe('Reducer Tee');
