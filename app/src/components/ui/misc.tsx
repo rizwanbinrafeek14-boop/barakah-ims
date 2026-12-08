@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
+import { useHeroGlass } from '@/components/hero/useHeroGlass';
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('min-w-0 rounded-2xl border border-line/80 bg-surface shadow-card', className)} {...p}>{children}</div>;
+  return <div className={cn('liquid-frost min-w-0', className)} {...p}>{children}</div>;
 }
 export function CardHeader({ title, subtitle, action, icon: Icon, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: LucideIcon; className?: string }) {
   return (
@@ -37,16 +38,20 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
   );
 }
 
-export function PageHeader({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+/** Every page opens on a hero banner: its title, big, under a draggable liquid-glass tile (prism warp, or deep dome).
+ *  The banner is dark in both themes, so its actions get the dark tokens. */
+export function PageHeader({ title, subtitle, actions, children, look = 'prism' }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode; look?: 'prism' | 'dome' }) {
+  const ref = useRef<HTMLElement>(null);
+  useHeroGlass(ref, look, title);
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <section ref={ref} className="page-hero mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 overflow-hidden rounded-[28px] px-5 pt-12 pb-5 sm:px-9 sm:pt-16 sm:pb-8">
       <div className="min-w-0 flex-1 basis-[55%]">
-        <h1 className="text-[26px] text-ink sm:text-[32px]">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-muted">{subtitle}</p>}
+        <h1 data-glass-layer className={cn('hero-title', look === 'dome' && 'hero-title-dome')}>{title}</h1>
+        {subtitle && <p className="mt-3 text-sm text-white/70">{subtitle}</p>}
         {children}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div>}
-    </div>
+      {actions && <div className="dark flex shrink-0 flex-wrap items-center justify-end gap-2 text-ink">{actions}</div>}
+    </section>
   );
 }
 
@@ -66,7 +71,7 @@ export function Skeleton({ className }: { className?: string }) { return <div cl
 /** A stat is a number: label, figure, context. Only `bad` colours the figure; `icon` is accepted but not drawn. */
 export function StatCard({ label, value, sub, tone, loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
   return (
-    <Card data-glass onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-surface-2/60 sm:p-5', onClick && 'cursor-pointer hover:bg-surface-2/60')}>
+    <Card onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-white/10 sm:p-5', onClick && 'cursor-pointer hover:bg-white/10')}>
       <p className="truncate text-xs text-muted">{label}</p>
       {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className={cn('mt-1 truncate text-2xl font-medium text-ink tabular sm:text-[28px]', tone === 'bad' && 'text-bad')}>{value}</p>}
       {sub && <p className="mt-1 truncate text-xs text-muted">{sub}</p>}

@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useLiquidGlass } from '@/lib/useLiquidGlass';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
@@ -330,16 +329,15 @@ export function AppShell() {
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
 
   const isPrint = loc.pathname.includes('/print') || loc.pathname.includes('/delivery-note') || loc.pathname === '/labels' || loc.pathname === '/catalogue-print';
-  const glassArea = useRef<HTMLDivElement>(null);
-  useLiquidGlass(glassArea, { fixed: true, enabled: !isPrint });
   if (isPrint) return <Outlet />;
 
   return (
     <ProfileCtx.Provider value={profileCtx}>
-    <div ref={glassArea} className="min-h-dvh">
-      {/* Desktop sidebar: a floating glass pane */}
+    <div className="min-h-dvh">
+      <div aria-hidden className={cn('app-photo', collapsed && 'sb-closed-bg')} />
+      {/* Desktop sidebar: a floating frost pane */}
       <aside className={cn('fixed inset-y-3 start-3 z-30 hidden lg:block transition-[width] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'sb-closed w-[76px]' : 'sb-open w-[256px]')}>
-        <div data-glass className="sb-glass relative flex h-full flex-col overflow-hidden rounded-3xl">
+        <div className="liquid-frost frost-panel relative flex h-full flex-col overflow-hidden text-white">
           <div className="relative z-[1] flex h-[68px] shrink-0 items-center border-b border-white/[.07] px-3"><Brand collapsed={collapsed} /></div>
           <div className="relative z-[1] flex-1 overflow-x-hidden overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent] [scrollbar-width:none]"><SidebarNav collapsed={collapsed} /></div>
           <div className="relative z-[1] shrink-0 border-t border-white/[.09] px-3 py-3.5"><SidebarUser /></div>
@@ -355,7 +353,7 @@ export function AppShell() {
 
       <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'lg:ps-[88px]' : 'lg:ps-[268px]')}>
         {/* Top bar */}
-        <header data-glass className="glass sticky top-3 z-20 mx-3 mt-3 flex h-14 items-center gap-2 rounded-2xl border px-3 sm:mx-6 sm:px-4">
+        <header className="liquid-frost frost-bar sticky top-3 z-20 mx-3 mt-3 flex h-14 items-center gap-2 px-3 sm:mx-6 sm:px-4">
           <AppIcon className="size-9 rounded-lg lg:hidden" />
           <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line/70 bg-surface/70 px-4 text-sm text-muted shadow-soft transition hover:border-line-strong hover:bg-surface sm:max-w-md">
             <Search className="size-4 shrink-0" /><span className="truncate">Search products, codes, pages…</span>
@@ -378,7 +376,7 @@ export function AppShell() {
       </div>
 
       {/* Phone bottom tabs */}
-      <nav data-glass className="glass glass-top safe-bottom fixed inset-x-3 bottom-3 z-30 rounded-3xl border lg:hidden">
+      <nav className="liquid-frost frost-tabs safe-bottom fixed inset-x-3 bottom-3 z-30 lg:hidden">
         <div className="relative mx-auto grid max-w-lg grid-cols-5 items-end">
           {MOBILE_TABS.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
           <div className="flex justify-center">
