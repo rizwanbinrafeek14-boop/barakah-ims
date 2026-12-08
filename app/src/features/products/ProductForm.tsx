@@ -16,7 +16,8 @@ const empty: ProductInput = {
   price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: 10, photo_url: null,
 };
 
-export function ProductForm({ open, onClose, product }: { open: boolean; onClose(): void; product?: Product }) {
+/** preset: starting values for a new product, e.g. "Add variant" from a product card. */
+export function ProductForm({ open, onClose, product, preset }: { open: boolean; onClose(): void; product?: Product; preset?: Partial<Product> }) {
   const { data: products = [] } = useProducts();
   const { data: settings } = useSettings();
   const { profile } = useAuth();
@@ -40,10 +41,11 @@ export function ProductForm({ open, onClose, product }: { open: boolean; onClose
       setOtherMat(known ? '' : product.material || '');
       setCustomSub(!!product.sub_type && !subtypesFor(product.category).includes(product.sub_type));
     } else {
-      setF(empty); setOtherMat(''); setCustomSub(false);
+      const sub = preset?.sub_type;
+      setF({ ...empty, ...preset }); setOtherMat(''); setCustomSub(!!sub && !subtypesFor(preset?.category).includes(sub));
     }
     setPhoto(null); setDocs([]); setBuilder(false); setCb({ schedule: '', size: '', suffix: '' });
-  }, [open, product]);
+  }, [open, product, preset]);
 
   const set = <K extends keyof ProductInput>(k: K, v: ProductInput[K]) => setF((s) => ({ ...s, [k]: v }));
   const material = f.material === 'Other' ? otherMat.trim() : f.material || '';

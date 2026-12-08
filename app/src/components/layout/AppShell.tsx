@@ -5,6 +5,7 @@ import * as DM from '@radix-ui/react-dropdown-menu';
 import { MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
+import { useCanSee } from '@/lib/access';
 import { useUI } from '@/lib/ui-store';
 import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
@@ -67,7 +68,7 @@ function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; col
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?(): void }) {
   const { t } = useTranslation();
-  const perms = usePerms();
+  const canSee = useCanSee();
   const navRef = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<{ y: number; h: number } | null>(null);
   const [tip, setTip] = useState<Tip>(null);
@@ -89,7 +90,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
     <nav ref={navRef} className="relative flex flex-col gap-4" onMouseLeave={leave} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) leave(); }}>
       <div className="sb-pill" aria-hidden style={pill ? { opacity: 1, height: pill.h, transform: `translateY(${pill.y}px)` } : undefined} />
       {NAV.map((g) => {
-        const items = g.items.filter((i) => !i.role || perms.at(i.role));
+        const items = g.items.filter(canSee);
         if (!items.length) return null;
         return (
           <div key={g.key} className="flex flex-col gap-0.5">
@@ -407,13 +408,13 @@ function TabLink({ to, icon: Icon, label }: { to: string; icon: typeof Menu; lab
 /** Phone "More" page: every nav destination as a grid. */
 export function MorePage() {
   const { t } = useTranslation();
-  const perms = usePerms();
+  const canSee = useCanSee();
   const { open } = useUI();
   const nav = useNavigate();
   return (
     <div className="flex flex-col gap-5">
       {NAV.map((g) => {
-        const items = g.items.filter((i) => !i.role || perms.at(i.role));
+        const items = g.items.filter(canSee);
         if (!items.length) return null;
         return (
           <section key={g.key}>
