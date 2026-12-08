@@ -111,7 +111,7 @@ describe('status + companies', () => {
   });
 });
 
-import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree } from './importGuess';
+import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree, productIssues } from './importGuess';
 describe('excel import heuristics', () => {
   it('finds header row below a title', () => {
     const rows = [['STOCK REPORT 2026'], [], ['S.No', 'Item Code', 'Description', 'Size', 'Qty', 'UOM']];
@@ -125,6 +125,83 @@ describe('excel import heuristics', () => {
     expect(guessCategory('Gate Valve 150#')).toBe('Valves');
     expect(guessSubtype('CS Gate Valve 150#', 'Valves')).toBe('Gate Valve');
     expect(guessSubtype('Seamless pipe sch40', 'Pipes & Tubes')).toBe('Seamless Pipe (SMLS)');
+  });
+  it('matches sub-types as whole words only', () => {
+    expect(guessSubtype('CS Pipe Steel Sch40', 'Fittings')).toBe(null); // "steel" is not a Tee
+    expect(guessSubtype('CS Equal Tees 2"', 'Fittings')).toBe('Tee');
+  });
+  it('finds products filed under the wrong material, category or sub-type', () => {
+    const p = (name: string, sub_type: string | null, category = 'Fittings', material: string | null = 'CS') => ({ name, sub_type, category, material });
+    const r = productIssues([
+      p('CS CON RED S/80 BW ASTM A234 WPB 1 1/2"X1 1/4"', 'Elbow'),
+      p('CS ELBOW 90° LR S/40 BW A234 WPB 3"', 'Elbow'),
+      p('CS ELBOW 90° LR S/40 BW A234 WPB 4"', 'elbow '),
+      p('Mystery part', 'Elbow'),
+      p('CS Tee 2"', null),
+      p('SS316 BALL VALVE 2"', 'Ball Valve', 'Fittings', 'CS'),
+      p('CS SOCKET WELD ELBOW 3000#', 'Elbow', 'Forged Steel Fittings'), // overlapping category: fine
+      p('CS ELBOW 90° LR 2"', 'Long Radius Elbow'), // more specific sub-type: fine
+      p('CS SCREWED ELBOW 1"', 'Elbow'), // "screwed" is not a screw
+      p('PRESSURE GAUGE 0-10 BAR', 'Pressure Gauge', 'Instruments', null),
+    ]);
+    expect(r.map((x) => [x.p.name.slice(0, 10), x.fix])).toEqual([
+      ['CS CON RED', { sub_type: 'Con Red' }],
+      ['CS Tee 2"', { sub_type: 'Tee' }],
+      ['SS316 BALL', { material: 'SS', category: 'Valves' }],
+    ]);
+  });
+  it('tidies sub-types from the real product list', () => {
+    const p = (name: string, sub_type: string | null, category = 'Forged Steel Fittings', material = 'CS') => ({ name, sub_type, category, material });
+    const r = productIssues([
+      p('CS ELBOW 90° 3000 SW 1"', 'ELBOW 3000'),
+      p('CS RED BUSHING 3000 NPT 1"X1/2"', 'RED BUSHING 3000'),
+      p('CS RED TEE 3000 SW 1"X1/2"', 'RED TEE 3000'),
+      p('BMI CAP 150 NPT 1/4"', 'CAP', 'Fittings', 'BMI'),
+      p('SS FLANGE WNRF 150 S/40 316 ANSI 2', 'WELL NECK', 'Flanges', 'SS'),
+      p('CS FLANGE THRD 150 ANSI 2"', 'Blind', 'Flanges'),
+      p('CS FLANGE BLDRTJ 300 ANSI 4"', null, 'Flanges'),
+      p('CS HALF COUPLING 3000 1"', 'HALF COUPLING 3000'), // a different item: kept
+      p('GI UNION NPT 1"', 'UNION', 'Fittings', 'GI'), // standard, different case: fine
+      p('BMI HEX NIPPLE 150 NPT 1/2"', null, 'Fittings', 'BMI'),
+      p('PIPE CLEANER A65 1/2 KG', null, 'Other', 'CS'),
+      p('CS PIPE SLEEVE S/80 3"X4"', 'PIPE SLEEVE', 'Fittings'),
+      p('FSS ROUND PLUG 3000 316 1"', null, 'Valves', 'SS'),
+      p('FSS WELDING BOSS 3000 NPT 316 1"', 'Swage Nipple', 'Valves', 'SS'),
+      p('FCS WELDING BOSS 3000 NPT A105 1/2"', 'WELDING BOSS 3000'),
+    ]);
+    expect(r.map((x) => [x.p.name.slice(0, 14), x.fix])).toEqual([
+      ['CS ELBOW 90° 3', { sub_type: 'Elbow' }],
+      ['CS RED BUSHING', { sub_type: 'Bush' }],
+      ['CS RED TEE 300', { sub_type: 'Reducer Tee' }],
+      ['BMI CAP 150 NP', { sub_type: 'End Cap' }],
+      ['SS FLANGE WNRF', { sub_type: 'Weld Neck' }],
+      ['CS FLANGE THRD', { sub_type: 'Threaded' }],
+      ['CS FLANGE BLDR', { sub_type: 'Blind' }],
+      ['BMI HEX NIPPLE', { sub_type: 'Hex Nipple' }],
+      ['FSS ROUND PLUG', { category: 'Forged Steel Fittings', sub_type: 'Plug' }],
+      ['FSS WELDING BO', { category: 'Forged Steel Fittings', sub_type: 'Welding Boss' }],
+      ['FCS WELDING BO', { sub_type: 'Welding Boss' }],
+    ]);
+  });
+  it('knows reducer tees', () => {
+    expect(guessSubtype('CS RED TEE S/40 BW ASTM A234 WPB 5"X 2 1/2"', 'Fittings')).toBe('Reducer Tee');
+    expect(guessSubtype('CS Reducing Tee 4"x2"', 'Fittings')).toBe('Reducer Tee');
+    expect(guessSubtype('CS EQUAL TEE 2"', 'Fittings')).toBe('Tee');
+    expect(productIssues([{ name: 'CS RED TEE 5"X2 1/2"', sub_type: 'Reducer Tee', category: 'Fittings', material: 'CS' }])).toEqual([]);
+  });
+  it('treats CONC RED / CONCENTRIC REDUCER as Con Red and suggests the standard name', () => {
+    const p = (name: string, sub_type: string | null) => ({ name, sub_type, category: 'Fittings', material: 'CS' });
+    const r = productIssues([
+      p('CS CONCENTRIC REDUCER S/40 BW 2"X1"', 'Con Red'),
+      p('CS CONC RED S/40 BW 3"X2"', 'Elbow'),
+      p('CS Eccentric Reducer 4"x3"', null),
+      p('CS CON RED S/40 BW 2"X1"', 'Con Red'),
+    ]);
+    expect(r.map((x) => x.fix)).toEqual([
+      { name: 'CS CON RED S/40 BW 2"X1"' },
+      { sub_type: 'Con Red', name: 'CS CON RED S/40 BW 3"X2"' },
+      { sub_type: 'Ecc Red', name: 'CS Ecc Red 4"x3"' },
+    ]);
   });
   it('parses quantities and splits evenly', () => {
     expect(parseQty('1,250')).toBe(1250);

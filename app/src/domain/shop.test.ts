@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, facetCounts, familyOf, groupFamilies, groupProducts, sizeRank, type ShopFilter } from './shop';
+import { baseName, facetCounts, familyOf, groupFamilies, groupProducts, sizeBuckets, sizeRank, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -42,5 +42,22 @@ describe('shop grouping', () => {
     expect(familyOf({ name: 'GI ELBOW 1"', material: 'GI', brand: null, size: '1"' }).key).not.toBe(familyOf({ name: 'BMI ELBOW 1"', material: 'BMI', brand: null, size: '1"' }).key);
     const fs = groupFamilies([p('a', { name: 'BMI CAP 150 NPT 1"', material: 'BMI', size: '1"' }), p('b', { name: 'BMI CAP 150 BIS NPT 1/8"', material: 'BMI', size: '1/8"' }), p('c', { name: 'BMI TEE 1"', material: 'BMI', size: '1"' })]);
     expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['BMI CAP', ['b', 'a']], ['BMI TEE', ['c']]]);
+  });
+
+  it('one family and one size bucket per item, size and specs, whatever the brand', () => {
+    const v = (id: string, name: string, brand: string | null, size: string) => p(id, { name, brand, material: 'Brass', size });
+    const items = [
+      v('k1', 'KITZ BRASS BALL VALVE 1"', 'KITZ', '1"'),
+      v('c1', 'BRASS BALL VALVE 1" Crane', 'Crane', '1"'),
+      v('k2', 'KITZ BRASS BALL VALVE 2"', 'KITZ', '2"'),
+      v('h1', 'BRASS BALL VALVE PN40 1"', null, '1"'),
+    ];
+    expect(new Set(items.map((x) => familyOf(x).key)).size).toBe(1);
+    expect(familyOf(items[0]).title).toBe('BRASS BALL VALVE');
+    expect(sizeBuckets(items).map((b) => [b.title, b.items.map((x) => x.id)])).toEqual([
+      ['BRASS BALL VALVE 1"', ['c1', 'k1']],
+      ['BRASS BALL VALVE PN40 1"', ['h1']],
+      ['BRASS BALL VALVE 2"', ['k2']],
+    ]);
   });
 });

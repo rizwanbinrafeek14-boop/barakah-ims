@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tidepool · Swim school</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; }
+  .hero {
+    position: relative; min-height: 100svh; display: grid; place-items: center; gap: 32px; padding: 48px 24px;
+    background: #0b3d5c url(photo.jpg) center / cover no-repeat;   /* a busy photo of a pool with swimmers */
+    color: #fff;
+  }
+  .hero h1 { margin: 0; font: 800 clamp(48px, 9vw, 120px)/0.95 system-ui; text-align: center; }
+  .signup { width: min(420px, 100%); padding: 28px; border-radius: 24px; background: rgba(255, 255, 255, 0.85); color: #0b2233; }
+  .signup h2 { margin: 0 0 12px; font-size: 22px; }
+  .signup form { display: grid; gap: 12px; }
+  .signup input { font: 16px system-ui; padding: 12px 14px; border: 1px solid #9fb3c2; border-radius: 12px; }
+  .signup button { font: 600 16px system-ui; padding: 12px; border: 0; border-radius: 12px; background: #0b2233; color: #fff; }
+</style>
+</head>
+<body>
+<section class="hero">
+  <h1>Learn to swim<br>this summer</h1>
+  <div class="signup">
+    <h2>Book a free first lesson</h2>
+    <form>
+      <input type="email" placeholder="you@example.com" aria-label="Email">
+      <input type="tel" placeholder="Phone (optional)" aria-label="Phone">
+      <button type="submit">Book my lesson</button>
+    </form>
+  </div>
+</section>
+</body>
+</html>

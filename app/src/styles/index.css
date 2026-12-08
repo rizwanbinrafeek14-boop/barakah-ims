@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Frost veil, the charles-liquid-glass skill's measured look, for every live surface. In the components layer so a
+   utility (a sheet's square bottom corners) can still override it. */
+@import "./frost.css" layer(components);
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -27,8 +30,6 @@
   --shadow-sm: 0 1px 1px rgba(15, 31, 61, .03), 0 1px 2px rgba(15, 31, 61, .04);
   --shadow: 0 1px 1px rgba(15, 31, 61, .03), 0 2px 4px rgba(15, 31, 61, .03), 0 12px 28px -12px rgba(15, 31, 61, .10);
   --shadow-lg: 0 2px 4px rgba(15, 31, 61, .05), 0 24px 64px -16px rgba(15, 31, 61, .32);
-  --glass: rgba(255, 255, 255, .88);
-  --glass-line: rgba(255, 255, 255, .6);
   color-scheme: light;
 }
 .dark {
@@ -53,8 +54,6 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
   --shadow: 0 1px 3px rgba(0, 0, 0, .3), 0 8px 20px -8px rgba(0, 0, 0, .5);
   --shadow-lg: 0 24px 64px -16px rgba(0, 0, 0, .7);
-  --glass: rgba(16, 28, 51, .88);
-  --glass-line: rgba(255, 255, 255, .08);
   color-scheme: dark;
 }
 
@@ -86,11 +85,13 @@
   --shadow-card: var(--shadow);
   --shadow-soft: var(--shadow-sm);
   --shadow-pop: var(--shadow-lg);
-  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  /* The platform font (SF on iPhone/Mac): it already ships optical sizes and size-specific tracking. Printed documents keep Plus Jakarta Sans. */
+  --font-sans: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "IBM Plex Sans Arabic", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
-html { -webkit-text-size-adjust: 100%; }
+/* No 300ms tap delay and no grey tap flash: every control gives its own instant feedback instead. */
+html { -webkit-text-size-adjust: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 :root {
   /* Motion: one critically damped curve everywhere. */
   --ease-smooth: cubic-bezier(.22, 1, .36, 1);
@@ -103,36 +104,65 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv11", "ss01";
 }
 * { border-color: var(--border); }
 ::selection { background: var(--gold-soft); color: var(--ink); }
 
 /* Typography: tight tracking only on large display text (Arabic joins letters, so it keeps normal spacing). */
 h1, h2, h3, .t-display { line-height: 1.12; text-wrap: balance; }
-h1, .t-display { letter-spacing: -0.02em; }
-h1 { font-weight: 500; }
+/* Large titles: bold and tight, like iOS. Small text keeps the font's own tracking. */
+h1, .t-display { letter-spacing: -0.025em; }
+h1 { font-weight: 700; }
 html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .t-display { letter-spacing: 0; line-height: 1.3; }
 p { text-wrap: pretty; }
 
-/* Materials */
-.glass { background: var(--glass); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); border-color: var(--glass-line); }
-.glass-top { box-shadow: inset 0 1px 0 var(--glass-line); }
+/* The photo behind the whole app (the frost veil's backdrop) and inside every hero banner.
+   shortcut: a drawn blueprint stands in for the industrial photo; once the photo is in public/bg/, add
+   url('/bg/<name>.jpg') center / cover as the last layer of --photo (same origin, or the hero glass falls back). */
+:root {
+  --photo:
+    linear-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px) 0 0 / 36px 36px,
+    linear-gradient(90deg, rgba(255, 255, 255, .07) 1px, transparent 1px) 0 0 / 36px 36px,
+    radial-gradient(55% 90% at 88% 6%, rgba(214, 170, 80, .55), transparent 70%),
+    radial-gradient(60% 110% at 4% 100%, rgba(60, 130, 220, .45), transparent 70%),
+    linear-gradient(135deg, #0c1a36, #16305c 50%, #0a1428);
+  --veil: rgba(238, 242, 248, .86);
+  --band: 0px;
+}
+.dark { --veil: rgba(5, 10, 22, .74); }
+@media (min-width: 1024px) { .app-photo { --band: 274px; } .sb-closed-bg { --band: 94px; } }
+/* The light veil keeps dark text readable on the frost; the sidebar's strip shows the dark photo, for its white text. */
+.app-photo { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
+html[dir="rtl"] .app-photo { background: linear-gradient(-90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
 
-/* Sidebar: a solid navy pane with a hairline edge. */
-.sb-glass { background: #0f1f3d; box-shadow: 0 12px 32px -12px rgba(10, 19, 37, .35), inset 0 0 0 1px rgba(255, 255, 255, .08); }
-.dark .sb-glass { background: #0d1a31; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
+/* Hero banners: the photo, dark in both themes, with white display type for the glass to bend. */
+.page-hero { background: var(--photo); color: #fff; }
+.hero-title { font-size: min(52px, 13vw); font-weight: 800; line-height: .98; letter-spacing: -.035em; color: #fff; overflow-wrap: break-word; }
+@media (min-width: 640px) { .hero-title { font-size: 80px; } .hero-title-dome { font-size: 104px; } }
+html[dir="rtl"] .hero-title { letter-spacing: 0; line-height: 1.25; }
+
+/* Frost sizes: --side is each surface's typical shorter side (the look scales its blur, rim and radius from it). */
+.liquid-frost { --side: 96px; }
+.frost-bar { --side: 56px; }
+.frost-tabs { --side: 64px; }
+.frost-panel { --side: 120px; }
+/* Menus and the bars float over busy, scrolling content, where the veil's 5.9 % white leaves their text unreadable:
+   they keep the frost's blur, rim and shadows on a near-solid fill. */
+.frost-thick { background: color-mix(in srgb, var(--surface) 86%, transparent); }
+@media (prefers-reduced-transparency: reduce) { .liquid-frost { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
 /* Labels fade in after the pane has started to open. */
 .sb-fade { white-space: nowrap; transition: opacity .25s, transform .35s var(--ease-smooth); }
 .sb-closed .sb-fade { opacity: 0; transform: translateX(-8px); pointer-events: none; }
 html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 .sb-open .sb-fade { transition-delay: .12s; }
 /* The hover pill slides between items instead of each item lighting up on its own. */
-.sb-pill { position: absolute; inset-inline: 0; top: 0; border-radius: 14px; background: rgba(255, 255, 255, .07); pointer-events: none; opacity: 0;
+.sb-pill { position: absolute; inset-inline: 0; top: 0; border-radius: 14px; background: rgba(255, 255, 255, .1); pointer-events: none; opacity: 0;
   transition: transform .3s var(--ease-smooth), height .3s var(--ease-smooth), opacity .2s; }
 .sb-tip { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; padding: 7px 12px; border-radius: 12px; white-space: nowrap;
   background: rgba(255, 255, 255, .9); color: #0f1f3d; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(10, 19, 37, .28);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
 
 /* Scrollbars */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
@@ -157,7 +187,9 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes scrim-out { to { opacity: 0; } }
-.dlg-scrim { background: rgba(10, 19, 37, .38); backdrop-filter: blur(10px) saturate(140%); -webkit-backdrop-filter: blur(10px) saturate(140%); }
+/* Light in light mode, so dark text on a frosted dialog stays readable. */
+.dlg-scrim { background: rgba(232, 237, 245, .62); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
+.dark .dlg-scrim { background: rgba(4, 8, 18, .62); }
 .dlg-scrim[data-state="open"] { animation: scrim-in .25s ease-out both; }
 .dlg-scrim[data-state="closed"] { animation: scrim-out .2s ease-in both; }
 .dlg[data-state="open"] { animation: sheet-in .5s var(--ease-smooth) both; }
@@ -169,20 +201,45 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 [data-radix-popper-content-wrapper] > [data-state="open"] { animation: pop-in .26s var(--ease-smooth) both; transform-origin: var(--radix-popper-transform-origin); }
 [data-radix-popper-content-wrapper] > [data-state="closed"] { animation: pop-out .12s ease-in both; transform-origin: var(--radix-popper-transform-origin); }
 
+/* Press feedback on touch-down, for every tappable thing; the release eases back. `scale` composes with Tailwind's translate. */
+:where(button, a[href], [role="button"], summary, label:has(> select)) { transition: scale .25s var(--ease-smooth); }
+:where(button, [role="button"], summary, a[href], label:has(> select)):not(:disabled):active { scale: .98; transition-duration: .06s; }
+
 /* Hairline and press behaviour for cards that act like buttons */
 .lift { transition: transform .35s var(--ease-smooth), box-shadow .35s var(--ease-smooth); }
 .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
 .lift:active { transform: scale(.985); transition-duration: .1s; }
+
+/* Search bar: a dark stage with glow, frost veil on it, a slow shine sweep */
+.fg-stage { background: radial-gradient(120% 140% at 0% 0%, #1d2a44 0%, #0b1426 45%, #05080f 100%); }
+/* The search panel is frost veil (.liquid-frost) over the stage's dark glow, so its white text reads in both themes. */
+.fg-glass { position: relative; }
+.fg-shine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.fg-shine::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; width: 45%; left: -60%; transform: skewX(-14deg);
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.18) 45%, rgba(255,255,255,.04) 60%, transparent);
+  animation: fg-sweep 6s var(--ease-smooth) infinite;
+}
+@keyframes fg-sweep { 0%, 55% { left: -60%; } 85%, 100% { left: 130%; } }
+.fg-row {
+  background: linear-gradient(100deg, rgba(255,255,255,.20), rgba(255,255,255,.07) 55%, rgba(255,255,255,.13));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.10), 0 6px 16px rgba(0,0,0,.25);
+  transition: background .25s, box-shadow .25s, transform .25s var(--ease-smooth);
+}
+.fg-row:hover, .fg-row:focus-within {
+  background: linear-gradient(100deg, rgba(255,255,255,.30), rgba(255,255,255,.12) 55%, rgba(255,255,255,.20));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent), 0 8px 22px rgba(0,0,0,.35);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   .dlg[data-state="open"], .dlg[data-state="closed"] { animation: scrim-in .15s linear both !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .dlg-scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(10, 19, 37, .6); }
+  .fg-row { background: rgba(15, 31, 61, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dlg-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(10, 19, 37, .6); }
 }
-@media (prefers-contrast: more) { .glass { background: var(--surface); } * { border-color: var(--border-strong); } }
+@media (prefers-contrast: more) { .liquid-frost { background: var(--surface); } * { border-color: var(--border-strong); } }
 
 /* Print: only the document */
 @media print {

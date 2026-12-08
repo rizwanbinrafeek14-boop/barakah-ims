@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Eye, EyeOff, Languages, Moon, Sun, ShieldCheck, Boxes, FileText } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -6,6 +6,7 @@ import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
 import { Button, Field, Input } from '@/components/ui';
 import { Logo } from '@/components/Logo';
+import { useHeroGlass } from '@/components/hero/useHeroGlass';
 
 export function Login() {
   const { t, i18n } = useTranslation();
@@ -16,6 +17,8 @@ export function Login() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const hero = useRef<HTMLElement>(null);
+  useHeroGlass(hero, 'prism');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,29 +28,30 @@ export function Login() {
   };
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-navy p-12 text-white lg:flex lg:flex-col">
+    <div className="grid min-h-dvh gap-4 p-3 sm:p-4 lg:grid-cols-[1.1fr_1fr]">
+      <div aria-hidden className="app-photo" />
+      <aside ref={hero} className="page-hero relative hidden overflow-hidden rounded-[28px] p-12 lg:flex lg:flex-col">
         <div className="relative">
           <Logo variant="white" mark={false} className="h-24 w-auto" />
           <p className="mt-3 text-sm text-white/50">Barakah Group · Inventory management system</p>
         </div>
-        <div className="relative mt-auto max-w-lg">
-          <h2 className="text-4xl leading-tight font-medium tracking-tight">Every valve, fitting and flange, <span className="text-gold-2">accounted for</span></h2>
+        <div className="relative mt-auto max-w-xl">
+          <h2 data-glass-layer className="text-[56px] leading-[1.02] font-extrabold tracking-[-0.035em]">Every valve, fitting and flange, <span className="text-gold-2">accounted for</span></h2>
           <p className="mt-4 text-[15px] leading-relaxed text-white/60">{t('login.tagline')}</p>
           <div className="mt-10 grid grid-cols-3 gap-3">
             {[{ i: Boxes, l: 'Live stock across 3 companies' }, { i: FileText, l: 'Quotations, POs & delivery notes' }, { i: ShieldCheck, l: 'Role-based access' }].map(({ i: I, l }) => (
-              <div key={l} className="rounded-2xl border border-white/10 bg-white/5 p-4"><I className="mb-3 size-5 text-gold-2" /><p className="text-[13px] leading-snug text-white/80">{l}</p></div>
+              <div key={l} className="liquid-frost p-4"><I className="mb-3 size-5 text-gold-2" /><p className="text-[13px] leading-snug text-white/80">{l}</p></div>
             ))}
           </div>
         </div>
       </aside>
 
-      <main className="flex flex-col p-6 sm:p-10">
+      <main className="flex flex-col p-3 sm:p-6">
         <div className="flex justify-end gap-1">
           <Button variant="ghost" size="sm" onClick={() => setLanguage(i18n.language === 'ar' ? 'en' : 'ar')}><Languages />{t('common.language')}</Button>
           <Button variant="ghost" size="icon-sm" onClick={toggle} aria-label="Theme">{dark ? <Sun /> : <Moon />}</Button>
         </div>
-        <form onSubmit={submit} className="m-auto w-full max-w-sm animate-fade-up">
+        <form onSubmit={submit} className="liquid-frost frost-panel m-auto w-full max-w-sm animate-fade-up p-6 sm:p-8">
           <Logo className="mb-8 h-10 w-auto lg:hidden" />
           <h1 className="text-3xl font-medium text-ink">{t('login.title')}</h1>
           <p className="mt-1.5 text-sm text-muted">{t('login.subtitle')}</p>

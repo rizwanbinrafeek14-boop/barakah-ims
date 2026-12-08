@@ -68,8 +68,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           ref={place}
           aria-describedby={description ? undefined : undefined}
           className={cn(
-            'dlg fixed z-50 flex max-h-[92dvh] w-full flex-col bg-surface shadow-pop outline-none ring-1 ring-black/5 dark:ring-white/10',
-            'inset-x-0 bottom-0 rounded-t-3xl sm:inset-auto sm:start-1/2 sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[20px] sm:ltr:-translate-x-1/2 sm:rtl:translate-x-1/2',
+            'dlg liquid-frost frost-panel fixed z-50 flex max-h-[92dvh] w-full flex-col outline-none',
+            'inset-x-0 bottom-0 rounded-t-3xl rounded-b-none sm:inset-auto sm:start-1/2 sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[calc(var(--side)*0.2311)] sm:ltr:-translate-x-1/2 sm:rtl:translate-x-1/2',
             w,
           )}
         >
@@ -84,7 +84,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 sm:px-6">{children}</div>
-          {footer && <div className="safe-bottom flex flex-wrap justify-end gap-2 border-t border-line bg-surface-2/50 px-5 py-3 sm:rounded-b-2xl sm:px-6">{footer}</div>}
+          {footer && <div className="safe-bottom flex flex-wrap justify-end gap-2 border-t border-line bg-surface-2/50 px-5 py-3 sm:rounded-b-[inherit] sm:px-6">{footer}</div>}
         </D.Content>
       </D.Portal>
     </D.Root>

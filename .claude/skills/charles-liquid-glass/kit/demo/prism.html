@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refrakt · Prism warp</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Archivo's expanded cut only: Safari's canvas can't pick a width, so the page loads just the one it uses. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,100..900&family=Hanken+Grotesk:wght@100..900&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>
+  .hero { --ui: 'Hanken Grotesk'; --ink: #F1EEE8; --quiet: rgba(241, 238, 232, 0.72); background: #0E0E11; }
+  .hero h1 { font: 800 16.31cqmin/0.9 'Archivo'; font-stretch: 125%; letter-spacing: -0.03em; translate: -0.19cqmin -1.11cqmin; }
+  .hero .wordmark { font: 750 15px 'Archivo'; font-stretch: 125%; letter-spacing: 0.22em; }
+  .hero .button { background: #F1EEE8; color: #0E0E11; }
+</style>
+</head>
+<body>
+<!-- data-glass picks the look; data-glass-layer marks what the glass bends: the photo and the headline. -->
+<section class="hero" data-glass="prism" data-glass-mode="demo">
+  <img class="plate" data-glass-layer src="plates/prism.jpg" alt="">
+  <nav><span class="wordmark">REFRAKT</span><span class="links"><a href="#">Exhibitions</a><a href="#">Visit</a><a href="#">Shop</a></span><a class="button" href="#">Tickets</a></nav>
+  <h1 data-glass-layer>prism<br>warp</h1>
+  <p class="caption left">12 Dec – 8 Mar</p>
+  <p class="caption right">Halle 2, Berlin</p>
+</section>
+<script src="../liquid-glass.js"></script>
+</body>
+</html>

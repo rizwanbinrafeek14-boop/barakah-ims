@@ -30,7 +30,8 @@ export const CATALOGUE_MATERIALS: Record<string, CatalogueMaterial> = {
   Gaskets: { label: 'Gaskets', color: '#be185d', categoryPage: true },
 };
 
-const FITTING_SUBTYPES = ['Coupling', 'Bush', 'End Cap', 'Sockolet', 'Weld Olet', 'Tee', 'Elbow', 'Con Red', 'Ecc Red', 'Pipe Nipple', 'Swage Nipple'];
+// Catalogue order: the main butt-weld range first (elbow, equal tee, con/ecc reducer, reducer tee, cap, swage), then the rest.
+const FITTING_SUBTYPES = ['Elbow', 'Tee', 'Con Red', 'Ecc Red', 'Reducer Tee', 'End Cap', 'Swage Nipple', 'Coupling', 'Bush', 'Sockolet', 'Weld Olet', 'Pipe Nipple', 'Hex Nipple', 'King Nipple', 'Union', 'Plug', 'Female Adapter', 'Male Adapter', 'Welding Boss'];
 
 export const CATALOGUE_SUBTYPES: Record<string, string[]> = {
   Valves: ['Gate Valve', 'Ball Valve', 'Check Valve', 'Globe Valve', 'Butterfly Valve', 'Y Stainer', 'Air Vents', 'Storm Valve', 'Angle Valve', 'Hose Valve'],

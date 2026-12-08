@@ -27,6 +27,7 @@ Disallow: /photos
 Disallow: /pdf-tools
 Disallow: /calls
 Disallow: /products
+Disallow: /product-editor
 Disallow: /purchase-orders
 Disallow: /shop
 Disallow: /cart

@@ -1,8 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider, useAuth, usePerms } from '@/lib/auth';
+import { useCanSee } from '@/lib/access';
+import { NAV } from '@/lib/nav';
 import { UIProvider } from '@/lib/ui-store';
 import { LiveProvider } from '@/lib/realtime';
 import { ChatProvider } from '@/data/chat';
@@ -40,6 +42,7 @@ const PdfTools = lazy(() => import('@/features/pdf/PdfTools'));
 const Reports = lazy(() => import('@/features/reports/Reports'));
 const Insights = lazy(() => import('@/features/reports/Insights'));
 const ActivityLog = lazy(() => import('@/features/admin/ActivityLog'));
+const ProductEditor = lazy(() => import('@/features/admin/ProductEditor'));
 const Users = lazy(() => import('@/features/admin/Users'));
 const Settings = lazy(() => import('@/features/admin/Settings'));
 const Labels = lazy(() => import('@/features/scan/Labels'));
@@ -72,6 +75,14 @@ function Guard({ role, children }: { role: Role; children: ReactNode }) {
   return perms.at(role) ? <>{children}</> : <Navigate to="/" replace />;
 }
 
+/** Pages the admin switched off for this user's role (Settings → Employee access) bounce to the dashboard, links included. */
+function FeatureGuard() {
+  const { pathname } = useLocation();
+  const canSee = useCanSee();
+  const item = NAV.flatMap((g) => g.items).find((i) => i.to && i.to !== '/' && (pathname === i.to || pathname.startsWith(i.to + '/')));
+  return item && !canSee(item) ? <Navigate to="/" replace /> : <Outlet />;
+}
+
 function Gate() {
   const { loading, session, profile } = useAuth();
   if (loading) return <Splash />;
@@ -85,6 +96,7 @@ function Gate() {
       <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route element={<AppShell />}>
+          <Route element={<FeatureGuard />}>
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Inventory />} />
             <Route path="catalogue/:mat?/:cat?" element={<Catalogue />} />
@@ -111,6 +123,7 @@ function Gate() {
             <Route path="pdf-tools" element={<PdfTools />} />
             <Route path="reports" element={<Reports />} />
             <Route path="insights" element={<Insights />} />
+            <Route path="product-editor" element={<Guard role="admin"><ProductEditor /></Guard>} />
             <Route path="activity" element={<Guard role="admin"><ActivityLog /></Guard>} />
             <Route path="users" element={<Guard role="admin"><Users /></Guard>} />
             <Route path="settings" element={<Guard role="admin"><Settings /></Guard>} />
@@ -122,6 +135,7 @@ function Gate() {
             <Route path="more" element={<MorePage />} />
             <Route path="mobile.html" element={<Navigate to="/" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
           </Route>
         </Routes>
       </Suspense>

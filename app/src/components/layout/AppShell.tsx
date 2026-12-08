@@ -5,6 +5,7 @@ import * as DM from '@radix-ui/react-dropdown-menu';
 import { MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
+import { useCanSee } from '@/lib/access';
 import { useUI } from '@/lib/ui-store';
 import { useTheme } from '@/lib/theme';
 import { setLanguage } from '@/i18n';
@@ -67,7 +68,7 @@ function NavEntry({ item, collapsed, onNavigate, onHover }: { item: NavItem; col
 
 function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?(): void }) {
   const { t } = useTranslation();
-  const perms = usePerms();
+  const canSee = useCanSee();
   const navRef = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<{ y: number; h: number } | null>(null);
   const [tip, setTip] = useState<Tip>(null);
@@ -89,7 +90,7 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
     <nav ref={navRef} className="relative flex flex-col gap-4" onMouseLeave={leave} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) leave(); }}>
       <div className="sb-pill" aria-hidden style={pill ? { opacity: 1, height: pill.h, transform: `translateY(${pill.y}px)` } : undefined} />
       {NAV.map((g) => {
-        const items = g.items.filter((i) => !i.role || perms.at(i.role));
+        const items = g.items.filter(canSee);
         if (!items.length) return null;
         return (
           <div key={g.key} className="flex flex-col gap-0.5">
@@ -333,9 +334,10 @@ export function AppShell() {
   return (
     <ProfileCtx.Provider value={profileCtx}>
     <div className="min-h-dvh">
-      {/* Desktop sidebar: a floating glass pane */}
+      <div aria-hidden className={cn('app-photo', collapsed && 'sb-closed-bg')} />
+      {/* Desktop sidebar: a floating frost pane */}
       <aside className={cn('fixed inset-y-3 start-3 z-30 hidden lg:block transition-[width] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'sb-closed w-[76px]' : 'sb-open w-[256px]')}>
-        <div className="sb-glass relative flex h-full flex-col overflow-hidden rounded-3xl">
+        <div className="liquid-frost frost-panel relative flex h-full flex-col overflow-hidden text-white">
           <div className="relative z-[1] flex h-[68px] shrink-0 items-center border-b border-white/[.07] px-3"><Brand collapsed={collapsed} /></div>
           <div className="relative z-[1] flex-1 overflow-x-hidden overflow-y-auto px-3 py-5 [scrollbar-color:rgba(255,255,255,.15)_transparent] [scrollbar-width:none]"><SidebarNav collapsed={collapsed} /></div>
           <div className="relative z-[1] shrink-0 border-t border-white/[.09] px-3 py-3.5"><SidebarUser /></div>
@@ -351,7 +353,7 @@ export function AppShell() {
 
       <div className={cn('flex min-h-dvh flex-col transition-[padding] duration-[450ms] ease-[var(--ease-smooth)]', collapsed ? 'lg:ps-[88px]' : 'lg:ps-[268px]')}>
         {/* Top bar */}
-        <header className="glass sticky top-0 z-20 flex h-16 items-center gap-2 border-b border-line/60 px-4 sm:px-6">
+        <header className="liquid-frost frost-bar frost-thick sticky top-3 z-20 mx-3 mt-3 flex h-14 items-center gap-2 px-3 sm:mx-6 sm:px-4">
           <AppIcon className="size-9 rounded-lg lg:hidden" />
           <button onClick={() => setPaletteOpen(true)} className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line/70 bg-surface/70 px-4 text-sm text-muted shadow-soft transition hover:border-line-strong hover:bg-surface sm:max-w-md">
             <Search className="size-4 shrink-0" /><span className="truncate">Search products, codes, pages…</span>
@@ -374,7 +376,7 @@ export function AppShell() {
       </div>
 
       {/* Phone bottom tabs */}
-      <nav className="glass glass-top safe-bottom fixed inset-x-0 bottom-0 z-30 border-t lg:hidden">
+      <nav className="liquid-frost frost-tabs frost-thick safe-bottom fixed inset-x-3 bottom-3 z-30 lg:hidden">
         <div className="relative mx-auto grid max-w-lg grid-cols-5 items-end">
           {MOBILE_TABS.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
           <div className="flex justify-center">
@@ -407,13 +409,13 @@ function TabLink({ to, icon: Icon, label }: { to: string; icon: typeof Menu; lab
 /** Phone "More" page: every nav destination as a grid. */
 export function MorePage() {
   const { t } = useTranslation();
-  const perms = usePerms();
+  const canSee = useCanSee();
   const { open } = useUI();
   const nav = useNavigate();
   return (
     <div className="flex flex-col gap-5">
       {NAV.map((g) => {
-        const items = g.items.filter((i) => !i.role || perms.at(i.role));
+        const items = g.items.filter(canSee);
         if (!items.length) return null;
         return (
           <section key={g.key}>

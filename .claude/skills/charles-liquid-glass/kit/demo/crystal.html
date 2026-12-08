@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klar · Clear crystal</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400..700&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>
+  .hero { --ui: 'Familjen Grotesk'; --ink: #F4EEE4; --quiet: rgba(28, 31, 35, 0.72); background: #E8E3D8; }
+  .hero .plate { object-position: 50% 49%; }   /* keeps the shadow band behind the headline in wide heroes */
+  .hero h1 { font: 700 19.29cqmin/0.88 'Familjen Grotesk'; letter-spacing: -0.035em; translate: -0.46cqmin -2.87cqmin; }
+  .hero nav { color: #1C1F23; }
+  .hero .wordmark { font: 700 17px 'Familjen Grotesk'; letter-spacing: 0.2em; }
+  .hero .button { background: #1C1F23; color: #E8E3D8; }
+  .hero .col { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: rgba(28, 31, 35, 0.16); }
+</style>
+</head>
+<body>
+<!-- Clear crystal shows only by its rim and what it bends, so the headline sits in the vase's dark shadow band. -->
+<section class="hero" data-glass="crystal" data-glass-mode="demo">
+  <img class="plate" data-glass-layer src="plates/crystal.jpg" alt="">
+  <div class="col" data-glass-layer style="left: 20%"></div><div class="col" data-glass-layer style="left: 40%"></div>
+  <div class="col" data-glass-layer style="left: 60%"></div><div class="col" data-glass-layer style="left: 80%"></div>
+  <nav><span class="wordmark">KLAR</span><span class="links"><a href="#">Glassware</a><a href="#">Atelier</a><a href="#">Stockists</a></span><a class="button" href="#">Shop</a></nav>
+  <h1 data-glass-layer>clear<br>crystal</h1>
+  <p class="caption left">Hand-cut in Bohemia</p>
+  <p class="caption right">From €140</p>
+</section>
+<script src="../liquid-glass.js"></script>
+</body>
+</html>

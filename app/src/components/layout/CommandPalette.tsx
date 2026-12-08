@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { CornerDownLeft, Package, Search } from 'lucide-react';
 import { useUI } from '@/lib/ui-store';
 import { NAV } from '@/lib/nav';
-import { usePerms } from '@/lib/auth';
+import { useCanSee } from '@/lib/access';
 import { useProducts } from '@/data/queries';
 import { totalQty } from '@/domain/stock';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export function CommandPalette() {
   const { paletteOpen, setPaletteOpen, open } = useUI();
   const { t } = useTranslation();
-  const perms = usePerms();
+  const canSee = useCanSee();
   const nav = useNavigate();
   const { data: products = [] } = useProducts();
   const [q, setQ] = useState('');
@@ -23,12 +23,12 @@ export function CommandPalette() {
 
   const results = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const pages = NAV.flatMap((g) => g.items).filter((i) => (!i.role || perms.at(i.role)) && (!s || t(`nav.${i.key}`).toLowerCase().includes(s)))
+    const pages = NAV.flatMap((g) => g.items).filter((i) => canSee(i) && (!s || t(`nav.${i.key}`).toLowerCase().includes(s)))
       .map((i) => ({ id: 'nav-' + i.key, label: t(`nav.${i.key}`), sub: 'Page', icon: i.icon, run: () => (i.action ? open({ kind: 'transfer' }) : nav(i.to!)) }));
     const prods = !s ? [] : products.filter((p) => p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s) || (p.size || '').toLowerCase().includes(s))
       .slice(0, 30).map((p) => ({ id: p.id, label: p.name, sub: `${p.code || 'No code'} · ${totalQty(p)} in stock`, icon: Package, run: () => open({ kind: 'product-detail', id: p.id }) }));
     return [...prods, ...pages.slice(0, s ? 6 : 12)];
-  }, [q, products, perms, t, nav, open]);
+  }, [q, products, canSee, t, nav, open]);
 
   const choose = (i: number) => { const r = results[i]; if (!r) return; setPaletteOpen(false); r.run(); };
 

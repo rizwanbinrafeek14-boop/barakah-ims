@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { BellRing, Building2, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
+import { BellRing, Building2, UserCheck, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
 import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
@@ -11,6 +11,9 @@ import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
 import { CATALOGUE_MATERIALS, CATEGORIES, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
+import { NAV } from '@/lib/nav';
+import { ALWAYS_ON, canUse, NO_FEATURES_OFF, type FeatureOff } from '@/domain/access';
 import { enablePush, generatePushKeys, pushPublicKey } from '@/lib/push';
 import sql001 from '../../../supabase/migrations/001_po_customers.sql?raw';
 import sql002 from '../../../supabase/migrations/002_suppliers.sql?raw';
@@ -25,7 +28,7 @@ import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?r
 import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
-type Tab = 'general' | 'companies' | 'catalogue' | 'database' | 'backup';
+type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
 
 export default function Settings() {
   const [params, setParams] = useSearchParams();
@@ -38,12 +41,14 @@ export default function Settings() {
         { value: 'general', label: <span className="flex items-center gap-1.5"><SlidersHorizontal className="size-4" />General</span> },
         { value: 'companies', label: <span className="flex items-center gap-1.5"><Building2 className="size-4" />Companies</span> },
         { value: 'catalogue', label: <span className="flex items-center gap-1.5"><Grid3x3 className="size-4" />Catalogue</span> },
+        { value: 'access', label: <span className="flex items-center gap-1.5"><UserCheck className="size-4" />Employee access</span> },
         { value: 'database', label: <span className="flex items-center gap-1.5"><Database className="size-4" />Database setup</span> },
         { value: 'backup', label: <span className="flex items-center gap-1.5"><DownloadCloud className="size-4" />Backup</span> },
       ]} /></div>
       {tab === 'general' && <General />}
       {tab === 'companies' && <Companies />}
       {tab === 'catalogue' && <Matrix />}
+      {tab === 'access' && <Access />}
       {tab === 'database' && <DatabaseSetup />}
       {tab === 'backup' && <Backup />}
     </div>
@@ -190,6 +195,58 @@ function Matrix() {
               </tr>
             ))}
           </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** Which pages managers and viewers may open. Admins always see everything; a role never gets more than it already had. */
+function Access() {
+  const { t } = useTranslation();
+  const { data: s } = useSettings();
+  const invalidate = useInvalidate();
+  const [off, setOff] = useState<FeatureOff>(NO_FEATURES_OFF);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (s) setOff(s.featureOff); }, [s]);
+  const roles = [['manager', 'Manager'], ['viewer', 'Viewer']] as const;
+  const toggle = (role: keyof FeatureOff, key: string) => setOff((o) => ({ ...o, [role]: o[role].includes(key) ? o[role].filter((k) => k !== key) : [...o[role], key] }));
+  const save = async () => {
+    setBusy(true);
+    try {
+      await saveSetting('feature_access', JSON.stringify(off));
+      logActivity('settings', `Employee access: managers without ${off.manager.join(', ') || 'none'}; viewers without ${off.viewer.join(', ') || 'none'}`);
+      await invalidate(qk.settings); toast.success('Employee access saved');
+    } catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  // admin-only pages and the dashboard aren't choices
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => i.role !== 'admin' && !ALWAYS_ON.has(i.key)) })).filter((g) => g.items.length);
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader title="Which features employees can use" subtitle="Untick to hide a page from that role, in the menu and by link. Admins always see everything." action={<Button variant="primary" loading={busy} onClick={save}>Save</Button>} />
+      <div className="overflow-auto">
+        <table className="w-full text-[13px]">
+          <thead className="bg-surface-2"><tr><th className="px-4 py-2 text-start font-semibold">Feature</th>{roles.map(([r, label]) => <th key={r} className="w-28 px-3 py-2 text-center font-semibold">{label}</th>)}</tr></thead>
+          {groups.map((g) => (
+            <tbody key={g.key} className="divide-y divide-line">
+              <tr><td colSpan={3} className="bg-surface-2/50 px-4 py-1.5 text-xs font-medium text-muted">{t(`nav.${g.key}`)}</td></tr>
+              {g.items.map((i) => (
+                <tr key={i.key}>
+                  <td className="px-4 py-2"><span className="flex items-center gap-2"><i.icon className="size-4 text-muted" />{t(`nav.${i.key}`)}</span></td>
+                  {roles.map(([r, label]) => {
+                    const allowed = canUse(i.key, i.role, r, NO_FEATURES_OFF);
+                    return (
+                      <td key={r} className="px-3 py-2 text-center">
+                        {allowed
+                          ? <input type="checkbox" checked={!off[r].includes(i.key)} onChange={() => toggle(r, i.key)} className="size-4 cursor-pointer accent-[var(--gold)]" aria-label={`${label}: ${t(`nav.${i.key}`)}`} />
+                          : <span title={`Needs the ${i.role} role`} className="text-xs text-muted">—</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>
     </Card>

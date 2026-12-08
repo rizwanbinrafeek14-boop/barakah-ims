@@ -2,25 +2,29 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { QrCode, BookOpen, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
-import { Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, SearchInput, Segmented, Select, Skeleton } from '@/components/ui';
+import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
+import { Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
 import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
+import { FindBar } from '@/components/FindBar';
+import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
 import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
 import { deleteProduct } from '@/data/mutations';
-import { CATEGORIES, MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
-import { groupFamilies, type Family } from '@/domain/shop';
+import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
 import { BulkEditDialog } from './BulkEditDialog';
 import { DuplicatesDialog } from './DuplicatesDialog';
+import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
+import { ShopBrowser } from '@/features/shop/Shop';
+import { normalizeCat } from '@/domain/catalogue';
 
 type Level = '' | 'low' | 'critical' | 'out' | 'ok';
 
@@ -34,12 +38,11 @@ export function Inventory() {
   const nav = useNavigate();
   const threshold = settings?.lowStockThreshold ?? 10;
 
-  const [q, setQ] = useState(params.get('q') || '');
+  const [find, setFind] = useState(() => findFromParams(params));
   const [co, setCo] = useState<'' | CompanyCode>('');
-  const [mat, setMat] = useState(params.get('material') || '');
-  const [cat, setCat] = useState(params.get('category') || '');
   const [level, setLevel] = useState<Level>((params.get('level') as Level) || '');
-  const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view') as 'list' | 'grid') || 'list');
+  // shop-style cards are the default; v2 key so everyone starts there once
+  const [view, setView] = useState<'list' | 'grid'>(() => (safeLocal('bims_inv_view2') as 'list' | 'grid') || 'grid');
   const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -47,37 +50,29 @@ export function Inventory() {
   const [bulkDel, setBulkDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [dups, setDups] = useState(false);
+  const [subCheck, setSubCheck] = useState(false);
   const [imp, setImp] = useState(false);
 
-  useEffect(() => { safeLocal('bims_inv_view', view); }, [view]);
+  useEffect(() => { safeLocal('bims_inv_view2', view); }, [view]);
   useEffect(() => { safeLocal('bims_inv_grouped', grouped ? null : '0'); }, [grouped]);
   useEffect(() => {
-    const next = new URLSearchParams();
-    if (q) next.set('q', q); if (mat) next.set('material', mat); if (cat) next.set('category', cat); if (level) next.set('level', level);
-    setParams(next, { replace: true });
-  }, [q, mat, cat, level, setParams]);
+    setParams({ ...findToParams(find), ...(level && { level }) }, { replace: true });
+  }, [find, level, setParams]);
 
-  const materials = useMemo(() => [...new Set([...MATERIALS, ...products.map((p) => p.material).filter(Boolean) as string[]])].sort(), [products]);
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const words = s.split(/\s+/).filter(Boolean);
     return products.filter((p) => {
-      if (words.length) {
-        const hay = `${p.name} ${p.code || ''} ${p.material || ''} ${p.size || ''} ${p.brand || ''} ${p.sub_type || ''}`.toLowerCase();
-        if (!words.every((w) => hay.includes(w))) return false;
-      }
+      if (!matchesFind(p, find)) return false;
       if (co && qtyOf(p, co) <= 0) return false;
-      if (mat && p.material !== mat) return false;
-      if (cat && normalizeCat(p.category) !== cat) return false;
       if (level === 'low' && !isLowStock(p, threshold)) return false;
       if (level === 'critical' && !isCritical(p)) return false;
       if (level === 'out' && totalQty(p) !== 0) return false;
       if (level === 'ok' && isLowStock(p, threshold)) return false;
       return true;
     });
-  }, [products, q, co, mat, cat, level, threshold]);
+  }, [products, find, co, level, threshold]);
 
-  const activeFilters = [q, co, mat, cat, level].filter(Boolean).length;
+  const activeFilters = [isFinding(find), co, level].filter(Boolean).length;
+  const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedProducts = products.filter((p) => sel.has(p.id));
 
@@ -98,23 +93,22 @@ export function Inventory() {
         actions={<HeaderActions
           items={[
             { label: 'Duplicates', icon: Copy, onClick: () => setDups(true), show: perms.isAdmin },
+            { label: 'Check products', icon: Tags, onClick: () => setSubCheck(true), show: perms.canEdit },
             { label: 'Export', icon: Download, onClick: () => void exportProductsExcel(filtered, threshold), show: perms.isAdmin },
             { label: 'Import', icon: Upload, onClick: () => setImp(true), show: perms.canEdit },
-            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(mat && { material: mat }), ...(cat && { category: cat }), ...(q && { q }) })}`) },
+            { label: 'Catalogue PDF', icon: BookOpen, onClick: () => nav(`/catalogue-print?${new URLSearchParams({ ...(find.material && { material: find.material }), ...(find.category && { category: find.category }), ...(find.text && { q: find.text }) })}`) },
             { label: selecting ? 'Done selecting' : 'Select', icon: CheckSquare, onClick: () => { setSelecting((x) => !x); setSel(new Set()); }, show: perms.canEdit },
           ]}
           primary={perms.canEdit && <Button variant="primary" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>} />} />
 
-      <FilterPanel active={[co, mat, cat, level].filter(Boolean).length}
-        search={<SearchInput value={q} onChange={setQ} placeholder="Search name, code, size, brand…" />}
+      <FindBar products={products} value={find} onSearch={setFind} />
+      <FilterPanel active={[co, level].filter(Boolean).length} search={null}
         trailing={<>
-          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setQ(''); setCo(''); setMat(''); setCat(''); setLevel(''); }}><X />Clear</Button>}
+          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setFind(EMPTY_FIND); setCo(''); setLevel(''); }}><X />Clear</Button>}
           {view === 'list' && <Checkbox checked={grouped} onChange={setGrouped} label="Group by item" className="px-1 whitespace-nowrap text-ink-2" />}
           <Segmented value={view} onChange={setView} options={[{ value: 'list', label: <List className="size-4" /> }, { value: 'grid', label: <LayoutGrid className="size-4" /> }]} />
         </>}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}</Select>
-        <Select value={mat} onChange={(e) => setMat(e.target.value)} className="lg:w-36"><option value="">All materials</option>{materials.map((m) => <option key={m}>{m}</option>)}</Select>
-        <Select value={cat} onChange={(e) => setCat(e.target.value)} className="lg:w-44"><option value="">All categories</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select>
         <Select value={level} onChange={(e) => setLevel(e.target.value as Level)} className="lg:w-40"><option value="">Any stock level</option><option value="low">Low stock</option><option value="critical">Critical (&lt;5)</option><option value="out">Out of stock</option><option value="ok">Healthy</option></Select>
       </FilterPanel>
 
@@ -125,7 +119,7 @@ export function Inventory() {
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
             <Button size="sm" disabled={!sel.size} onClick={() => nav(`/labels?ids=${[...sel].join(',')}`)}><QrCode />Labels</Button>
-            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Edit category</Button>}
+            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Bulk edit</Button>}
             {perms.isAdmin && <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>}
           </div>
         </div>
@@ -133,11 +127,13 @@ export function Inventory() {
 
       {isLoading ? (
         <Card className="divide-y divide-line">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="flex items-center gap-3 p-4"><Skeleton className="size-10" /><Skeleton className="h-4 flex-1" /><Skeleton className="h-4 w-24" /></div>)}</Card>
+      ) : view === 'grid' && !selecting ? (
+        <ShopBrowser manage items={filtered} categories={categories} category={find.category} onCategory={(category) => setFind({ ...find, category })} isLoading={false} />
       ) : filtered.length === 0 ? (
         <Card><EmptyState icon={PackageSearch} title={products.length ? 'No products match' : 'No products yet'} description={products.length ? 'Try a different search or clear the filters.' : 'Add your first product or import an Excel sheet.'}
           action={perms.canEdit && !products.length ? <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button> : undefined} /></Card>
       ) : view === 'list' ? (
-        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={!!q.trim()} />
+        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={isFinding(find)} />
       ) : (
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
@@ -146,6 +142,7 @@ export function Inventory() {
       <ConfirmDialog open={bulkDel} onOpenChange={setBulkDel} loading={deleting} onConfirm={runBulkDelete} title={`Delete ${sel.size} products?`}
         message="Their stock history and documents are removed. Quotation lines keep the product name as text. This can't be undone." confirmLabel={`Delete ${sel.size}`} />
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
+      <SubtypeCheckDialog open={subCheck} onClose={() => setSubCheck(false)} />
       <ImportDialog open={imp} onClose={() => setImp(false)} />
     </div>
   );
@@ -155,7 +152,7 @@ function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.Rea
   return <span className={cn('inline-flex items-center gap-1.5 text-xs whitespace-nowrap', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-muted')}>{tone && <span className="size-1.5 rounded-full bg-current" />}{children}</span>;
 }
 
-type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'product'; p: Product; nested: boolean };
+type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
   const { open } = useUI();
@@ -170,11 +167,15 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
       if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
       const isOpen = openAll || expanded.has(f.key);
       out.push({ kind: 'family', f, open: isOpen });
-      if (isOpen) for (const p of f.items) out.push({ kind: 'product', p, nested: true });
+      // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
+      if (isOpen) for (const b of sizeBuckets(f.items)) {
+        if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
+        for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
+      }
     }
     return out;
   }, [items, grouped, expanded, openAll]);
-  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => (rows[i].kind === 'family' ? `f:${(rows[i] as { f: Family }).f.key}` : (rows[i] as { p: Product }).p.id) });
+  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => { const r = rows[i]; return r.kind === 'family' ? `f:${r.f.key}` : r.kind === 'size' ? `s:${r.key}` : r.p.id; } });
   const cols = 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2.4fr)_110px_repeat(3,72px)_110px_84px_auto]';
   const flip = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const selectFamily = (f: Family) => {
@@ -213,12 +214,19 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     );
   };
 
-  const productRow = (p: Product, nested: boolean) => {
+  const sizeRow = (title: string, items: Product[]) => (
+    <div className="flex items-center gap-3 border-b border-line bg-surface-2/20 py-1.5 ps-14 pe-4 md:ps-16">
+      <p className="min-w-0 flex-1 truncate text-xs font-medium text-ink-2">{title}</p>
+      <span className="shrink-0 text-xs text-muted">{items.length} {new Set(items.map((p) => p.brand?.trim().toLowerCase()).filter(Boolean)).size === items.length ? 'brands' : 'items'} · <span className="font-semibold text-ink tabular">{formatNum(items.reduce((a, p) => a + totalQty(p), 0))}</span></span>
+    </div>
+  );
+
+  const productRow = (p: Product, nested: boolean, deep = false) => {
     const low = isLowStock(p, threshold);
     const checked = sel.has(p.id);
     return (
       <div onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
-        className={cn('group/row grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && 'ps-8 md:ps-10', checked && 'bg-gold-soft/60')}>
+        className={cn('group/row grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && (deep ? 'ps-12 md:ps-16' : 'ps-8 md:ps-10'), checked && 'bg-gold-soft/60')}>
         <div className="flex items-center gap-2">
           {selecting && <input type="checkbox" checked={checked} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
           {grouped && <span className="size-4 shrink-0" />}
@@ -226,7 +234,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink">{p.name}</p>
-          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}<span className="md:hidden"> · {p.material}</span></p>
+          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}{p.brand && <> · {p.brand}</>}<span className="md:hidden"> · {p.material}</span></p>
         </div>
         <span className="hidden truncate text-[13px] text-ink-2 md:block">{p.material || '—'}</span>
         {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
@@ -253,7 +261,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           return (
             <div key={vr.key} data-index={vr.index} ref={v.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
-              {r.kind === 'family' ? familyRow(r.f, r.open) : productRow(r.p, r.nested)}
+              {r.kind === 'family' ? familyRow(r.f, r.open) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
             </div>
           );
         })}

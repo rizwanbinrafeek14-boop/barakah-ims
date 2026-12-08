@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalla · Frost veil</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant:wght@300..700&family=Hanken+Grotesk:wght@100..900&display=swap">
+<link rel="stylesheet" href="demo.css">
+<style>
+  .hero { --ui: 'Hanken Grotesk'; --ink: #E9F0F5; --quiet: rgba(233, 240, 245, 0.75); background: #0C1A30; }
+  .hero h1 { font: 600 26.18cqmin/0.86 'Cormorant'; letter-spacing: -0.01em; translate: -0.28cqmin 1.06cqmin; }
+  .hero .wordmark { font: 600 21px 'Cormorant'; letter-spacing: 0.18em; }
+  .hero .button { border: 1px solid rgba(233, 240, 245, 0.7); }
+  .hero .shade {
+    background: linear-gradient(rgba(12, 26, 48, 0.72), rgba(12, 26, 48, 0) 190px), linear-gradient(to top, rgba(12, 26, 48, 0.6), rgba(12, 26, 48, 0) 150px),
+                radial-gradient(circle 46cqmin at 50% 56%, rgba(10, 24, 44, 0.56), rgba(10, 24, 44, 0));
+  }
+</style>
+</head>
+<body>
+<!-- The shade calms the ferns behind the headline; it is marked, so the glass shows it too. -->
+<section class="hero" data-glass="frost" data-glass-mode="demo">
+  <img class="plate" data-glass-layer src="plates/frost.jpg" alt="">
+  <div class="shade" data-glass-layer></div>
+  <nav><span class="wordmark">KALLA</span><span class="links"><a href="#">Saunas</a><a href="#">Stay</a><a href="#">Gift cards</a></span><a class="button" href="#">Book a session</a></nav>
+  <h1 data-glass-layer>frost<br>veil</h1>
+  <p class="caption left">Open daily, 7–22</p>
+  <p class="caption right">Lofoten, Norway</p>
+</section>
+<script src="../liquid-glass.js"></script>
+</body>
+</html>

@@ -1,9 +1,10 @@
+import type { Product } from '@/domain/types';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
 /** App-wide dialogs that can be opened from anywhere (nav, command palette, rows). */
 type DialogState =
   | { kind: 'none' }
-  | { kind: 'product-form'; id?: string }
+  | { kind: 'product-form'; id?: string; preset?: Partial<Product> }
   | { kind: 'product-detail'; id: string }
   | { kind: 'stock-update'; id: string }
   | { kind: 'transfer'; productId?: string }
