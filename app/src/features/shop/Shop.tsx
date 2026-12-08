@@ -6,7 +6,7 @@ import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, SearchIn
 import { CompanyTag, ProductThumb } from '@/components/shared';
 import { useProducts } from '@/data/queries';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
-import { facetCounts, groupProducts, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
+import { facetCounts, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
 import { qtyOf } from '@/domain/stock';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type Product } from '@/domain/types';
@@ -195,7 +195,9 @@ function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; 
         <Chips values={g.brands} value={brand} onChange={setBrand} />
         <Chips values={g.materials} value={material} onChange={setMaterial} mono />
         <div className="divide-y divide-line rounded-xl border border-line">
-          {rows.map((v) => {
+          {sizeBuckets(rows).map((bk) => [
+            bk.items.length > 1 && <p key={bk.key} className="flex items-center gap-2 bg-surface-2/40 px-3 py-1.5 text-xs font-semibold text-ink-2"><span className="min-w-0 flex-1 truncate">{bk.title}</span><span className="font-normal text-muted">{bk.items.length} items</span></p>,
+            ...bk.items.map((v) => {
             const n = lines.find((l) => l.product_id === v.id)?.qty;
             return (
               <div key={v.id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
@@ -214,7 +216,7 @@ function VariantsDialog({ g, onClose, onAdd }: { g: ShopGroup; onClose(): void; 
                 </div>
               </div>
             );
-          })}
+          })])}
           {!rows.length && <p className="p-6 text-center text-sm text-muted">No variant with this brand and material</p>}
         </div>
       </div>

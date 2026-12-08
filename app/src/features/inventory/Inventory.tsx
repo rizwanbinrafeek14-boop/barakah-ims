@@ -12,7 +12,7 @@ import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
-import { groupFamilies, type Family } from '@/domain/shop';
+import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
@@ -154,7 +154,7 @@ export function Inventory() {
   );
 }
 
-type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'product'; p: Product; nested: boolean };
+type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
   const { open } = useUI();
@@ -168,11 +168,15 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
       if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
       const isOpen = openAll || expanded.has(f.key);
       out.push({ kind: 'family', f, open: isOpen });
-      if (isOpen) for (const p of f.items) out.push({ kind: 'product', p, nested: true });
+      // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
+      if (isOpen) for (const b of sizeBuckets(f.items)) {
+        if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
+        for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
+      }
     }
     return out;
   }, [items, grouped, expanded, openAll]);
-  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => (rows[i].kind === 'family' ? `f:${(rows[i] as { f: Family }).f.key}` : (rows[i] as { p: Product }).p.id) });
+  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => { const r = rows[i]; return r.kind === 'family' ? `f:${r.f.key}` : r.kind === 'size' ? `s:${r.key}` : r.p.id; } });
   const cols = 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2.4fr)_110px_repeat(3,72px)_110px_84px_auto]';
   const flip = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const selectFamily = (f: Family) => {
@@ -212,19 +216,26 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     );
   };
 
-  const productRow = (p: Product, nested: boolean) => {
+  const sizeRow = (title: string, items: Product[]) => (
+    <div className="flex items-center gap-3 border-b border-line bg-surface-2/20 py-1.5 ps-10 pe-4 md:ps-12">
+      <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink-2">{title}</p>
+      <span className="shrink-0 text-xs text-muted">{items.length} {new Set(items.map((p) => p.brand?.trim().toLowerCase()).filter(Boolean)).size === items.length ? 'brands' : 'items'} · <span className="font-semibold text-ink tabular">{formatNum(items.reduce((a, p) => a + totalQty(p), 0))}</span></span>
+    </div>
+  );
+
+  const productRow = (p: Product, nested: boolean, deep = false) => {
     const low = isLowStock(p, threshold);
     const checked = sel.has(p.id);
     return (
       <div onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
-        className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && 'ps-10 md:ps-12', checked && 'bg-gold-soft/60')}>
+        className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2/60', cols, nested && (deep ? 'ps-16 md:ps-20' : 'ps-10 md:ps-12'), checked && 'bg-gold-soft/60')}>
         <div className="flex items-center gap-3">
           {selecting && <input type="checkbox" checked={checked} readOnly className="size-4 accent-[var(--gold)]" />}
           <ProductThumb url={p.photo_url} />
         </div>
         <div className="min-w-0">
           <p className="truncate text-[13.5px] font-semibold text-ink">{p.name}</p>
-          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}<span className="md:hidden"> · {p.material}</span></p>
+          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}{p.brand && <> · {p.brand}</>}<span className="md:hidden"> · {p.material}</span></p>
         </div>
         <span className="hidden truncate md:block"><Badge tone="gold">{p.material || '—'}</Badge></span>
         {COMPANIES.map((c) => <span key={c} className="hidden text-end md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}
@@ -251,7 +262,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           return (
             <div key={vr.key} data-index={vr.index} ref={v.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
-              {r.kind === 'family' ? familyRow(r.f, r.open) : productRow(r.p, r.nested)}
+              {r.kind === 'family' ? familyRow(r.f, r.open) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
             </div>
           );
         })}

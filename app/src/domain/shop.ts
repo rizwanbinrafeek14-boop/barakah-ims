@@ -89,13 +89,15 @@ export function facetCounts(products: Product[], f: ShopFilter, facet: 'material
 /** A family in the products list: material plus the item words before the first number, e.g. "BMI CAP". */
 export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'>): { key: string; title: string } {
   const mat = p.material?.trim() || '';
-  const words = p.name.trim().split(/\s+/);
+  // the brand is not part of the item: "KITZ BRASS BALL VALVE" and "Crane BRASS BALL VALVE" are one family
+  const name = p.brand?.trim() ? p.name.replace(new RegExp(`(^|\\s)${esc(p.brand.trim())}(?=\\s|$)`, 'gi'), ' ') : p.name;
+  const words = name.trim().split(/\s+/);
   let i = 0;
   while (i < words.length && mat && words[i].toLowerCase() === mat.toLowerCase()) i++;
   const item: string[] = [];
   for (; i < words.length && !/[\d"'″]/.test(words[i]); i++) item.push(words[i]);
   const body = item.join(' ') || baseName(p);
-  const title = [mat, body].filter(Boolean).join(' ');
+  const title = [body === body.toUpperCase() ? mat.toUpperCase() : mat, body].filter(Boolean).join(' ');
   return { key: `${mat}|${body}`.toLowerCase(), title };
 }
 
@@ -112,4 +114,21 @@ export function groupFamilies(products: Product[]): Family[] {
   }
   for (const f of map.values()) f.items.sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name));
   return [...map.values()];
+}
+
+/** The same item, specs and size across brands, e.g. "BRASS BALL VALVE 1\"" holding the KITZ and Crane ones. */
+export interface SizeBucket { key: string; title: string; items: Product[] }
+
+/** Buckets sorted by size, then title; items inside sorted by brand. */
+export function sizeBuckets<T extends Pick<Product, 'name' | 'brand' | 'material' | 'size'>>(items: T[]): { key: string; title: string; items: T[] }[] {
+  const map = new Map<string, { key: string; title: string; items: T[] }>();
+  for (const p of items) {
+    const base = baseName(p), mat = p.material?.trim() || '', size = p.size?.trim() || '';
+    const key = `${mat}|${base}|${size.replace(/\s+/g, '')}`.toLowerCase();
+    let b = map.get(key);
+    if (!b) map.set(key, (b = { key, title: [base === base.toUpperCase() ? mat.toUpperCase() : mat, base, size].filter(Boolean).join(' '), items: [] }));
+    b.items.push(p);
+  }
+  for (const b of map.values()) b.items.sort((a, c) => (a.brand || '').localeCompare(c.brand || '') || a.name.localeCompare(c.name));
+  return [...map.values()].sort((a, b) => sizeRank(a.items[0].size) - sizeRank(b.items[0].size) || a.title.localeCompare(b.title));
 }

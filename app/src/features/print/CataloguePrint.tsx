@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { sizeBuckets } from '@/domain/shop';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { Button, Checkbox, Select } from '@/components/ui';
@@ -63,7 +64,9 @@ export default function CataloguePrint() {
               <div key={s.s} className="mb-4">
                 <h3 className="mb-2 border-b border-[#e5e5e5] pb-1 text-[11.5px] font-bold text-[#d97706]" style={{ breakAfter: 'avoid' }}>{s.s} <span className="font-normal text-[#999]">({s.items.length})</span></h3>
                 <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))` }}>
-                  {s.items.map((p) => (
+                  {sizeBuckets(s.items).map((bk) => [
+                    bk.items.length > 1 && <p key={bk.key} className="mt-1 text-[10px] font-bold text-[#0f1f3d]" style={{ gridColumn: '1 / -1', breakAfter: 'avoid' }}>{bk.title} <span className="font-normal text-[#999]">· {bk.items.length}</span></p>,
+                    ...bk.items.map((p) => (
                     <div key={p.id} className="flex gap-2 rounded-md border border-[#e8e8e8] p-2" style={{ breakInside: 'avoid' }}>
                       {photos && <div className="size-[16mm] shrink-0 overflow-hidden rounded bg-[#f4f4f5]">{p.photo_url && <img src={p.photo_url} alt="" className="size-full object-cover" />}</div>}
                       <div className="min-w-0 text-[9px] leading-snug">
@@ -76,7 +79,7 @@ export default function CataloguePrint() {
                         </p>
                       </div>
                     </div>
-                  ))}
+                  ))])}
                 </div>
               </div>
             ))}
