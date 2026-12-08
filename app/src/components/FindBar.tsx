@@ -32,14 +32,14 @@ export function FindBar({ products, value, onSearch, live = true, className }: {
   ];
 
   return (
-    <form onSubmit={submit} role="search" className={cn('relative isolate mb-4 overflow-hidden rounded-3xl bg-navy p-3 sm:p-4', className)}>
+    <form onSubmit={submit} role="search" className={cn('fg-stage relative isolate mb-4 overflow-hidden rounded-3xl p-3 sm:p-4', className)}>
       {/* the colour the glass blurs */}
-      <div aria-hidden className="pointer-events-none absolute -top-16 -left-10 -z-10 size-56 rounded-full bg-gold/60 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -right-10 -bottom-20 -z-10 size-64 rounded-full bg-sky-500/50 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute top-0 left-1/2 -z-10 size-40 rounded-full bg-fuchsia-500/25 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -top-20 -left-12 -z-10 size-56 rounded-full bg-gold/35 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -right-12 -bottom-24 -z-10 size-64 rounded-full bg-sky-400/25 blur-3xl" />
 
-      <div className="rounded-2xl border border-white/25 bg-white/10 p-2 shadow-[0_8px_32px_rgba(0,0,0,0.25)] backdrop-blur-xl">
-        <div className="flex items-center gap-2 rounded-xl bg-white/15 ps-3 ring-1 ring-white/20 focus-within:ring-2 focus-within:ring-gold">
+      <div className="fg-glass rounded-[22px] p-2.5">
+        <span aria-hidden className="fg-shine" />
+        <div className="fg-row relative flex items-center gap-2 rounded-xl ps-3">
           <Search className="size-5 shrink-0 text-white/80" />
           <input type="search" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })}
             placeholder="Search name, code, brand, size…" aria-label="Search products"
@@ -49,26 +49,26 @@ export function FindBar({ products, value, onSearch, live = true, className }: {
               <X className="size-4" />
             </button>
           )}
-          <button type="submit" aria-label="Search" className="m-1 flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-gold px-4 text-sm font-semibold text-navy shadow-lg hover:brightness-110">
+          <button type="submit" aria-label="Search" className="m-1 flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-gold px-4 text-sm font-semibold text-navy shadow-[0_0_18px_color-mix(in_srgb,var(--gold)_45%,transparent)] transition hover:brightness-110 active:scale-95">
             <Search className="size-4" /><span className="hidden sm:inline">Search</span>
           </button>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="relative mt-2.5 grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
           {chips.map(({ k, label, list }) => (
-            <label key={k} className={cn('relative flex items-center rounded-full border text-sm transition-colors',
-              draft[k] ? 'border-gold bg-gold/90 text-navy' : 'border-white/25 bg-white/10 text-white hover:bg-white/20')}>
+            <label key={k} className={cn('relative flex min-w-0 items-center rounded-full border text-sm transition-colors',
+              draft[k] ? 'border-gold bg-gold/90 text-navy shadow-[0_0_14px_color-mix(in_srgb,var(--gold)_40%,transparent)]' : 'fg-row border-transparent text-white')}>
               {draft[k] && <span className="ps-3.5 text-xs font-semibold opacity-70">{label}</span>}
               <select aria-label={label} value={draft[k]} onChange={(e) => pick({ [k]: e.target.value })}
-                className={cn('h-9 cursor-pointer appearance-none bg-transparent pe-8 font-semibold outline-none', draft[k] ? 'ps-1.5' : 'ps-3.5')}>
-                <option value="" className="bg-surface text-ink">{label}: Any</option>
+                className={cn('h-9 w-full min-w-0 cursor-pointer appearance-none truncate bg-transparent pe-8 font-semibold outline-none sm:w-auto', draft[k] ? 'ps-1.5' : 'ps-3.5')}>
+                <option value="" className="bg-surface text-ink">{label}</option>
                 {list.map((v) => <option key={v} value={v} className="bg-surface text-ink">{v}</option>)}
               </select>
               <ChevronDown className="pointer-events-none absolute end-2.5 size-4 opacity-70" />
             </label>
           ))}
           {isFinding(draft) && (
-            <button type="button" onClick={() => pick(EMPTY_FIND)} className="ms-auto rounded-full px-3 py-1.5 text-sm text-white/80 hover:bg-white/15 hover:text-white">
+            <button type="button" onClick={() => pick(EMPTY_FIND)} className="col-span-2 justify-self-end rounded-full px-3 py-1.5 sm:ms-auto text-sm text-white/80 hover:bg-white/15 hover:text-white">
               Clear all
             </button>
           )}
