@@ -166,6 +166,8 @@ describe('excel import heuristics', () => {
       p('PIPE CLEANER A65 1/2 KG', null, 'Other', 'CS'),
       p('CS PIPE SLEEVE S/80 3"X4"', 'PIPE SLEEVE', 'Fittings'),
       p('FSS ROUND PLUG 3000 316 1"', null, 'Valves', 'SS'),
+      p('FSS WELDING BOSS 3000 NPT 316 1"', 'Swage Nipple', 'Valves', 'SS'),
+      p('FCS WELDING BOSS 3000 NPT A105 1/2"', 'WELDING BOSS 3000'),
     ]);
     expect(r.map((x) => [x.p.name.slice(0, 14), x.fix])).toEqual([
       ['CS ELBOW 90° 3', { sub_type: 'Elbow' }],
@@ -177,6 +179,8 @@ describe('excel import heuristics', () => {
       ['CS FLANGE BLDR', { sub_type: 'Blind' }],
       ['BMI HEX NIPPLE', { sub_type: 'Hex Nipple' }],
       ['FSS ROUND PLUG', { category: 'Forged Steel Fittings', sub_type: 'Plug' }],
+      ['FSS WELDING BO', { category: 'Forged Steel Fittings', sub_type: 'Welding Boss' }],
+      ['FCS WELDING BO', { sub_type: 'Welding Boss' }],
     ]);
   });
   it('knows reducer tees', () => {
