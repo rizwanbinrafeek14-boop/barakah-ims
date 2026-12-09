@@ -141,6 +141,30 @@ await flow('admin makes a product card: names the sub-category and picks product
   assert.equal(a.card_id, a.id); assert.equal(b.card_id, a.id, 'other category joins through the link');
 });
 
+await flow('admin selects products on a card and moves them to another card', async ({ page, db }) => {
+  const [a, b, x, c] = db.products.filter((p) => p.unit === 'PCS');
+  Object.assign(a, { name: 'ZETA Elbow A', sub_type: 'ZETA Elbow', category: 'Fittings' });
+  Object.assign(b, { name: 'ZETA Elbow B', sub_type: 'ZETA Elbow', category: 'Fittings' });
+  Object.assign(x, { name: 'ZETA Elbow X', sub_type: 'ZETA Elbow', category: 'Fittings' });
+  Object.assign(c, { name: 'ZETA Tee C', sub_type: 'ZETA Tee', category: 'Valves' });
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByRole('button', { name: 'ZETA Elbow', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'ZETA Elbow' });
+  await dlg.getByRole('button', { name: 'Select', exact: true }).click();
+  await dlg.getByLabel(`Select ${b.name}`).check();
+  await dlg.getByRole('button', { name: 'Move to card…' }).click();
+  await dlg.getByLabel('Search cards').fill('zeta tee');
+  await dlg.getByRole('button', { name: /ZETA Tee/ }).click();
+  await page.getByText('Moved 1 to “ZETA Tee”').waitFor();
+  assert.equal(b.sub_type, 'ZETA Tee'); assert.ok(b.card_id && b.card_id === c.card_id, 'linked to the Tee card, across categories');
+  assert.equal(await dlg.getByText(b.name, { exact: true }).count(), 0, 'gone from this card');
+  await dlg.getByRole('button', { name: 'Select', exact: true }).click();
+  await dlg.getByLabel(`Select ${x.name}`).check();
+  await dlg.getByRole('button', { name: 'Take off card' }).click();
+  await page.getByText('Took 1 off this card').waitFor();
+  assert.equal(x.card_id, x.id);
+});
+
 await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
   const p = db.products[5]; p.qty_bv = 50; p.qty_is = 0;
   await page.goto(BASE + '/movements');

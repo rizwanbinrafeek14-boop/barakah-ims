@@ -188,6 +188,15 @@ export async function makeCard(name: string, ids: string[], linked: boolean) {
   must(await sb.from('products').update({ sub_type: name, ...(linked && { card_id: ids[0] }), updated_at: new Date().toISOString() }).in('id', ids));
 }
 
+/**
+ * Moves products to an existing card: they take its sub-category, and with database update 017 its link (`lead`);
+ * `alsoLink` are the target's own products, linked when that card had no link yet.
+ */
+export async function moveToCard(title: string, ids: string[], lead: string | null, alsoLink: string[] = []) {
+  if (lead && alsoLink.length) must(await sb.from('products').update({ card_id: lead }).in('id', alsoLink));
+  must(await sb.from('products').update({ sub_type: title, ...(lead && { card_id: lead }), updated_at: new Date().toISOString() }).in('id', ids));
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
   const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));
