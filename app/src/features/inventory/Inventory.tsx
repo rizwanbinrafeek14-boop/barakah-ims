@@ -8,11 +8,11 @@ import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
-import { useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
+import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
 import { deleteProduct } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
-import { isCritical, isLowStock, qtyOf, totalQty } from '@/domain/stock';
+import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
 import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
 import { usePerms } from '@/lib/auth';
@@ -160,6 +160,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
   const { open } = useUI();
   const perms = usePerms();
   const { t } = useTranslation();
+  const reserved = useReserved();
   const listRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const rows = useMemo<ListRow[]>(() => {
@@ -236,7 +237,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink">{p.name}</p>
-          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}{p.brand && <> · {p.brand}</>}<span className="md:hidden"> · {p.material}</span></p>
+          <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || 'No code'}</span>{p.size && <> · {p.size}</>}{p.brand && <> · {p.brand}</>}<span className="md:hidden"> · {p.material}</span>{reservedOf(reserved, p.id) > 0 && <span className="font-semibold text-warn"> · {reservedOf(reserved, p.id)} reserved</span>}</p>
         </div>
         <span className="hidden truncate text-[13px] text-ink-2 md:block">{p.material || '—'}</span>
         {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={qtyOf(p, c)} low={low} /></span>)}

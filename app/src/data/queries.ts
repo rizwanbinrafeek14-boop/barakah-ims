@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
@@ -6,7 +7,7 @@ import type {
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
 import { parseFeatureOff, type FeatureOff } from '@/domain/access';
-import { DEFAULT_LOW_THRESHOLD } from '@/domain/stock';
+import { DEFAULT_LOW_THRESHOLD, reservedStock } from '@/domain/stock';
 import { DEFAULT_VAT_RATE } from '@/domain/money';
 import { parseCompanySettings } from '@/domain/companies';
 
@@ -204,6 +205,16 @@ export function useActivity(limit: number) {
 export function useInvalidate() {
   const qc = useQueryClient();
   return (...keys: (readonly string[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}
+
+/**
+ * Stock held by accepted quotations not yet invoiced (before invoices are set up, nothing is released).
+ * `except` leaves one quotation out, so editing it doesn't count its own lines against itself.
+ */
+export function useReserved(except?: string) {
+  const { data: quotations } = useQuotations();
+  const { data: invoices } = useInvoices();
+  return useMemo(() => reservedStock((quotations || []).filter((q) => q.id !== except), invoices || []), [quotations, invoices, except]);
 }
 
 export function useInvoices() {

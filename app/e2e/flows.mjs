@@ -205,6 +205,19 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
 });
 
+await flow('accepted quotations reserve stock', async ({ page, db }) => {
+  const q = db.quotations.find((x) => x.status === 'accepted');
+  const l = q.quotation_lines.find((x) => x.product_id);
+  const p = db.products.find((x) => x.id === l.product_id);
+  p[`qty_${q.company}`] = 50; l.qty = 8;
+  await page.goto(BASE + '/products');
+  await page.getByText(/of \d+ products/).waitFor();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(p.code);
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(/\d+ reserved · \d+ available/).first().waitFor();
+});
+
 await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
   await page.getByText('2 labels').waitFor();
