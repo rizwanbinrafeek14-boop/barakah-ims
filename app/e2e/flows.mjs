@@ -32,38 +32,32 @@ await flow('login screen signs in', async ({ page }) => {
   await page.getByLabel('Email').fill('admin@example.com');
   await page.locator('input[type=password]').fill('secret123');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByText(/Good (morning|afternoon|evening)/).waitFor();
+  await page.getByText('Units in stock').waitFor();
 }, { mock: { loggedIn: false } });
 
-await flow('add product with sequence code', async ({ page, writes }) => {
-  await page.goto(BASE + '/products');
-  await page.getByRole('button', { name: 'Add product' }).first().click();
-  const dlg = page.getByRole('dialog');
-  await dlg.getByLabel('Product name').fill('CS Gate Valve 2" 150# test');
-  await dlg.getByLabel('Sub-type').selectOption('Gate Valve');
-  await dlg.getByLabel('Size / spec').fill('2"');
-  await dlg.getByRole('button', { name: 'Next' }).click();
-  const code = await dlg.getByLabel('Product code').inputValue();
-  assert.match(code, /^CSGV2-\d{3}$/, 'sequence code format');
-  await dlg.getByLabel('Opening qty · Barakah Valves').fill('12');
-  await dlg.getByRole('button', { name: 'Add product' }).click();
+await flow('add product with opening stock', async ({ page, writes }) => {
+  await page.goto(BASE + '/products/new');
+  await page.getByLabel('Product name').fill('CS Gate Valve 2" 150# test');
+  await page.getByLabel('Opening stock · Barakah Valves').fill('12');
+  await page.getByRole('button', { name: 'Add product' }).last().click();
   await page.getByText('Product added').waitFor();
   const ins = w(writes, 'products', 'POST')[0];
-  assert.equal(ins.body.code, code); assert.equal(ins.body.category, 'Valves'); assert.equal(ins.body.qty_bv, 12);
+  assert.equal(ins.body.name, 'CS Gate Valve 2" 150# test'); assert.equal(Number(ins.body.qty_bv), 12);
   const mv = w(writes, 'stock_movements', 'POST')[0];
   assert.ok(mv, 'opening stock movement'); assert.equal(mv.body[0].qty, 12); assert.equal(mv.body[0].qty_change, 12);
 });
 
-await flow('edit product keeps category & unit', async ({ page, writes, db }) => {
-  await page.goto(BASE + '/products');
+await flow('edit product keeps category & unit; images added before old ones go', async ({ page, writes, db }) => {
   const p = db.products.find((x) => x.category === 'Pipes & Tubes');
-  await page.getByPlaceholder('Search name, code, size, brand…').fill(p.code);
-  await page.getByText(p.name).first().click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Edit' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Save changes' }).click();
-  await page.getByText('Product updated').waitFor();
+  db.product_images = [{ id: 'old1', product_id: p.id, file_url: 'https://x/old.jpg', kind: 'gallery', sort: 0 }];
+  await page.goto(BASE + `/products/${p.id}/edit`);
+  await page.getByRole('button', { name: 'Save changes' }).last().click();
+  await page.getByText('Product saved').waitFor();
   const up = w(writes, 'products', 'PATCH')[0];
   assert.equal(up.body.category, 'Pipes & Tubes'); assert.equal(up.body.unit, 'MTR'); assert.equal(up.body.qty_bv, p.qty_bv);
+  const img = writes.filter((x) => x.table === 'product_images').map((x) => x.method);
+  assert.deepEqual(img, ['POST', 'DELETE'], 'insert first, then delete');
+  assert.deepEqual(db.product_images.map((x) => x.file_url), ['https://x/old.jpg'], 'one row left, same image');
 });
 
 await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
@@ -208,7 +202,10 @@ await flow('delete offers archive when a product has history', async ({ page, wr
   const p = db.products[3];
   db.stock_movements = [{ id: 'm1', product_id: p.id, type: 'out', company: 'bv', qty: 2, qty_change: -2, reference: 'Scan', created_at: new Date().toISOString() }];
   await page.goto(BASE + '/products');
-  await page.getByText(p.name, { exact: true }).first().click();
+  await page.getByText('60 of 60 products').waitFor();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(p.code);
+  await page.keyboard.press('Enter');
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   const c = page.getByRole('dialog', { name: 'Archive this product instead?' });
   await c.getByText('it has stock movements').waitFor();

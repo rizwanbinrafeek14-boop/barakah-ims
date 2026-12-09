@@ -81,6 +81,7 @@ export async function installMock(page, db, opts = {}) {
       if (op === 'gte') return String(r[k]) >= val;
       if (op === 'lte') return String(r[k]) <= val;
       if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
+      if (op === 'not' && val.startsWith('in.')) return !val.slice(3).replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
       if (op === 'is') return val === 'null' ? r[k] == null : true;
       return true;
     });
