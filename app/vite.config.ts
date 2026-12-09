@@ -41,7 +41,7 @@ export default defineConfig({
         // Keep in step with the routes in src/App.tsx and public/.htaccess.
         navigateFallbackAllowlist: [
           /^\/(\?.*)?$/,
-          /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|shop|cart|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|product-editor|users|settings|labels|stock-count|invoices|more)(\/.*)?$/,
+          /^\/(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|shop|cart|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|product-editor|users|settings|labels|stock-count|invoices|more|sheet)(\/.*)?$/,
         ],
         globIgnores: ['**/og-image.png', '**/letterheads/**', '**/ocr/**', '**/pdf.worker*'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,

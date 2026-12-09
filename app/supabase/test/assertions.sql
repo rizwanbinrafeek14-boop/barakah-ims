@@ -215,3 +215,27 @@ BEGIN
   r := pg_temp.as_user(viewer, $q$SELECT public.push_subscribe('http://insecure/x', 'p', 'a', 'x')$q$); ASSERT r LIKE 'denied%%', 'https endpoints only';
   RAISE NOTICE 'profile, request and notification checks passed';
 END $$;
+
+-- 015: the public product sheet shows one product's catalogue facts and nothing private
+DO $$
+DECLARE pid uuid := '10000000-0000-0000-0000-000000000007'; j jsonb; n int;
+BEGIN
+  INSERT INTO product_documents (product_id, name, type, file_url) VALUES (pid, 'DS.pdf', 'datasheet', 'https://x/ds.pdf'), (pid, 'Heat 123 MTC.pdf', 'mtc', 'https://x/mtc.pdf');
+  SET LOCAL ROLE anon;
+  j := public.product_sheet(pid);
+  BEGIN PERFORM 1 FROM products LIMIT 1; GET DIAGNOSTICS n = ROW_COUNT; EXCEPTION WHEN others THEN n := -1; END;
+  RESET ROLE;
+  ASSERT j->>'name' = 'Product 7', 'anon sees the name, got ' || coalesce(j->>'name', 'null');
+  ASSERT (j->>'in_stock')::boolean, 'shows availability';
+  ASSERT NOT (j ? 'qty_bv') AND NOT (j ? 'min_qty') AND NOT (j ? 'created_by'), 'no stock numbers or staff ids: ' || j::text;
+  ASSERT jsonb_array_length(j->'documents') = 1 AND j->'documents'->0->>'type' = 'datasheet', 'datasheet only, no MTC: ' || (j->'documents')::text;
+  ASSERT (j->>'price')::numeric = 70, 'price shown when show_price is on';
+  ASSERT n <= 0, 'anon still cannot read the products table directly';
+  UPDATE products SET show_price = false WHERE id = pid;
+  ASSERT public.product_sheet(pid)->'price' = 'null'::jsonb, 'price hidden when show_price is off';
+  UPDATE products SET archived_at = now() WHERE id = pid;
+  ASSERT public.product_sheet(pid) IS NULL, 'archived product has no sheet';
+  UPDATE products SET archived_at = NULL, show_price = true WHERE id = pid;
+  DELETE FROM product_documents WHERE product_id = pid;
+  RAISE NOTICE 'product sheet checks passed';
+END $$;

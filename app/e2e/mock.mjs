@@ -121,6 +121,15 @@ export async function installMock(page, db, opts = {}) {
     const fn = route.request().url().split('/rpc/')[1];
     if (fn.startsWith('next_doc_no')) { const b = JSON.parse(route.request().postData() || '{}'); db._seq = (db._seq || 0) + 1; return route.fulfill({ json: `${b.p_prefix}-${String(db._seq).padStart(4, '0')}` }); }
     if (fn.startsWith('chat_unread') || fn.startsWith('chat_search')) return route.fulfill({ json: [] });
+    if (fn.startsWith('product_sheet')) { // same whitelist as migration 015
+      const { p_id } = JSON.parse(route.request().postData() || '{}');
+      const p = (db.products || []).find((x) => x.id === p_id && !x.archived_at);
+      if (!p) return route.fulfill({ json: null });
+      const pick = ['id', 'name', 'code', 'brand', 'model_number', 'category', 'sub_type', 'material', 'size', 'unit', 'description', 'short_description', 'pressure_rating', 'connection_type', 'end_connection', 'standard', 'coating', 'origin', 'specs', 'photo_url'];
+      return route.fulfill({ json: { ...Object.fromEntries(pick.map((k) => [k, p[k] ?? null])), price: p.show_price === false ? null : p.price, in_stock: (p.qty_bv || 0) + (p.qty_is || 0) + (p.qty_sw || 0) > 0,
+        images: (db.product_images || []).filter((i) => i.product_id === p.id).map((i) => ({ file_url: i.file_url, kind: i.kind })),
+        documents: (db.product_documents || []).filter((d) => d.product_id === p.id && ['datasheet', 'certificate'].includes(d.type)).map((d) => ({ name: d.name, type: d.type, file_url: d.file_url })) } });
+    }
     return route.fulfill({ json: null });
   });
   return writes;

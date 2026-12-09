@@ -295,7 +295,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
 
         <aside className="grid gap-2 lg:sticky lg:top-24">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted"><Eye className="size-3.5" />Live preview</p>
-          <PreviewCard p={draft} threshold={settings?.lowStockThreshold ?? 10} onView={product ? () => open({ kind: 'product-detail', id: product.id }) : undefined} />
+          <PreviewCard p={draft} threshold={settings?.lowStockThreshold ?? 10} onView={product && !product.archived_at ? () => window.open(`/sheet/${product.id}?co=${perms.companies[0] || 'bv'}`, '_blank', 'noopener') : undefined} />
         </aside>
       </div>
     </div>

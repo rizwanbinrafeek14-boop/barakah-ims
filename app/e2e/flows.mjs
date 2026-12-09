@@ -205,6 +205,21 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
 });
 
+await flow('shared product sheet opens without signing in', async ({ page, db }) => {
+  const p = db.products[0];
+  p.id = '3f1c2a6e-8b1d-4c3a-9a51-2b7e0c9d4f10'; p.standard = 'API 600'; p.show_price = false; p.specs = { Seat: 'PTFE' };
+  db.product_documents = [{ id: 'd1', product_id: p.id, name: 'Datasheet.pdf', type: 'datasheet', file_url: 'https://x/ds.pdf' }, { id: 'd2', product_id: p.id, name: 'Heat 77 MTC.pdf', type: 'mtc', file_url: 'https://x/mtc.pdf' }];
+  await page.goto(BASE + `/sheet/${p.id}?co=is`);
+  await page.getByRole('heading', { name: p.name }).waitFor();
+  await page.getByText('API 600').waitFor(); await page.getByText('PTFE').waitFor();
+  await page.getByText('Price on request').waitFor();
+  await page.getByRole('link', { name: /Datasheet\.pdf/ }).waitFor();
+  assert.equal(await page.getByText('Heat 77 MTC.pdf').count(), 0, 'mill certificate not shared');
+  assert.equal(await page.getByLabel('Email').count(), 0, 'no sign-in screen');
+  await page.goto(BASE + '/sheet/00000000-0000-0000-0000-000000000000');
+  await page.getByText('This product link isn’t available').waitFor();
+}, { mock: { loggedIn: false } });
+
 await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
   await page.getByText('2 labels').waitFor();
