@@ -12,7 +12,6 @@ import { EMPTY_FIND, matchesFind } from '@/domain/find';
 import { qtyOf, totalQty } from '@/domain/stock';
 import { useUI } from '@/lib/ui-store';
 import { usePerms } from '@/lib/auth';
-import { BulkEditDialog } from '@/features/inventory/BulkEditDialog';
 import { MATERIALS } from '@/domain/catalogue';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type Product } from '@/domain/types';
@@ -213,7 +212,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g:
   const [brand, setBrand] = useState('');
   const [material, setMaterial] = useState('');
   const [qty, setQty] = useState<Record<string, string>>({});
-  const [bulk, setBulk] = useState(false);
+  const nav = useNavigate();
   const rows = g.variants.filter((v) => (!brand || v.brand === brand) && (!material || v.material === material));
   const Chips = ({ values, value, onChange, mono }: { values: string[]; value: string; onChange(v: string): void; mono?: boolean }) => values.length > 1 ? (
     <div className="flex flex-wrap gap-1.5">
@@ -226,7 +225,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g:
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" title={g.title} description={`${g.category} · ${g.variants.length} variants`}
       footer={<>
-        {admin && <Button className="me-auto" onClick={() => setBulk(true)} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
+        {admin && <Button className="me-auto" onClick={() => nav('/product-editor', { state: { ids: rows.map((v) => v.id) } })} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
         {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add variant</Button>}
         <Button onClick={onClose}>Close</Button>
         {!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}
@@ -260,7 +259,6 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g:
           {!rows.length && <p className="p-6 text-center text-sm text-muted">No variant with this brand and material</p>}
         </div>
       </div>
-      <BulkEditDialog open={bulk} onClose={() => setBulk(false)} ids={rows.map((v) => v.id)} onDone={onClose} />
     </Dialog>
   );
 }

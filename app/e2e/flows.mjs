@@ -76,8 +76,7 @@ await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
   await dlg.getByLabel('Quantity').fill('20');
   await dlg.getByRole('button', { name: 'Transfer' }).click();
   await page.getByText(`20 × ${p.name}`).waitFor();
-  const up = w(writes, 'products', 'PATCH')[0];
-  assert.equal(up.body.qty_bv, 30); assert.equal(up.body.qty_is, 20);
+  assert.equal(p.qty_bv, 30); assert.equal(p.qty_is, 20);
   const mv = w(writes, 'stock_movements', 'POST').map((x) => x.body);
   assert.deepEqual(mv.map((m) => [m.company, m.qty_change]), [['bv', -20], ['is', 20]]);
 });
@@ -205,6 +204,29 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
 });
 
+await flow('delete offers archive when a product has history', async ({ page, writes, db }) => {
+  const p = db.products[3];
+  db.stock_movements = [{ id: 'm1', product_id: p.id, type: 'out', company: 'bv', qty: 2, qty_change: -2, reference: 'Scan', created_at: new Date().toISOString() }];
+  await page.goto(BASE + '/products');
+  await page.getByText(p.name, { exact: true }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  const c = page.getByRole('dialog', { name: 'Archive this product instead?' });
+  await c.getByText('it has stock movements').waitFor();
+  await c.getByRole('button', { name: 'Archive' }).click();
+  await page.getByText('Product archived').waitFor();
+  assert.ok(w(writes, 'products', 'PATCH')[0].body.archived_at, 'archived');
+  assert.equal(w(writes, 'products', 'DELETE').length + w(writes, 'stock_movements', 'DELETE').length, 0, 'nothing deleted');
+});
+
+await flow('bulk edit opens with the selected products', async ({ page, db }) => {
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Select' }).click();
+  for (const p of db.products.slice(0, 2)) await page.getByText(p.name, { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Bulk edit' }).click();
+  await page.waitForURL(/\/product-editor/);
+  await page.getByText('2 selected').waitFor();
+});
+
 await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
   await page.getByText('2 labels').waitFor();
@@ -237,7 +259,7 @@ await flow('prints on the chosen company letterhead', async ({ page }) => {
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
-  const file = '/tmp/claude-0/-home-user-barakah-ims/fde53505-8fa1-5cd1-9321-6a4677e61432/scratchpad/roundtrip.xlsx';
+  const file = '/tmp/claude-0/s/032028405304/scratchpad/roundtrip.xlsx';
   await dl.saveAs(file);
   await page.getByRole('button', { name: 'Import' }).click();
   await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);

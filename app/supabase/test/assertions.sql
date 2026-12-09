@@ -215,3 +215,26 @@ BEGIN
   r := pg_temp.as_user(viewer, $q$SELECT public.push_subscribe('http://insecure/x', 'p', 'a', 'x')$q$); ASSERT r LIKE 'denied%%', 'https endpoints only';
   RAISE NOTICE 'profile, request and notification checks passed';
 END $$;
+
+-- 013: stock changes add to what is stored (not what the app last saw), log the movement, and never half-happen
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  pid text := '10000000-0000-0000-0000-000000000020'; r text; n int; v text; moves int;
+BEGIN
+  SELECT count(*) INTO moves FROM stock_movements WHERE product_id = pid::uuid;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -5)$q$, pid)); ASSERT r = 'ok', 'manager takes 5 out: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -3)$q$, pid)); ASSERT r = 'ok', 'second change: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid::uuid; ASSERT n = 12, '20 - 5 - 3 = 12, got ' || n;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', NULL, 9, 'adjustment', 'Stock count', 'Counted')$q$, pid)); ASSERT r = 'ok', 'set count: ' || r;
+  SELECT notes INTO v FROM stock_movements WHERE product_id = pid::uuid AND type = 'adjustment'; ASSERT v = 'Counted · Set to 9 (was 12)', 'adjustment note, got ' || coalesce(v, 'null');
+  SELECT qty_change INTO n FROM stock_movements WHERE product_id = pid::uuid AND type = 'adjustment'; ASSERT n = -3, 'adjustment logs the real change, got ' || n;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -10)$q$, pid)); ASSERT r LIKE 'denied%%Only 9 in stock%%', 'cannot go below zero: ' || r;
+  r := pg_temp.as_user(viewer, format($q$SELECT public.adjust_stock(%L, 'bv', 1)$q$, pid)); ASSERT r LIKE 'denied%%', 'viewer cannot change stock: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.transfer_stock(%L, 'is', 'sw', 50)$q$, pid)); ASSERT r LIKE 'denied%%', 'transfer more than stock: ' || r;
+  SELECT qty_is || '/' || qty_sw INTO v FROM products WHERE id = pid::uuid; ASSERT v = '40/0', 'failed transfer changed nothing, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.transfer_stock(%L, 'is', 'sw', 10, 'T-1')$q$, pid)); ASSERT r = 'ok', 'transfer: ' || r;
+  SELECT qty_is || '/' || qty_sw INTO v FROM products WHERE id = pid::uuid; ASSERT v = '30/10', 'transfer moved 10, got ' || v;
+  SELECT count(*) - moves INTO n FROM stock_movements WHERE product_id = pid::uuid; ASSERT n = 5, 'one movement per change, got ' || n;
+  SELECT count(*) INTO n FROM stock_movements WHERE product_id = pid::uuid AND created_by = mgr::uuid; ASSERT n = 5, 'movements record who, got ' || n;
+  RAISE NOTICE 'atomic stock checks passed';
+END $$;
