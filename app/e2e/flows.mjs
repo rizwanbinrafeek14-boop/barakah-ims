@@ -92,6 +92,27 @@ await flow('admin puts a similar product on the card; the card slides and shows 
   assert.equal(a.card_id, null); assert.equal(b.card_id, null);
 });
 
+await flow('admin adds and removes products on a card from its variants window', async ({ page, db }) => {
+  const [a, b, c] = db.products.filter((x) => x.unit === 'PCS');
+  Object.assign(a, { name: 'ZETA 45 Elbow BMI', sub_type: '45° Elbow', category: 'Fittings', brand: 'BMI' });
+  Object.assign(b, { name: 'ZETA 45 Elbow GMI', sub_type: '45° Elbow', category: 'Fittings', brand: 'GMI' });
+  Object.assign(c, { name: 'ZETA Tee KSB', sub_type: 'Tee', category: 'Fittings', brand: 'KSB' });
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByRole('button', { name: '45° Elbow', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: '45° Elbow' });
+  await dlg.getByRole('button', { name: 'Add products' }).click();
+  await dlg.getByLabel('Search similar products').fill('zeta tee');
+  await dlg.getByRole('button', { name: new RegExp(c.name) }).click();
+  await page.getByText(`${c.name} added to this card`).waitFor();
+  await dlg.getByRole('button', { name: `Remove ${c.name} from this card` }).waitFor();
+  assert.ok(a.card_id && a.card_id === b.card_id && b.card_id === c.card_id, 'all three on one card');
+  await dlg.getByRole('button', { name: `Remove ${b.name} from this card` }).click();
+  await page.getByText(`${b.name} taken off this card`).waitFor();
+  assert.equal(b.card_id, b.id, 'its own card, so it is not grouped back');
+  assert.equal(await dlg.getByText(b.name, { exact: true }).count(), 0, 'gone from the window');
+  assert.equal(a.card_id, c.card_id);
+});
+
 await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
   const p = db.products[5]; p.qty_bv = 50; p.qty_is = 0;
   await page.goto(BASE + '/movements');

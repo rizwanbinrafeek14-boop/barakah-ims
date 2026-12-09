@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal } from 'lucide-react';
+import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
-import { useGalleryImages, useProducts } from '@/data/queries';
+import { qk, useGalleryImages, useInvalidate, useProducts } from '@/data/queries';
+import { setCardMembers } from '@/data/mutations';
+import { ProductSearchList } from '@/features/products/SimilarProducts';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { cardSlides, facetCounts, galleryByProduct, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
 import { CardSlides, StockSummary } from '@/components/ProductCardParts';
@@ -15,10 +17,10 @@ import { useUI } from '@/lib/ui-store';
 import { usePerms } from '@/lib/auth';
 import { MATERIALS } from '@/domain/catalogue';
 import { formatNum, formatSAR } from '@/domain/money';
-import { COMPANIES, type Product } from '@/domain/types';
+import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { cart, useCart } from '@/lib/cart';
-import { cn } from '@/lib/utils';
+import { cn, errMsg } from '@/lib/utils';
 
 type Sort = 'newest' | 'name' | 'price';
 type Facet = 'materials' | 'brands' | 'sizes';
@@ -63,7 +65,23 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
     return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
   }, []);
   const [shown, setShown] = useState(PAGE);
-  const [open, setOpen] = useState<ShopGroup | null>(null);
+  // the open card; managing, it is looked up again by key so added or removed products show at once
+  const [open, setOpen] = useState<{ key: string; g: ShopGroup } | null>(null);
+  const { data: all = [] } = useProducts();
+  const invalidate = useInvalidate();
+  const openG = useMemo(() => (open && manage ? groupProducts(all).find((g) => g.key === open.key) ?? open.g : open?.g), [open, manage, all]);
+  const cardsReady = all.length === 0 || all.some((p) => 'card_id' in p);
+  const editCard = async (g: ShopGroup, add: string[], remove: string[]) => {
+    const members = [...g.variants.map((v) => v.id).filter((id) => !remove.includes(id)), ...add];
+    const cur = g.key.startsWith('card:') ? g.key.slice(5) : '';
+    const lead = members.includes(cur) ? cur : members[0];
+    try {
+      await setCardMembers(lead, members, remove);
+      await invalidate(qk.products);
+      setOpen(members.length ? { key: `card:${lead}`, g } : null);
+      return true;
+    } catch (e) { toast.error('Could not change this card', { description: errMsg(e) }); return false; }
+  };
   const galleryQ = useGalleryImages();
   const gallery = useMemo(() => galleryByProduct(galleryQ.data), [galleryQ.data]);
   const f: ShopFilter = { q: '', category, ...facets };
@@ -133,7 +151,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
                   </button>
                 )}
                 {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} slides={cardSlides(g.variants, gallery)} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
-                  onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen(g))} onAdd={() => added(g.variants[0], 1)} />)}
+                  onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen({ key: g.key, g }))} onAdd={() => added(g.variants[0], 1)} />)}
               </div>
               {shown < groups.length && <div className="mt-6 flex justify-center"><Button onClick={() => setShown((n) => n + PAGE)}>Show more · {formatNum(groups.length - shown)} left</Button></div>}
             </>
@@ -141,8 +159,9 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         </div>
       </div>
 
-      {open && <VariantsDialog g={open} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
-        onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin} />}
+      {openG && <VariantsDialog g={openG} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
+        onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin}
+        onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined} cardsReady={cardsReady} />}
     </>
   );
 }
@@ -209,7 +228,16 @@ export function GroupCard({ g, inCart, onOpen, onAdd, manage, slides }: { g: Sho
   );
 }
 
-function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void; onAddVariant?(preset: Partial<Product>): void; admin?: boolean }) {
+function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEditCard, cardsReady }: {
+  g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void; onAddVariant?(preset: Partial<Product>): void; admin?: boolean;
+  onEditCard?(add: string[], remove: string[]): Promise<boolean>; cardsReady?: boolean;
+}) {
+  const { data: products = [] } = useProducts();
+  const [adding, setAdding] = useState(false);
+  const [co, setCo] = useState<'' | CompanyCode>('');
+  const edit = async (p: Product, add: boolean) => {
+    if (await onEditCard!(add ? [p.id] : [], add ? [] : [p.id])) toast.success(add ? `${p.name} added to this card` : `${p.name} taken off this card`);
+  };
   const lines = useCart();
   const [brand, setBrand] = useState('');
   const [material, setMaterial] = useState('');
@@ -228,11 +256,16 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g:
     <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" title={g.title} description={`${g.category} · ${g.variants.length} variants`}
       footer={<>
         {admin && <Button className="me-auto" onClick={() => nav('/product-editor', { state: { ids: rows.map((v) => v.id) } })} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
+        {onEditCard && <Button onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? <X /> : <Plus />}{adding ? 'Done adding' : 'Add products'}</Button>}
         {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add variant</Button>}
         <Button onClick={onClose}>Close</Button>
         {!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}
       </>}>
       <div className="grid gap-3">
+        {adding && onEditCard && (cardsReady
+          ? <div className="rounded-xl border border-gold/40 bg-gold-soft/30 p-3"><p className="mb-2 text-sm font-semibold text-ink">Add products to this card</p>
+              <ProductSearchList products={products} exclude={g.variants.map((v) => v.id)} onPick={(p) => void edit(p, true)} family={g.variants[0]} cardOf={g.key.startsWith('card:') ? g.key.slice(5) : null} co={co} onCo={setCo} /></div>
+          : <p role="status" className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-ink-2">Adding or removing products on a card needs <b>database update 017</b> (Settings → Database setup).</p>)}
         <Chips values={g.brands} value={brand} onChange={setBrand} />
         <Chips values={g.materials} value={material} onChange={setMaterial} mono />
         <div className="divide-y divide-line rounded-xl border border-line">
@@ -249,7 +282,8 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin }: { g:
                 </div>
                 <StoreStock items={[v]} className="w-full sm:w-56" />
                 <p className="w-24 text-end text-sm text-ink-2 tabular">{v.price ? formatSAR(Number(v.price)) : 'On request'}</p>
-                {onShow ? <Button size="sm" className="ms-auto h-9" onClick={() => onShow(v)}>Open · {formatNum(totalQty(v))} {v.unit || 'PCS'}</Button> : <div className="ms-auto flex items-center gap-2">
+                {onShow ? <div className="ms-auto flex items-center gap-1"><Button size="sm" className="h-9" onClick={() => onShow(v)}>Open · {formatNum(totalQty(v))} {v.unit || 'PCS'}</Button>
+                  {onEditCard && cardsReady && <Button size="icon-sm" variant="ghost" title="Take off this card" aria-label={`Remove ${v.name} from this card`} onClick={() => void edit(v, false)}><X /></Button>}</div> : <div className="ms-auto flex items-center gap-2">
                   <Input type="number" min={1} inputMode="numeric" aria-label="Quantity" value={qty[v.id] ?? '1'} onChange={(e) => setQty((q) => ({ ...q, [v.id]: e.target.value }))} className="h-9 w-20 text-end tabular" />
                   <Button size="sm" className="h-9 w-28" onClick={() => onAdd(v, Math.max(1, Math.floor(Number(qty[v.id] ?? 1)) || 1))}>
                     {n ? <Check /> : <ClipboardPlus />}{n ? `In cart · ${n}` : 'Add'}
