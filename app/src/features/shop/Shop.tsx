@@ -4,9 +4,10 @@ import { toast } from 'sonner';
 import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
-import { useProducts } from '@/data/queries';
+import { useGalleryImages, useProducts } from '@/data/queries';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
-import { facetCounts, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup } from '@/domain/shop';
+import { cardSlides, facetCounts, galleryByProduct, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
+import { CardSlides, StockSummary } from '@/components/ProductCardParts';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, matchesFind } from '@/domain/find';
 import { qtyOf, totalQty } from '@/domain/stock';
@@ -63,6 +64,8 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   }, []);
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<ShopGroup | null>(null);
+  const galleryQ = useGalleryImages();
+  const gallery = useMemo(() => galleryByProduct(galleryQ.data), [galleryQ.data]);
   const f: ShopFilter = { q: '', category, ...facets };
 
   const added = (p: Product, qty: number) => {
@@ -129,7 +132,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
                     <span className="grid justify-items-center gap-1.5"><Plus className="size-6" />Add product</span>
                   </button>
                 )}
-                {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
+                {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} slides={cardSlides(g.variants, gallery)} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
                   onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen(g))} onAdd={() => added(g.variants[0], 1)} />)}
               </div>
               {shown < groups.length && <div className="mt-6 flex justify-center"><Button onClick={() => setShown((n) => n + PAGE)}>Show more · {formatNum(groups.length - shown)} left</Button></div>}
@@ -178,26 +181,25 @@ function StoreStock({ items, className }: { items: Product[]; className?: string
   );
 }
 
-export function GroupCard({ g, inCart, onOpen, onAdd, manage }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean }) {
+export function GroupCard({ g, inCart, onOpen, onAdd, manage, slides }: { g: ShopGroup; inCart: boolean; onOpen(): void; onAdd(): void; manage?: boolean; slides?: Slide[] }) {
   const single = g.variants.length === 1;
   const v = g.variants[0];
-  const qty = g.variants.reduce((a, p) => a + totalQty(p), 0);
   // One fixed-height line, so every card in a row lines up.
   const meta = single
     ? [v.material, v.size, v.brand].filter(Boolean).join(' · ')
     : [`${g.variants.length} variants`, g.materials.join(' ')].filter(Boolean).join(' · ');
   return (
     <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer transition-shadow hover:shadow-md')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
-      <button onClick={onOpen} className="relative grid h-16 shrink-0 place-items-center overflow-hidden bg-surface-2 sm:h-28" aria-label={`Open ${g.title}`}>
-        {g.photo ? <img src={g.photo} alt="" loading="lazy" className="absolute inset-0 size-full bg-white object-contain p-1.5 sm:p-2" /> : <Package className="size-7 text-muted/50" />}
-        {g.brands.length > 1 && <span className="absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}
-      </button>
+      <div className="relative shrink-0">
+        <CardSlides slides={slides ?? cardSlides(g.variants)} onOpen={onOpen} className="h-24 sm:h-32" />
+        {g.brands.length > 1 && <span className="pointer-events-none absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}
+      </div>
       <div className="flex flex-1 flex-col gap-1 p-2.5">
         <div className="min-h-[2lh] text-[13px] leading-snug"><button onClick={onOpen} className="line-clamp-2 text-start font-medium text-ink">{single ? v.name : g.title}</button></div>
         <p className="h-4 truncate text-[11px] leading-4 text-muted">{meta}</p>
         <div className="mt-auto flex items-baseline justify-between gap-2 pt-1 text-xs tabular">
           <span className={cn('shrink-0', g.minPrice == null ? 'text-muted' : 'font-medium text-ink')}>{g.minPrice == null ? 'On request' : formatSAR(g.minPrice)}</span>
-          <span title="Total in stock" className={cn('truncate font-medium', qty ? 'text-ink-2' : 'text-bad')}>{qty ? `${formatNum(qty)} ${v.unit || 'PCS'}` : 'Out'}</span>
+          <StockSummary items={g.variants} title={single ? v.name : g.title} />
         </div>
         {!manage && (single
           ? <Button size="sm" onClick={onAdd} className="mt-1 h-8 w-full text-xs">{inCart ? <Check /> : <ClipboardPlus />}{inCart ? 'Add more' : 'Add'}</Button>

@@ -104,6 +104,16 @@ export function useProductImages(productId?: string) {
   });
 }
 
+/** Every product's gallery images in order, for the card sliders (012); NotSetUpError before. */
+export function useGalleryImages() {
+  return useQuery({
+    queryKey: [...qk.productImages, 'gallery'],
+    queryFn: () => optional('product_images', () => fetchAll<Pick<ProductImage, 'product_id' | 'file_url' | 'kind'>>((a, b) => sb.from('product_images').select('product_id, file_url, kind').eq('kind', 'gallery').order('sort').range(a, b))),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 // ── Movements (last 400 days — covers reports, analysis and the movement list) ─
 export function useMovements() {
   return useQuery({

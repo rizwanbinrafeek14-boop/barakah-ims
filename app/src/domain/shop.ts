@@ -1,4 +1,4 @@
-import type { Product } from './types';
+import type { Product, ProductImage } from './types';
 import { normalizeCat } from './catalogue';
 
 /** One card in the shop: the same item across brands, materials and sizes. */
@@ -26,6 +26,11 @@ export function baseName(p: Pick<Product, 'name' | 'brand' | 'material' | 'size'
 
 /** Sub-type is the most reliable grouping; products without one fall back to their stripped name. */
 export function groupKey(p: Product): { key: string; title: string } {
+  if (p.card_id) return { key: `card:${p.card_id}`, title: '' }; // titled after its lead in groupProducts
+  return autoKey(p);
+}
+
+function autoKey(p: Product): { key: string; title: string } {
   const cat = normalizeCat(p.category);
   if (p.sub_type?.trim()) return { key: `${cat}|${p.sub_type.trim().toLowerCase()}`, title: p.sub_type.trim() };
   const t = baseName(p);
@@ -41,6 +46,7 @@ export function groupProducts(products: Product[]): ShopGroup[] {
     g.variants.push(p);
   }
   for (const g of map.values()) {
+    if (!g.title) g.title = autoKey(g.variants.find((v) => v.id === v.card_id) ?? g.variants[0]).title;
     g.brands = uniq(g.variants.map((v) => v.brand));
     g.materials = uniq(g.variants.map((v) => v.material));
     g.photo = g.variants.find((v) => v.photo_url)?.photo_url ?? null;
@@ -131,4 +137,26 @@ export function sizeBuckets<T extends Pick<Product, 'name' | 'brand' | 'material
   }
   for (const b of map.values()) b.items.sort((a, c) => (a.brand || '').localeCompare(c.brand || '') || a.name.localeCompare(c.name));
   return [...map.values()].sort((a, b) => sizeRank(a.items[0].size) - sizeRank(b.items[0].size) || a.title.localeCompare(b.title));
+}
+
+export interface Slide { url: string; label?: string }
+
+/** Gallery image urls per product, in the order given (build once per list, not per card). */
+export function galleryByProduct(images: Pick<ProductImage, 'product_id' | 'file_url' | 'kind'>[] = []): Map<string, string[]> {
+  const by = new Map<string, string[]>();
+  for (const i of images) if (i.kind === 'gallery') { const l = by.get(i.product_id); if (l) l.push(i.file_url); else by.set(i.product_id, [i.file_url]); }
+  return by;
+}
+
+/** Pictures for a card's slider: each variant's gallery images (else its main photo), once each, labelled by variant. */
+export function cardSlides(variants: Product[], by: Map<string, string[]> = new Map(), max = 8): Slide[] {
+  const out: Slide[] = [], seen = new Set<string>();
+  for (const v of variants) {
+    const label = variants.length > 1 ? [v.brand, v.size].filter(Boolean).join(' · ') || v.name : undefined;
+    for (const url of by.get(v.id) || (v.photo_url ? [v.photo_url] : [])) {
+      if (out.length >= max) return out;
+      if (!seen.has(url)) { seen.add(url); out.push({ url, label }); }
+    }
+  }
+  return out;
 }

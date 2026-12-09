@@ -60,6 +60,38 @@ await flow('edit product keeps category & unit; images added before old ones go'
   assert.deepEqual(db.product_images.map((x) => x.file_url), ['https://x/old.jpg'], 'one row left, same image');
 });
 
+await flow('admin puts a similar product on the card; the card slides and shows stock per store', async ({ page, writes, db }) => {
+  const [a, b] = db.products.filter((x) => x.unit === 'PCS');
+  Object.assign(a, { name: 'ZETA 45 Elbow BMI', sub_type: '45° Elbow', brand: 'BMI', qty_bv: 100, qty_is: 0, qty_sw: 50 });
+  Object.assign(b, { name: 'ZETA 45 Elbow GMI', sub_type: 'Street Elbow', brand: 'GMI', qty_bv: 20, qty_is: 0, qty_sw: 30 });
+  db.product_images = [{ id: 'i1', product_id: a.id, file_url: 'https://x/a1.jpg', kind: 'gallery', sort: 0 }, { id: 'i2', product_id: a.id, file_url: 'https://x/a2.jpg', kind: 'gallery', sort: 1 },
+    { id: 'i3', product_id: b.id, file_url: 'https://x/b1.jpg', kind: 'gallery', sort: 0 }];
+  await page.goto(BASE + `/products/${a.id}/edit`);
+  await page.getByLabel('Search similar products').fill('zeta gmi');
+  await page.getByRole('button', { name: new RegExp(b.name) }).click();
+  await page.getByRole('list', { name: 'Products on this card' }).getByText(b.name).waitFor();
+  await page.getByRole('button', { name: '200 PCS · 2 Stores' }).waitFor(); // live preview counts both
+  await page.getByRole('button', { name: 'Save changes' }).last().click();
+  await page.getByText('Product saved').waitFor();
+  const link = w(writes, 'products', 'PATCH').find((x) => 'card_id' in x.body);
+  assert.equal(link.body.card_id, a.id); assert.match(link.query, new RegExp(`${a.id}.*${b.id}`));
+  assert.equal(b.card_id, a.id);
+
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByRole('button', { name: 'Picture 3 of 3' }).waitFor(); // two of BMI, one of GMI, on one card
+  await page.getByRole('button', { name: '200 PCS · 2 Stores' }).click();
+  const dlg = page.getByRole('dialog', { name: '45° Elbow' });
+  await dlg.getByText('None here · 120 at Barakah Valves').waitFor();
+  await dlg.getByText('200 PCS', { exact: true }).last().waitFor();
+  assert.equal(await dlg.getByRole('row').count(), 3, 'header + both variants');
+
+  await page.goto(BASE + `/products/${a.id}/edit`);
+  await page.getByRole('button', { name: 'Remove ' + b.name }).click();
+  await page.getByRole('button', { name: 'Save changes' }).last().click();
+  await page.getByText('Product saved').waitFor();
+  assert.equal(a.card_id, null); assert.equal(b.card_id, null);
+});
+
 await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
   const p = db.products[5]; p.qty_bv = 50; p.qty_is = 0;
   await page.goto(BASE + '/movements');

@@ -13,7 +13,7 @@ export function fixtures(nProducts = 400) {
       id: `p${i}`, name: `${mat} ${sub} ${size} ${['150#', 'SCH40', 'PN16', 'NPT'][i % 4]}`, code: `${mat}${tc}${size.replace(/\D/g, '')}-${String(i).padStart(3, '0')}`,
       material: mat, category: cat, sub_type: sub, unit: cat === 'Pipes & Tubes' ? 'MTR' : 'PCS', size, brand: ['Velan', 'Crane', 'KSB', null][i % 4], description: null,
       price: Math.round((rnd(i, 900) + 15) * 100) / 100, qty_bv: i % 11 === 0 ? 2 : rnd(i, 120), qty_is: i % 11 === 0 ? 1 : rnd(i + 3, 80), qty_sw: i % 11 === 0 ? 0 : rnd(i + 7, 60),
-      min_qty: 10, photo_url: null, created_at: '2026-01-01T00:00:00Z', updated_at: null, created_by: 'u1',
+      min_qty: 10, photo_url: null, card_id: null, created_at: '2026-01-01T00:00:00Z', updated_at: null, created_by: 'u1',
     };
   });
   const now = Date.now();

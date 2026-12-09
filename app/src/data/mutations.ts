@@ -162,6 +162,15 @@ export async function receiveStock(productId: string, company: CompanyCode, qty:
   return null;
 }
 
+/**
+ * Puts `self` and `picks` on one card led by `lead` (database update 017); products dropped from it get no card.
+ * With no picks, `self` leaves its card too.
+ */
+export async function setCard(self: string, lead: string, picks: string[], dropped: string[]) {
+  if (dropped.length) must(await sb.from('products').update({ card_id: null }).in('id', dropped));
+  must(await sb.from('products').update({ card_id: picks.length ? lead : null }).in('id', [self, ...picks]));
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
   const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));

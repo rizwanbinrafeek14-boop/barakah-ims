@@ -303,3 +303,18 @@ BEGIN
   SELECT count(*) INTO n FROM stock_movements WHERE product_id = pid::uuid AND reference = 'PO-1' AND mtc_doc_id IS NULL; ASSERT n = 1, 'deleting the MTC keeps the receipt';
   RAISE NOTICE 'heat number checks passed';
 END $$;
+
+-- 017: products share a card through the lead's id; removing the lead frees the others
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  lead uuid; a uuid := '10000000-0000-0000-0000-000000000021'; r text; n int;
+BEGIN
+  INSERT INTO products (name) VALUES ('Card lead') RETURNING id INTO lead;
+  r := pg_temp.as_user(mgr, format($q$UPDATE products SET card_id = %L WHERE id IN (%L, %L)$q$, lead, lead, a)); ASSERT r = 'ok', 'manager links: ' || r;
+  SELECT count(*) INTO n FROM products WHERE card_id = lead; ASSERT n = 2, 'two products on the card, got ' || n;
+  r := pg_temp.as_user(viewer, format($q$UPDATE products SET card_id = NULL WHERE id = %L$q$, a));
+  SELECT count(*) INTO n FROM products WHERE card_id = lead; ASSERT n = 2, 'viewer cannot unlink';
+  DELETE FROM products WHERE id = lead;
+  SELECT count(*) INTO n FROM products WHERE id = a AND card_id IS NULL; ASSERT n = 1, 'deleting the lead frees the card';
+  RAISE NOTICE 'product card checks passed';
+END $$;

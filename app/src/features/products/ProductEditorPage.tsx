@@ -3,9 +3,9 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Archive, ArchiveRestore, Boxes, Copy, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from '@/components/ui';
-import { ProductThumb, StockBadge } from '@/components/shared';
-import { NotSetUpError, qk, useDocuments, useInvalidate, useProductImages, useProducts, useSettings, useSupplierProducts, useSuppliers } from '@/data/queries';
-import { saveProduct, setArchived, type DocDraft, type ProductInput } from '@/data/mutations';
+import { StockBadge } from '@/components/shared';
+import { NotSetUpError, qk, useDocuments, useGalleryImages, useInvalidate, useProductImages, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers } from '@/data/queries';
+import { saveProduct, setArchived, setCard, type DocDraft, type ProductInput } from '@/data/mutations';
 import { CATEGORIES, MATERIALS, UNITS, isCatEnabled, subtypesFor } from '@/domain/catalogue';
 import { assembleCode, nextSequenceCode, SCHEDULES, SIZE_CODES } from '@/domain/codes';
 import { COMPANY_NAMES } from '@/domain/companies';
@@ -14,12 +14,15 @@ import {
   cleanSpecs, COATINGS, CONNECTION_TYPES, duplicateOf, END_CONNECTIONS, mainImage, ORIGINS, PRESSURE_RATINGS, specKeysFor, STANDARDS,
   withoutFields012, type ImageDraft,
 } from '@/domain/productSpec';
-import { qtyOf, totalQty } from '@/domain/stock';
-import { COMPANIES, type Product } from '@/domain/types';
+import { qtyOf, reservedOf, stockElsewhere, storeStock } from '@/domain/stock';
+import { cardSlides, galleryByProduct, type Slide } from '@/domain/shop';
+import { CardSlides, StockSummary } from '@/components/ProductCardParts';
+import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { useAuth, usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { errMsg } from '@/lib/utils';
 import { ImageManager } from './ImageManager';
+import { SimilarProducts } from './SimilarProducts';
 
 const empty: ProductInput = {
   name: '', code: '', material: 'CS', category: 'Valves', sub_type: '', unit: 'PCS', size: '', brand: '', description: '',
@@ -61,7 +64,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
 
   const [f, setF] = useState<ProductInput>(() => {
     const base = product ? (({ id: _i, created_at: _c, updated_at: _u, created_by: _b, ...rest }) => (void _i, void _c, void _u, void _b, rest))(product) : state.preset;
-    return { ...empty, ...base } as ProductInput;
+    return { ...empty, ...base, card_id: undefined } as ProductInput; // the card is saved on its own, by setCard
   });
   const knownMat = !f.material || MATERIALS.includes(f.material);
   const [otherMat, setOtherMat] = useState(knownMat ? '' : f.material || '');
@@ -73,6 +76,13 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
   const [builder, setBuilder] = useState(false);
   const [cb, setCb] = useState({ schedule: '', size: '', suffix: '' });
   const [saving, setSaving] = useState(false);
+  // products on the same card (017): every product pointing at this one's lead, except itself
+  const cardsReady = products.length === 0 || products.some((p) => 'card_id' in p);
+  const [initialPicks] = useState(() => (product?.card_id ? products.filter((p) => p.card_id === product.card_id && p.id !== product.id).map((p) => p.id) : []));
+  const [picks, setPicks] = useState(initialPicks);
+  const [co, setCo] = useState<'' | CompanyCode>('');
+  const reserved = useReserved();
+  const galleryQ = useGalleryImages();
 
   // The saved image list replaces the photo_url stand-in once it loads.
   useEffect(() => {
@@ -106,6 +116,12 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
 
   const draft: Product = { ...(product || { id: '' }), ...f, material: material || null, specs: cleanSpecs(specs), photo_url: mainImage(images),
     qty_bv: Number(f.qty_bv) || 0, qty_is: Number(f.qty_is) || 0, qty_sw: Number(f.qty_sw) || 0 } as Product;
+  const cardItems = [draft, ...picks.map((x) => products.find((p) => p.id === x)).filter((p): p is Product => !!p)];
+  const slides = useMemo(() => {
+    const by = galleryByProduct(galleryQ.data);
+    by.set(draft.id, images.filter((i) => i.kind === 'gallery').map((i) => i.file_url));
+    return cardSlides(cardItems, by);
+  }, [galleryQ.data, images, cardItems.map((p) => p.id + p.photo_url).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const savedDocs = product ? allDocs.filter((d) => d.product_id === product.id) : [];
   const leave = () => (window.history.state?.idx > 0 ? nav(-1) : nav('/products'));
 
@@ -130,6 +146,12 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
         ...(ready ? { images } : { photoFile: firstNew }),
         supplier: perms.isAdmin && sup.supplierId && (sup.supplierId !== current.supplierId || sup.price !== current.price || sup.code !== current.code) ? sup : null,
       });
+      if (picks.length !== initialPicks.length || picks.some((x) => !initialPicks.includes(x))) {
+        // keep the card's lead unless it was taken off, then this product leads
+        const lead = product?.card_id && (product.card_id === product.id || picks.includes(product.card_id)) ? product.card_id : saved.id;
+        try { await setCard(saved.id, lead, picks, initialPicks.filter((x) => !picks.includes(x))); }
+        catch (e) { toast.error('Product saved, but not the similar products', { description: errMsg(e) }); }
+      }
       await invalidate(qk.products, qk.movements, qk.documents, qk.productImages, qk.photos, qk.supplierProducts);
       toast.success(product ? 'Product saved' : 'Product added', { description: saved.name });
       leave();
@@ -267,9 +289,21 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
             <div className="border-t border-line p-5">
               {product ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  {COMPANIES.map((co) => <div key={co} className="min-w-28 rounded-xl border border-line px-3 py-2"><p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p><p className="text-lg font-semibold text-ink tabular">{qtyOf(product, co)}</p></div>)}
+                  {COMPANIES.map((c) => {
+                    const n = qtyOf(product, c), r = reservedOf(reserved, product.id, c), other = stockElsewhere(storeStock([product]).per, c);
+                    return (
+                      <button key={c} type="button" aria-pressed={co === c} title={`Show products in stock at ${COMPANY_NAMES[c]}`}
+                        onClick={() => { setCo(co === c ? '' : c); document.getElementById('similar-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                        className={`min-w-32 rounded-xl border px-3 py-2 text-start hover:bg-surface-2 ${co === c ? 'border-gold ring-1 ring-gold' : 'border-line'}`}>
+                        <span className="block truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[c]}</span>
+                        <span className={`block text-lg font-semibold tabular ${n ? 'text-ink' : 'text-bad'}`}>{n}</span>
+                        <span className="block text-[11px] text-muted tabular">{r > 0 ? <><span className="font-semibold text-warn">{r} reserved</span> · {Math.max(0, n - r)} available</> : other ? `None · ${other.qty} at ${COMPANY_NAMES[other.co]}` : `${n} available`}</span>
+                      </button>
+                    );
+                  })}
+                  <div className="min-w-24 rounded-xl bg-surface-2 px-3 py-2"><p className="text-[11px] font-semibold text-muted">Total</p><p className="text-lg font-semibold text-ink tabular">{storeStock([product]).total}</p><p className="text-[11px] text-muted tabular">{Math.max(0, storeStock([product]).total - reservedOf(reserved, product.id))} available</p></div>
                   <Button className="ms-auto" onClick={() => open({ kind: 'stock-update', id: product.id })}><Boxes />Update stock</Button>
-                  <p className="basis-full text-xs text-muted">Stock changes go through Update stock, so each one is recorded as a stock movement.</p>
+                  <p className="basis-full text-xs text-muted">Stock changes go through Update stock, so each one is recorded as a stock movement. Pick a company to list what is in stock there.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-3">
@@ -287,6 +321,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
             <CardHeader title="Images & documents" subtitle={ready ? 'Library photos are linked, not uploaded again' : 'Only the main image is saved until database update 012'} />
             <div className="p-5"><ImageManager images={images} onChange={setImages} docs={docs} onDocs={setDocs} savedDocs={savedDocs} /></div>
           </Card>
+          <SimilarProducts self={product} draft={draft} products={products} picks={picks} onChange={setPicks} co={co} onCo={setCo} ready={cardsReady} />
           <div className="flex justify-end gap-2">
             <Button onClick={leave}>Cancel</Button>
             <Button variant="primary" loading={saving} onClick={submit}>{product ? 'Save changes' : 'Add product'}</Button>
@@ -295,7 +330,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
 
         <aside className="grid gap-2 lg:sticky lg:top-24">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-muted"><Eye className="size-3.5" />Live preview</p>
-          <PreviewCard p={draft} threshold={settings?.lowStockThreshold ?? 10} onView={product && !product.archived_at ? () => window.open(`/sheet/${product.id}?co=${perms.companies[0] || 'bv'}`, '_blank', 'noopener') : undefined} />
+          <PreviewCard p={draft} items={cardItems} slides={slides} threshold={settings?.lowStockThreshold ?? 10} onView={product && !product.archived_at ? () => window.open(`/sheet/${product.id}?co=${perms.companies[0] || 'bv'}`, '_blank', 'noopener') : undefined} />
         </aside>
       </div>
     </div>
@@ -313,11 +348,11 @@ function Suggest({ label, value, onChange, list, disabled }: { label: string; va
 }
 
 /** The product card as customers and staff will see it, from the unsaved values. */
-export function PreviewCard({ p, threshold, onView }: { p: Product; threshold: number; onView?(): void }) {
+export function PreviewCard({ p, items = [p], slides, threshold, onView }: { p: Product; items?: Product[]; slides?: Slide[]; threshold: number; onView?(): void }) {
   const facts = [['Brand', p.brand], ['Material', p.material], ['Size', p.size]].filter(([, v]) => v);
   return (
     <Card className="overflow-hidden">
-      <ProductThumb url={p.photo_url} className="aspect-[4/3] size-auto w-full rounded-none bg-white object-contain" />
+      <CardSlides slides={slides ?? cardSlides([p])} className="aspect-[4/3]" />
       <div className="grid gap-2 p-4">
         <div>
           <p className="line-clamp-2 text-[15px] font-semibold text-ink">{p.name || 'Product name'}</p>
@@ -327,7 +362,7 @@ export function PreviewCard({ p, threshold, onView }: { p: Product; threshold: n
         {p.short_description && <p className="line-clamp-2 text-sm text-ink-2">{p.short_description}</p>}
         <div className="flex items-center justify-between gap-2">
           <StockBadge p={p} threshold={threshold} />
-          <span className="text-xs text-muted tabular">{totalQty(p)} {p.unit || 'PCS'}</span>
+          <StockSummary items={items} title={items.length > 1 ? `${p.name || 'Product'} + ${items.length - 1} similar` : p.name || 'Product'} className="text-xs" />
         </div>
         {p.show_price !== false && <p className="text-lg font-semibold text-ink tabular">{p.price != null && String(p.price) !== '' ? formatSAR(Number(p.price)) : 'Price on request'}</p>}
         <Button variant="primary" className="w-full" disabled={!onView} onClick={onView}>View product</Button>

@@ -8,6 +8,19 @@ export const CRITICAL_QTY = 5;
 export function qtyOf(p: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>, co: CompanyCode): number {
   return Number(p[`qty_${co}`] ?? 0) || 0;
 }
+/** Units at each company's store summed over the products, the total, and how many stores hold any. */
+export function storeStock(items: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>[]) {
+  const per = COMPANIES.map((co) => ({ co, qty: items.reduce((a, p) => a + qtyOf(p, co), 0) }));
+  return { per, total: per.reduce((a, x) => a + x.qty, 0), stores: per.filter((x) => x.qty > 0).length };
+}
+
+/** For a store with none: the other store holding the most, so staff know where to get it. */
+export function stockElsewhere(per: { co: CompanyCode; qty: number }[], co: CompanyCode): { co: CompanyCode; qty: number } | null {
+  if ((per.find((x) => x.co === co)?.qty || 0) > 0) return null;
+  const best = per.filter((x) => x.co !== co && x.qty > 0).sort((a, b) => b.qty - a.qty)[0];
+  return best || null;
+}
+
 export function totalQty(p: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>): number {
   return COMPANIES.reduce((a, co) => a + qtyOf(p, co), 0);
 }

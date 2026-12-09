@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, assembleCode, typeCode, materialCode } from './codes';
-import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages } from './stock';
+import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere } from './stock';
 import { totals, lineTotal } from './money';
 import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
 import { normalizeQuotStatus } from './status';
@@ -248,5 +248,16 @@ describe('reserved stock', () => {
     const products = [{ id: 'p1', name: 'Valve', qty_bv: 10, qty_is: 0, qty_sw: 0 }, { id: 'p2', name: 'Pipe', qty_bv: 50, qty_is: 0, qty_sw: 0 }] as Product[];
     const out = shortages(q('new', 'sent', [['p1', 2], ['p1', 2], ['p2', 5]]), products, r);
     expect(out.map((x) => [x.p.id, x.need, x.free])).toEqual([['p1', 4, 3]]); // 10 on hand − 7 reserved = 3
+  });
+});
+
+describe('store stock', () => {
+  it('sums each store, counts stores with stock and points to another store when one has none', () => {
+    const s = storeStock([{ qty_bv: 100, qty_is: 0, qty_sw: 50 }, { qty_bv: 20, qty_is: 0, qty_sw: 30 }]);
+    expect(s.per).toEqual([{ co: 'bv', qty: 120 }, { co: 'is', qty: 0 }, { co: 'sw', qty: 80 }]);
+    expect(s.total).toBe(200); expect(s.stores).toBe(2);
+    expect(stockElsewhere(s.per, 'is')).toEqual({ co: 'bv', qty: 120 });
+    expect(stockElsewhere(s.per, 'bv')).toBeNull();
+    expect(stockElsewhere(storeStock([]).per, 'bv')).toBeNull();
   });
 });
