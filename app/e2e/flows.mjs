@@ -113,6 +113,24 @@ await flow('admin adds and removes products on a card from its variants window',
   assert.equal(a.card_id, c.card_id);
 });
 
+await flow('admin makes a product card: names the sub-category and picks products', async ({ page, db }) => {
+  const a = db.products.find((x) => x.category === 'Valves'), b = db.products.find((x) => x.category === 'Flanges');
+  a.name = 'ZETA Gate Valve 2"'; b.name = 'ZETA Blind Flange 2"';
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Make product card' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Make product card' });
+  await dlg.getByLabel('Card name (sub-category)').fill('ZETA Set');
+  await dlg.getByLabel('Search similar products').fill('zeta');
+  await dlg.getByRole('button', { name: new RegExp(a.name.replace('"', '')) }).click();
+  await dlg.getByRole('button', { name: new RegExp(b.name.replace('"', '')) }).click();
+  await dlg.getByRole('button', { name: 'Make card · 2' }).click();
+  await page.getByText('Card “ZETA Set” made').waitFor();
+  const card = page.getByRole('dialog', { name: 'ZETA Set' });
+  await card.getByText(a.name, { exact: true }).waitFor(); await card.getByText(b.name, { exact: true }).waitFor();
+  assert.equal(a.sub_type, 'ZETA Set'); assert.equal(b.sub_type, 'ZETA Set');
+  assert.equal(a.card_id, a.id); assert.equal(b.card_id, a.id, 'other category joins through the link');
+});
+
 await flow('stock transfer writes both legs', async ({ page, writes, db }) => {
   const p = db.products[5]; p.qty_bv = 50; p.qty_is = 0;
   await page.goto(BASE + '/movements');

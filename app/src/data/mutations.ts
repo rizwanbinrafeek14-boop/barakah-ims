@@ -180,6 +180,14 @@ export async function setCardMembers(lead: string, members: string[], removed: s
   for (const id of removed) must(await sb.from('products').update({ card_id: id }).eq('id', id));
 }
 
+/**
+ * A new product card: the products' product family (sub-type) becomes the card's name, so they group together;
+ * with database update 017 they are also linked to the first one, so products from other categories join too.
+ */
+export async function makeCard(name: string, ids: string[], linked: boolean) {
+  must(await sb.from('products').update({ sub_type: name, ...(linked && { card_id: ids[0] }), updated_at: new Date().toISOString() }).in('id', ids));
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
   const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));

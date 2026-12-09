@@ -164,8 +164,8 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
   background: rgba(255, 255, 255, .9); color: #0f1f3d; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(10, 19, 37, .28);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
 
-/* Scrollbars */
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+/* Scrollbars (in the base layer, so a utility like [scrollbar-width:none] can still hide one) */
+@layer base { * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; } }
 
 .tabular { font-variant-numeric: tabular-nums; }
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
