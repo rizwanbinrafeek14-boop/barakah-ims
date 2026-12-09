@@ -4,11 +4,11 @@ import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, T
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
-import { useDocuments, useInvalidate, useMovements, useProducts, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
+import { useDocuments, useInvalidate, useMovements, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
 import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { movementDelta, movementQty, qtyOf, totalQty } from '@/domain/stock';
+import { movementDelta, movementQty, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -19,6 +19,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const { data: settings } = useSettings();
   const { data: movements = [] } = useMovements();
   const { data: docs = [] } = useDocuments();
+  const reserved = useReserved();
   const perms = usePerms();
   const { open: openDialog } = useUI();
   const invalidate = useInvalidate();
@@ -81,6 +82,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
               <div key={co} className="rounded-xl border border-line bg-surface-2 px-3 py-2">
                 <p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
                 <p className="text-xl font-semibold text-ink tabular">{qtyOf(p, co)}</p>
+                {reservedOf(reserved, p.id, co) > 0 && <p className="text-[11px] text-muted tabular"><span className="font-semibold text-warn">{reservedOf(reserved, p.id, co)} reserved</span> · {qtyOf(p, co) - reservedOf(reserved, p.id, co)} available</p>}
               </div>
             ))}
           </div>
