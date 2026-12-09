@@ -81,6 +81,7 @@ export async function installMock(page, db, opts = {}) {
       if (op === 'gte') return String(r[k]) >= val;
       if (op === 'lte') return String(r[k]) <= val;
       if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
+      if (op === 'not' && val.startsWith('in.')) return !val.slice(3).replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
       if (op === 'is') return val === 'null' ? r[k] == null : true;
       return true;
     });
@@ -121,6 +122,25 @@ export async function installMock(page, db, opts = {}) {
     const fn = route.request().url().split('/rpc/')[1];
     if (fn.startsWith('next_doc_no')) { const b = JSON.parse(route.request().postData() || '{}'); db._seq = (db._seq || 0) + 1; return route.fulfill({ json: `${b.p_prefix}-${String(db._seq).padStart(4, '0')}` }); }
     if (fn.startsWith('chat_unread') || fn.startsWith('chat_search')) return route.fulfill({ json: [] });
+    // Same rules as migration 013; logged as the product PATCH + movement POST the database would make.
+    const b = JSON.parse(route.request().postData() || '{}');
+    const adjust = (company, delta, set, type, notes) => {
+      const p = (db.products || []).find((x) => x.id === b.p_product);
+      if (!p) throw new Error('Product not found');
+      const col = `qty_${company}`, old = Number(p[col] || 0), next = set ?? old + delta, d = next - old;
+      if (next < 0) throw new Error(`Only ${old} in stock`);
+      if (!d) return next;
+      p[col] = next;
+      writes.push({ method: 'PATCH', table: 'products', body: { [col]: next }, query: `?id=eq.${p.id}` });
+      const m = { id: `mv_${Math.random().toString(36).slice(2, 9)}`, product_id: p.id, type: type ?? (d > 0 ? 'in' : 'out'), company, qty: Math.abs(d), qty_change: d, reference: b.p_reference ?? null,
+        notes: set == null ? notes ?? null : [notes, `Set to ${set} (was ${old})`].filter(Boolean).join(' · '), created_at: new Date().toISOString() };
+      (db.stock_movements ||= []).push(m); writes.push({ method: 'POST', table: 'stock_movements', body: m, query: '' });
+      return next;
+    };
+    try {
+      if (fn.startsWith('adjust_stock')) return route.fulfill({ json: adjust(b.p_company, b.p_delta, b.p_set, b.p_type, b.p_notes) });
+      if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
+    } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
     return route.fulfill({ json: null });
   });
   return writes;

@@ -1,5 +1,6 @@
-import type { CompanyCode, Product, StockMovement } from './types';
+import type { CompanyCode, Invoice, Product, Quotation, StockMovement } from './types';
 import { COMPANIES } from './types';
+import { normalizeQuotStatus } from './status';
 
 export const DEFAULT_LOW_THRESHOLD = 10;
 export const CRITICAL_QTY = 5;
@@ -9,6 +10,45 @@ export function qtyOf(p: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>, co: Comp
 }
 export function totalQty(p: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>): number {
   return COMPANIES.reduce((a, co) => a + qtyOf(p, co), 0);
+}
+
+/** Reserved stock: product id → company → quantity held for customers. */
+export type Reserved = Map<string, Partial<Record<CompanyCode, number>>>;
+
+/**
+ * Accepted quotations hold their items until a tax invoice deducts the stock (or the quotation is cancelled), so
+ * the same stock isn't promised twice. Lines typed as text (no product) hold nothing.
+ */
+export function reservedStock(quotations: Quotation[], invoices: Pick<Invoice, 'quotation_id' | 'status' | 'stock_deducted'>[]): Reserved {
+  const done = new Set(invoices.filter((i) => i.status !== 'void' && i.stock_deducted && i.quotation_id).map((i) => i.quotation_id));
+  const out: Reserved = new Map();
+  for (const q of quotations) {
+    if (normalizeQuotStatus(q.status) !== 'accepted' || done.has(q.id)) continue;
+    for (const l of q.quotation_lines || []) {
+      const n = Number(l.qty) || 0;
+      if (!l.product_id || n <= 0) continue;
+      const r = out.get(l.product_id) || {};
+      r[q.company] = (r[q.company] || 0) + n;
+      out.set(l.product_id, r);
+    }
+  }
+  return out;
+}
+export function reservedOf(r: Reserved, productId: string, co?: CompanyCode): number {
+  const x = r.get(productId);
+  if (!x) return 0;
+  return co ? x[co] || 0 : COMPANIES.reduce((a, c) => a + (x[c] || 0), 0);
+}
+
+/** Products a quotation (not yet accepted) asks for beyond what is free at its company: on hand − reserved. */
+export function shortages(q: Pick<Quotation, 'company' | 'quotation_lines'>, products: Product[], r: Reserved) {
+  const need = new Map<string, number>();
+  for (const l of q.quotation_lines || []) if (l.product_id && Number(l.qty) > 0) need.set(l.product_id, (need.get(l.product_id) || 0) + Number(l.qty));
+  return [...need].flatMap(([id, n]) => {
+    const p = products.find((x) => x.id === id);
+    const free = p ? qtyOf(p, q.company) - reservedOf(r, id, q.company) : 0;
+    return p && n > free ? [{ p, need: n, free: Math.max(0, free) }] : [];
+  });
 }
 
 /** Legacy rule: LOW only when ALL three companies are below the threshold. */

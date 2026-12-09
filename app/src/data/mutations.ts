@@ -57,8 +57,11 @@ export async function saveProduct(input: ProductInput, opts: {
     }
   }
   if (images) {
-    must(await sb.from('product_images').delete().eq('product_id', saved.id));
-    if (images.length) must(await sb.from('product_images').insert(images.map((img, sort) => ({ ...img, product_id: saved.id, sort }))));
+    // Add the new list first, then drop the old rows: a dropped connection never leaves the product with no images.
+    const added = images.length ? must(await sb.from('product_images').insert(images.map((img, sort) => ({ ...img, product_id: saved.id, sort }))).select('id')) as { id: string }[] : [];
+    let old = sb.from('product_images').delete().eq('product_id', saved.id);
+    if (added.length) old = old.not('id', 'in', `(${added.map((r) => r.id).join(',')})`);
+    must(await old);
   }
   if (opts.supplier) {
     must(await sb.from('supplier_products').upsert({ supplier_id: opts.supplier.supplierId, product_id: saved.id, last_price: opts.supplier.price, supplier_code: opts.supplier.code ?? null, updated_at: new Date().toISOString() }, { onConflict: 'supplier_id,product_id' }));
@@ -79,19 +82,29 @@ export async function setArchived(p: Product, archived: boolean) {
   logActivity('product_edit', `${archived ? 'Archived' : 'Restored'} ${p.name}`, { product_id: p.id });
 }
 
+/** Movements that only record where a product's stock started; deleting a mistaken product may drop them. */
+const OPENING_REFS = ['Opening stock', 'Excel import'];
+
+/** Why a product can't be deleted (it has history: archive it instead), or null when it can. */
+export async function deleteBlocker(p: Product): Promise<string | null> {
+  const moves = must(await sb.from('stock_movements').select('reference').eq('product_id', p.id)) as { reference: string | null }[];
+  if (moves.some((m) => !OPENING_REFS.includes(m.reference ?? ''))) return 'it has stock movements';
+  const lines = must(await sb.from('quotation_lines').select('id').eq('product_id', p.id).limit(1)) as unknown[];
+  if (lines.length) return 'it is on a quotation';
+  return null;
+}
+
 /**
- * Delete a product. Quotations keep their lines: the line is detached from the product
- * and keeps its description, instead of being deleted like v1 did.
+ * Delete a product that has no history: only a mistake made when adding it (opening stock) is removed with it.
+ * A product with movements or quotations is archived instead, so past reports stay as they were.
  */
 export async function deleteProduct(p: Product) {
-  const lines = must(await sb.from('quotation_lines').select('id,custom_desc').eq('product_id', p.id)) as { id: string; custom_desc: string | null }[];
-  for (const l of lines) {
-    must(await sb.from('quotation_lines').update({ product_id: null, custom_desc: l.custom_desc || `${p.name}${p.code ? ' (' + p.code + ')' : ''}` }).eq('id', l.id));
-  }
+  const why = await deleteBlocker(p);
+  if (why) throw new Error(`${p.name} can't be deleted because ${why}. Archive it instead.`);
   await sb.from('purchase_order_lines').update({ product_id: null }).eq('product_id', p.id); // ok if table missing
   await sb.from('supplier_products').delete().eq('product_id', p.id);
   must(await sb.from('product_documents').delete().eq('product_id', p.id));
-  must(await sb.from('stock_movements').delete().eq('product_id', p.id));
+  must(await sb.from('stock_movements').delete().eq('product_id', p.id).in('reference', OPENING_REFS));
   must(await sb.from('products').delete().eq('id', p.id));
   logActivity('product_delete', `Deleted ${p.name}${p.code ? ' (' + p.code + ')' : ''}`, { product_id: p.id });
 }
@@ -103,40 +116,52 @@ async function insertMovement(m: { product_id: string; type: MovementType; compa
   }));
 }
 
+type StockMeta = { reference?: string | null; notes?: string | null; userId?: string | null };
+const missingFn = (e: { code?: string } | null) => e?.code === 'PGRST202';
+
+/**
+ * One stock change in one database step (update 013): the row is locked, changed and logged together, so two
+ * people changing the same item at once both count. `set` sets an exact count. Returns the new quantity.
+ */
+export async function adjustStock(productId: string, company: CompanyCode, change: { delta: number } | { set: number }, type: MovementType | null, meta: StockMeta) {
+  const res = await sb.rpc('adjust_stock', {
+    p_product: productId, p_company: company, p_delta: 'delta' in change ? change.delta : null, p_set: 'set' in change ? change.set : null,
+    p_type: type, p_reference: meta.reference || null, p_notes: meta.notes || null,
+  });
+  if (!missingFn(res.error)) return must(res) as number;
+  // shortcut: until update 013 is run, read then write as before (a change made at the same moment can be lost).
+  const fresh = must(await sb.from('products').select('qty_bv,qty_is,qty_sw').eq('id', productId).single()) as Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>;
+  const cur = qtyOf(fresh, company);
+  const next = 'set' in change ? change.set : cur + change.delta;
+  if (next < 0) throw new Error(`Only ${cur} in stock at ${COMPANY_NAMES[company]}.`);
+  const delta = next - cur;
+  if (!delta) return next;
+  must(await sb.from('products').update({ [`qty_${company}`]: next, updated_at: new Date().toISOString() }).eq('id', productId));
+  const notes = 'set' in change ? [meta.notes, `Set to ${next} (was ${cur})`].filter(Boolean).join(' · ') : meta.notes;
+  await insertMovement({ product_id: productId, type: type ?? (delta > 0 ? 'in' : 'out'), company, delta, reference: meta.reference, notes, userId: meta.userId });
+  return next;
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
-  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  const changes: { co: CompanyCode; delta: number }[] = [];
-  for (const co of COMPANIES) {
-    const delta = (next[co] ?? 0) - qtyOf(p, co);
-    if (delta !== 0) { update[`qty_${co}`] = next[co]; changes.push({ co, delta }); }
-  }
-  if (!changes.length) return 0;
-  must(await sb.from('products').update(update).eq('id', p.id));
-  for (const c of changes) {
-    await insertMovement({ product_id: p.id, type: c.delta > 0 ? 'in' : 'out', company: c.co, delta: c.delta, reference: meta.reference, notes: meta.notes || 'Stock update', userId: meta.userId });
-  }
-  return changes.length;
+  const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));
+  for (const co of changed) await adjustStock(p.id, co, { set: next[co] ?? 0 }, null, { ...meta, notes: meta.notes || 'Stock update' });
+  return changed.length;
 }
 
 /** Record an in / out / adjustment (adjustment = set exact quantity for one company). */
-export async function recordMovement(p: Product, type: 'in' | 'out' | 'adjustment', company: CompanyCode, qty: number, meta: { reference?: string; notes?: string; userId?: string | null }) {
-  const cur = qtyOf(p, company);
-  const newQty = type === 'in' ? cur + qty : type === 'out' ? cur - qty : qty;
-  if (newQty < 0) throw new Error(`Only ${cur} in stock at ${COMPANY_NAMES[company]}.`);
-  const delta = newQty - cur;
-  must(await sb.from('products').update({ [`qty_${company}`]: newQty, updated_at: new Date().toISOString() }).eq('id', p.id));
-  await insertMovement({ product_id: p.id, type, company, delta, reference: meta.reference, notes: type === 'adjustment' ? `${meta.notes ? meta.notes + ' · ' : ''}Set to ${qty} (was ${cur})` : meta.notes, userId: meta.userId });
+export async function recordMovement(p: Product, type: 'in' | 'out' | 'adjustment', company: CompanyCode, qty: number, meta: StockMeta) {
+  await adjustStock(p.id, company, type === 'adjustment' ? { set: qty } : { delta: type === 'in' ? qty : -qty }, type, meta);
 }
 
-export async function transferStock(p: Product, from: CompanyCode, to: CompanyCode, qty: number, meta: { reference?: string; notes?: string; userId?: string | null }) {
+export async function transferStock(p: Product, from: CompanyCode, to: CompanyCode, qty: number, meta: StockMeta) {
   if (from === to) throw new Error('Choose two different companies.');
-  const avail = qtyOf(p, from);
-  if (qty > avail) throw new Error(`Only ${avail} available at ${COMPANY_NAMES[from]}.`);
-  must(await sb.from('products').update({ [`qty_${from}`]: avail - qty, [`qty_${to}`]: qtyOf(p, to) + qty, updated_at: new Date().toISOString() }).eq('id', p.id));
   const notes = meta.notes || `Transfer ${COMPANY_NAMES[from]} → ${COMPANY_NAMES[to]}`;
-  await insertMovement({ product_id: p.id, type: 'transfer', company: from, delta: -qty, reference: meta.reference, notes, userId: meta.userId });
-  await insertMovement({ product_id: p.id, type: 'transfer', company: to, delta: qty, reference: meta.reference, notes, userId: meta.userId });
+  const res = await sb.rpc('transfer_stock', { p_product: p.id, p_from: from, p_to: to, p_qty: qty, p_reference: meta.reference || null, p_notes: notes });
+  if (missingFn(res.error)) {
+    await adjustStock(p.id, from, { delta: -qty }, 'transfer', { ...meta, notes });
+    await adjustStock(p.id, to, { delta: qty }, 'transfer', { ...meta, notes });
+  } else must(res);
   logActivity('stock_transfer', `Transferred ${qty} × ${p.name} from ${COMPANY_NAMES[from]} → ${COMPANY_NAMES[to]}`, { product_id: p.id, company: from, ref_id: meta.reference || null });
 }
 
