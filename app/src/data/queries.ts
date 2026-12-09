@@ -1,12 +1,13 @@
+import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, Enquiry, HeatReceipt, Rfq, Invoice, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Enquiry, HeatReceipt, Rfq, Invoice, InvoicePayment, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
 import { parseFeatureOff, type FeatureOff } from '@/domain/access';
-import { DEFAULT_LOW_THRESHOLD } from '@/domain/stock';
+import { DEFAULT_LOW_THRESHOLD, reservedStock } from '@/domain/stock';
 import { DEFAULT_VAT_RATE } from '@/domain/money';
 import { parseCompanySettings } from '@/domain/companies';
 
@@ -25,6 +26,7 @@ export const qk = {
   productImages: ['product_images'] as const,
   activity: ['activity_log'] as const,
   invoices: ['invoices'] as const,
+  payments: ['invoice_payments'] as const,
   enquiries: ['enquiries'] as const,
   rfqs: ['rfqs'] as const,
 };
@@ -216,6 +218,25 @@ export function useHeatNumbers(productIds: string[]) {
       .in('product_id', ids).not('heat_no', 'is', null).order('created_at', { ascending: false })) as HeatReceipt[] : []),
     retry: false,
   });
+}
+
+/** Payments against tax invoices (database update 014); NotSetUpError before it is run. */
+export function useInvoicePayments() {
+  return useQuery({
+    queryKey: qk.payments,
+    queryFn: () => optional('invoice_payments', () => fetchAll<InvoicePayment>((a, b) => sb.from('invoice_payments').select('*').order('paid_on').range(a, b))),
+    retry: false,
+  });
+}
+
+/**
+ * Stock held by accepted quotations not yet invoiced (before invoices are set up, nothing is released).
+ * `except` leaves one quotation out, so editing it doesn't count its own lines against itself.
+ */
+export function useReserved(except?: string) {
+  const { data: quotations } = useQuotations();
+  const { data: invoices } = useInvoices();
+  return useMemo(() => reservedStock((quotations || []).filter((q) => q.id !== except), invoices || []), [quotations, invoices, except]);
 }
 
 export function useInvoices() {

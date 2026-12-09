@@ -230,7 +230,21 @@ export interface Invoice {
   total: number;
   vat_rate: number;
   status: 'issued' | 'paid' | 'void';
+  /** Database update 014; when empty, due 30 days after issue. */
+  due_date?: string | null;
   stock_deducted: boolean;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface InvoicePayment {
+  id: string;
+  invoice_id: string;
+  amount: number;
+  paid_on: string;
+  method: string | null;
+  reference: string | null;
   notes: string | null;
   created_by: string | null;
   created_at: string;

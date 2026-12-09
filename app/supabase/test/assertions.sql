@@ -239,6 +239,54 @@ BEGIN
   RAISE NOTICE 'atomic stock checks passed';
 END $$;
 
+-- 014: payments fill an invoice up to its total; paid when covered, unpaid again if a payment is removed
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  inv uuid; v text; r text; pay uuid;
+BEGIN
+  INSERT INTO invoices (inv_no, company, client, total, status) VALUES ('INV-T-PAY', 'bv', 'Client A', 1000, 'issued') RETURNING id INTO inv;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 10)$q$, inv)); ASSERT r LIKE 'denied%%', 'viewer cannot record a payment: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount, method) VALUES (%L, 400, 'Bank transfer')$q$, inv)); ASSERT r = 'ok', 'part payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'part paid stays unpaid, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 700)$q$, inv)); ASSERT r LIKE 'denied%%Only 600.00 is still owed%%', 'cannot overpay: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 600)$q$, inv)); ASSERT r = 'ok', 'rest paid: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'fully paid, got ' || v;
+  SELECT created_by::text INTO v FROM invoice_payments WHERE invoice_id = inv AND amount = 600; ASSERT v = mgr, 'records who';
+  SELECT id INTO pay FROM invoice_payments WHERE invoice_id = inv AND amount = 600;
+  r := pg_temp.as_user(mgr, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay));
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'manager delete has no effect';
+  r := pg_temp.as_user(admin, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay)); ASSERT r = 'ok', 'admin removes payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'unpaid again, got ' || v;
+  UPDATE invoices SET status = 'void' WHERE id = inv;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 1)$q$, inv)); ASSERT r LIKE 'denied%%void%%', 'no payment on a void invoice: ' || r;
+  DELETE FROM invoices WHERE id = inv;
+  RAISE NOTICE 'payment checks passed';
+END $$;
+
+-- 015: the public product sheet shows one product's catalogue facts and nothing private
+DO $$
+DECLARE pid uuid := '10000000-0000-0000-0000-000000000007'; j jsonb; n int;
+BEGIN
+  INSERT INTO product_documents (product_id, name, type, file_url) VALUES (pid, 'DS.pdf', 'datasheet', 'https://x/ds.pdf'), (pid, 'Heat 123 MTC.pdf', 'mtc', 'https://x/mtc.pdf');
+  SET LOCAL ROLE anon;
+  j := public.product_sheet(pid);
+  BEGIN PERFORM 1 FROM products LIMIT 1; GET DIAGNOSTICS n = ROW_COUNT; EXCEPTION WHEN others THEN n := -1; END;
+  RESET ROLE;
+  ASSERT j->>'name' = 'Product 7', 'anon sees the name, got ' || coalesce(j->>'name', 'null');
+  ASSERT (j->>'in_stock')::boolean, 'shows availability';
+  ASSERT NOT (j ? 'qty_bv') AND NOT (j ? 'min_qty') AND NOT (j ? 'created_by'), 'no stock numbers or staff ids: ' || j::text;
+  ASSERT jsonb_array_length(j->'documents') = 1 AND j->'documents'->0->>'type' = 'datasheet', 'datasheet only, no MTC: ' || (j->'documents')::text;
+  ASSERT (j->>'price')::numeric = 70, 'price shown when show_price is on';
+  ASSERT n <= 0, 'anon still cannot read the products table directly';
+  UPDATE products SET show_price = false WHERE id = pid;
+  ASSERT public.product_sheet(pid)->'price' = 'null'::jsonb, 'price hidden when show_price is off';
+  UPDATE products SET archived_at = now() WHERE id = pid;
+  ASSERT public.product_sheet(pid) IS NULL, 'archived product has no sheet';
+  UPDATE products SET archived_at = NULL, show_price = true WHERE id = pid;
+  DELETE FROM product_documents WHERE product_id = pid;
+  RAISE NOTICE 'product sheet checks passed';
+END $$;
+
 -- 016: a receipt adds stock and keeps its heat number and MTC
 DO $$
 DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';

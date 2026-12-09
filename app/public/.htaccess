@@ -31,7 +31,7 @@ RewriteRule ^ - [L]
 
 # Single-page app: only the app's own pages load index.html. They are private, so tell search engines not to index them.
 # Keep this list in step with the routes in src/App.tsx (and the Disallow lines in robots.txt).
-RewriteRule ^(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|shop|cart|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|product-editor|users|settings|labels|stock-count|invoices|more)(/.*)?$ index.html [L,E=APP_PAGE:1]
+RewriteRule ^(products|catalogue|catalogue-print|movements|low-stock|analysis|chat|calls|enquiries|rfqs|shop|cart|quotations|customers|purchase-orders|suppliers|documents|photos|pdf-tools|reports|insights|activity|product-editor|users|settings|labels|stock-count|invoices|more|sheet)(/.*)?$ index.html [L,E=APP_PAGE:1]
 
 # Anything else does not exist: a real 404, not the app
 ErrorDocument 404 /404.html

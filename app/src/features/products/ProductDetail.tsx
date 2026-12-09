@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck, QrCode } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck, QrCode, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
-import { useDocuments, useHeatNumbers, useInvalidate, useMovements, useProducts, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
+import { useDocuments, useHeatNumbers, useInvalidate, useMovements, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
 import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { movementDelta, movementQty, qtyOf, totalQty } from '@/domain/stock';
+import { movementDelta, movementQty, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -19,6 +19,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const { data: settings } = useSettings();
   const { data: movements = [] } = useMovements();
   const { data: docs = [] } = useDocuments();
+  const reserved = useReserved();
   const perms = usePerms();
   const { open: openDialog } = useUI();
   const invalidate = useInvalidate();
@@ -37,6 +38,12 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
     .sort((a, b) => (a.last_price ?? Infinity) - (b.last_price ?? Infinity)), [sp.data, sup.data, id]);
 
   if (!p) return null;
+  /** Public product sheet for customers (database update 015); the link is copied and opened. */
+  const share = async () => {
+    const url = `${location.origin}/sheet/${p.id}?co=${perms.companies[0] || 'bv'}`;
+    window.open(url, '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(url); toast.success('Product link copied', { description: 'Send it to the customer; they can open it without signing in.' }); } catch { /* the opened tab has the link */ }
+  };
   const threshold = settings?.lowStockThreshold ?? 10;
 
   const askDelete = async () => {
@@ -58,6 +65,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
       footer={perms.canEdit ? <>
         {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => void askDelete()}><Trash2 />Delete</Button>}
         <Button variant="ghost" onClick={() => { onClose(); nav(`/labels?ids=${p.id}`); }}><QrCode />Label</Button>
+        {!p.archived_at && <Button variant="ghost" onClick={() => void share()}><Share2 />Share</Button>}
         <Button onClick={() => openDialog({ kind: 'transfer', productId: p.id })}><Repeat />Transfer</Button>
         <Button onClick={() => openDialog({ kind: 'stock-update', id: p.id })}><Boxes />Update stock</Button>
         <Button variant="primary" onClick={() => openDialog({ kind: 'product-form', id: p.id })}><Pencil />Edit</Button>
@@ -82,6 +90,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
               <div key={co} className="rounded-xl border border-line bg-surface-2 px-3 py-2">
                 <p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
                 <p className="text-xl font-semibold text-ink tabular">{qtyOf(p, co)}</p>
+                {reservedOf(reserved, p.id, co) > 0 && <p className="text-[11px] text-muted tabular"><span className="font-semibold text-warn">{reservedOf(reserved, p.id, co)} reserved</span> · {qtyOf(p, co) - reservedOf(reserved, p.id, co)} available</p>}
               </div>
             ))}
           </div>

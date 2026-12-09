@@ -148,6 +148,15 @@ export async function installMock(page, db, opts = {}) {
       }
       if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
     } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
+    if (fn.startsWith('product_sheet')) { // same whitelist as migration 015
+      const { p_id } = JSON.parse(route.request().postData() || '{}');
+      const p = (db.products || []).find((x) => x.id === p_id && !x.archived_at);
+      if (!p) return route.fulfill({ json: null });
+      const pick = ['id', 'name', 'code', 'brand', 'model_number', 'category', 'sub_type', 'material', 'size', 'unit', 'description', 'short_description', 'pressure_rating', 'connection_type', 'end_connection', 'standard', 'coating', 'origin', 'specs', 'photo_url'];
+      return route.fulfill({ json: { ...Object.fromEntries(pick.map((k) => [k, p[k] ?? null])), price: p.show_price === false ? null : p.price, in_stock: (p.qty_bv || 0) + (p.qty_is || 0) + (p.qty_sw || 0) > 0,
+        images: (db.product_images || []).filter((i) => i.product_id === p.id).map((i) => ({ file_url: i.file_url, kind: i.kind })),
+        documents: (db.product_documents || []).filter((d) => d.product_id === p.id && ['datasheet', 'certificate'].includes(d.type)).map((d) => ({ name: d.name, type: d.type, file_url: d.file_url })) } });
+    }
     return route.fulfill({ json: null });
   });
   return writes;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Search, Trash2, Type } from 'lucide-react';
 import { Button, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
-import { useCustomers, useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
+import { useCustomers, useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
 import { isSchemaError, must, sb } from '@/lib/supabase';
 import { parseTerms } from '@/domain/quotePrint';
 import { nextDocNo } from '@/data/docNumbers';
@@ -11,7 +11,8 @@ import { COMPANIES, type CompanyCode, type Product, type Quotation } from '@/dom
 import { COMPANY_NAMES } from '@/domain/companies';
 import { UNITS } from '@/domain/catalogue';
 import { formatSAR, lineTotal, totals } from '@/domain/money';
-import { errMsg, todayISO } from '@/lib/utils';
+import { cn, errMsg, todayISO } from '@/lib/utils';
+import { qtyOf, reservedOf } from '@/domain/stock';
 
 export const DELIVERY_TERMS = ['Ex-Works Dammam', 'Ex-Works Al Khobar', 'DDP', 'FOB', 'CIF', 'As per discussion'];
 const SUGGEST = {
@@ -22,6 +23,13 @@ const SUGGEST = {
 
 interface Line { key: string; product_id: string | null; custom_desc: string; qty: string; unit: string; unit_price: string }
 const newLine = (): Line => ({ key: Math.random().toString(36).slice(2), product_id: null, custom_desc: '', qty: '1', unit: 'PCS', unit_price: '' });
+
+/** On hand and reserved at the quotation's company; red when this line asks for more than is free. */
+function Availability({ p, co, held, qty }: { p?: Product; co: CompanyCode; held: number; qty: number }) {
+  if (!p) return null;
+  const free = qtyOf(p, co) - held;
+  return <span className={cn('text-[11px] tabular', qty > free ? 'font-semibold text-bad' : 'text-muted')}>{Math.max(0, free)} available{held > 0 && ` (${held} reserved)`}</span>;
+}
 
 function LineProduct({ line, products, onPick, onText }: { line: Line; products: Product[]; onPick(p: Product): void; onText(v: string): void }) {
   const [q, setQ] = useState('');
@@ -53,6 +61,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
 
 export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: { open: boolean; onClose(): void; onSaved?(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
   const { data: products = [] } = useProducts();
+  const reserved = useReserved(quotation?.id);
   const { data: settings } = useSettings();
   const customers = useCustomers();
   const { profile } = useAuth();
@@ -165,7 +174,10 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
                   <LineProduct line={l} products={products}
                     onPick={(p) => setLine(i, { product_id: p.id, custom_desc: '', unit: p.unit || 'PCS', unit_price: p.price != null ? String(p.price) : l.unit_price })}
                     onText={(v) => setLine(i, { custom_desc: v, product_id: null })} />
-                  {l.product_id && <button type="button" onClick={() => setLine(i, { product_id: null })} className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-muted hover:text-ink"><Type className="size-3" />Change item</button>}
+                  {l.product_id && <div className="mt-1 flex flex-wrap items-center gap-x-3">
+                    <button type="button" onClick={() => setLine(i, { product_id: null })} className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted hover:text-ink"><Type className="size-3" />Change item</button>
+                    <Availability p={products.find((p) => p.id === l.product_id)} co={h.company} held={reservedOf(reserved, l.product_id, h.company)} qty={Number(l.qty) || 0} />
+                  </div>}
                 </div>
                 <Input type="number" min="0" step="any" aria-label="Qty" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className="tabular" />
                 <Select aria-label="Unit" value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })}>{[...new Set([...UNITS, l.unit])].map((u) => <option key={u}>{u}</option>)}</Select>

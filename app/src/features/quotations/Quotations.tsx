@@ -5,7 +5,8 @@ import * as DM from '@radix-ui/react-dropdown-menu';
 import { ReceiptText, Check, FileText, MessageCircle, MoreHorizontal, Pencil, Plus, ScanText, Printer, Send, Trash2, Truck, X, Ban } from 'lucide-react';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, FilterPanel, PageHeader, SearchInput, Select, Skeleton, Table, Td } from '@/components/ui';
 import { CompanyTag, QuotStatusBadge } from '@/components/shared';
-import { useCustomers, useInvalidate, useProducts, useQuotations, useSettings, qk } from '@/data/queries';
+import { useCustomers, useInvalidate, useProducts, useQuotations, useReserved, useSettings, qk } from '@/data/queries';
+import { shortages } from '@/domain/stock';
 import { must, sb } from '@/lib/supabase';
 import { usePerms, logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode, type Quotation, type QuotationStatus } from '@/domain/types';
@@ -20,6 +21,7 @@ import { CreateInvoiceDialog } from '@/features/invoices/CreateInvoiceDialog';
 export default function Quotations() {
   const { data: quotations = [], isLoading } = useQuotations();
   const { data: products = [] } = useProducts({ withArchived: true });
+  const reserved = useReserved();
   const { data: settings } = useSettings();
   const customers = useCustomers();
   const perms = usePerms();
@@ -56,7 +58,9 @@ export default function Quotations() {
       must(await sb.from('quotations').update({ status }).eq('id', x.id));
       logActivity(`quotation_${status === 'accepted' ? 'accept' : status}`, `${x.quot_no} marked ${status}`, { company: x.company, ref_id: x.quot_no });
       await invalidate(qk.quotations);
-      toast.success(`${x.quot_no} marked ${status}`);
+      const short = status === 'accepted' ? shortages(x, products, reserved) : [];
+      if (short.length) toast.warning(`${x.quot_no} accepted, but not enough free stock`, { duration: 12000, description: short.map((s) => `${s.p.name}: needs ${s.need}, ${s.free} free at ${COMPANY_NAMES[x.company]}`).join(' · ') });
+      else toast.success(`${x.quot_no} marked ${status}`);
       setViewing((v) => (v?.id === x.id ? { ...v, status } : v));
     } catch (e) { toast.error('Could not update status', { description: errMsg(e) }); }
   };

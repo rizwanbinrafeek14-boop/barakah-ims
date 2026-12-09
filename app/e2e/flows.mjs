@@ -198,6 +198,58 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
 });
 
+await flow('shared product sheet opens without signing in', async ({ page, db }) => {
+  const p = db.products[0];
+  p.id = '3f1c2a6e-8b1d-4c3a-9a51-2b7e0c9d4f10'; p.standard = 'API 600'; p.show_price = false; p.specs = { Seat: 'PTFE' };
+  db.product_documents = [{ id: 'd1', product_id: p.id, name: 'Datasheet.pdf', type: 'datasheet', file_url: 'https://x/ds.pdf' }, { id: 'd2', product_id: p.id, name: 'Heat 77 MTC.pdf', type: 'mtc', file_url: 'https://x/mtc.pdf' }];
+  await page.goto(BASE + `/sheet/${p.id}?co=is`);
+  await page.getByRole('heading', { name: p.name }).waitFor();
+  await page.getByText('API 600').waitFor(); await page.getByText('PTFE').waitFor();
+  await page.getByText('Price on request').waitFor();
+  await page.getByRole('link', { name: /Datasheet\.pdf/ }).waitFor();
+  assert.equal(await page.getByText('Heat 77 MTC.pdf').count(), 0, 'mill certificate not shared');
+  assert.equal(await page.getByLabel('Email').count(), 0, 'no sign-in screen');
+  await page.goto(BASE + '/sheet/00000000-0000-0000-0000-000000000000');
+  await page.getByText('This product link isn’t available').waitFor();
+}, { mock: { loggedIn: false } });
+
+await flow('record a part payment; overdue shows on invoices, customers and the statement', async ({ page, writes, db }) => {
+  db.invoices = [
+    { id: 'i1', inv_no: 'INV-BV-2026-0001', company: 'bv', client: 'Al Khobar MEP Co.', customer_id: 'c1', issued_at: '2026-01-05T08:00:00Z', due_date: '2026-02-04', total: 1150, vat: 150, subtotal: 1000, status: 'issued', lines: [], stock_deducted: false, created_at: '2026-01-05T08:00:00Z' },
+  ];
+  db.invoice_payments = [{ id: 'pay1', invoice_id: 'i1', amount: 150, paid_on: '2026-01-20', method: 'Cash', reference: null, created_at: '2026-01-20T00:00:00Z' }];
+  await page.goto(BASE + '/invoices');
+  await page.getByText(/Overdue · \d+d/).waitFor();
+  await page.getByRole('button', { name: 'Payment', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  assert.equal(await dlg.getByLabel('Amount received (SAR)').inputValue(), '1000');
+  await dlg.getByLabel('Amount received (SAR)').fill('400');
+  await dlg.getByLabel('Reference').fill('TRX-77');
+  await dlg.getByRole('button', { name: 'Record payment' }).click();
+  await page.getByText('SAR 400.00 recorded').waitFor();
+  const p = w(writes, 'invoice_payments', 'POST')[0].body;
+  assert.equal(p.invoice_id, 'i1'); assert.equal(p.amount, 400); assert.equal(p.reference, 'TRX-77');
+  await page.goto(BASE + '/customers');
+  await page.getByText(/overdue$/).first().waitFor();
+  await page.goto(BASE + '/customers/c1/statement');
+  await page.getByText('STATEMENT OF ACCOUNT').waitFor();
+  await page.getByText('Payment · Bank transfer · TRX-77').waitFor();
+  await page.getByText('SAR 600.00').first().waitFor(); // 1,150 − 150 − 400
+});
+
+await flow('accepted quotations reserve stock', async ({ page, db }) => {
+  const q = db.quotations.find((x) => x.status === 'accepted');
+  const l = q.quotation_lines.find((x) => x.product_id);
+  const p = db.products.find((x) => x.id === l.product_id);
+  p[`qty_${q.company}`] = 50; l.qty = 8;
+  await page.goto(BASE + '/products');
+  await page.getByText(/of \d+ products/).waitFor();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(p.code);
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(/\d+ reserved · \d+ available/).first().waitFor();
+});
+
 await flow('delete offers archive when a product has history', async ({ page, writes, db }) => {
   const p = db.products[3];
   db.stock_movements = [{ id: 'm1', product_id: p.id, type: 'out', company: 'bv', qty: 2, qty_change: -2, reference: 'Scan', created_at: new Date().toISOString() }];
