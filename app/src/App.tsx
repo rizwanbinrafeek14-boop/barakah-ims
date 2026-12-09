@@ -50,6 +50,7 @@ const StockCount = lazy(() => import('@/features/scan/StockCount'));
 const Invoices = lazy(() => import('@/features/invoices/Invoices'));
 const InvoicePrint = lazy(() => import('@/features/print/InvoicePrint'));
 const CataloguePrint = lazy(() => import('@/features/print/CataloguePrint'));
+const StatementPrint = lazy(() => import('@/features/print/StatementPrint'));
 const ProductSheet = lazy(() => import('@/features/sheet/ProductSheet'));
 const ProductEditorPage = lazy(() => import('@/features/products/ProductEditorPage'));
 
@@ -118,6 +119,7 @@ function Gate() {
             <Route path="quotations/:id/print" element={<QuotationPrint />} />
             <Route path="quotations/:id/delivery-note" element={<DeliveryNotePrint />} />
             <Route path="customers" element={<Guard role="manager"><Customers /></Guard>} />
+            <Route path="customers/:id/statement" element={<Guard role="manager"><StatementPrint /></Guard>} />
             <Route path="purchase-orders" element={<Guard role="manager"><PurchaseOrders /></Guard>} />
             <Route path="purchase-orders/:id/print" element={<Guard role="manager"><PoPrint /></Guard>} />
             <Route path="suppliers" element={<Guard role="admin"><Suppliers /></Guard>} />

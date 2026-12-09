@@ -4,11 +4,11 @@ import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, T
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
-import { useDocuments, useInvalidate, useMovements, useProducts, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
-import { deleteProduct } from '@/data/mutations';
+import { useDocuments, useInvalidate, useMovements, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
+import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { movementDelta, movementQty, qtyOf, totalQty } from '@/domain/stock';
+import { movementDelta, movementQty, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -19,11 +19,13 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const { data: settings } = useSettings();
   const { data: movements = [] } = useMovements();
   const { data: docs = [] } = useDocuments();
+  const reserved = useReserved();
   const perms = usePerms();
   const { open: openDialog } = useUI();
   const invalidate = useInvalidate();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [blocker, setBlocker] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const p = products.find((x) => x.id === id);
   const recent = useMemo(() => movements.filter((m) => m.product_id === id).slice(0, 8), [movements, id]);
@@ -43,21 +45,24 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   };
   const threshold = settings?.lowStockThreshold ?? 10;
 
+  const askDelete = async () => {
+    try { setBlocker(await deleteBlocker(p)); setConfirm(true); } catch (e) { toast.error('Could not check the product', { description: errMsg(e) }); }
+  };
   const doDelete = async () => {
     setDeleting(true);
     try {
-      await deleteProduct(p);
+      if (blocker) await setArchived(p, true); else await deleteProduct(p);
       await invalidate(qk.products, qk.movements, qk.documents, qk.quotations);
-      toast.success('Product deleted', { description: p.name });
+      toast.success(blocker ? 'Product archived' : 'Product deleted', { description: p.name });
       setConfirm(false); onClose();
-    } catch (e) { toast.error('Delete failed', { description: errMsg(e) }); } finally { setDeleting(false); }
+    } catch (e) { toast.error(blocker ? 'Archive failed' : 'Delete failed', { description: errMsg(e) }); } finally { setDeleting(false); }
   };
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()} size="lg" title={p.name}
       description={<span className="font-mono">{p.code || 'No code'}</span>}
       footer={perms.canEdit ? <>
-        {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => setConfirm(true)}><Trash2 />Delete</Button>}
+        {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => void askDelete()}><Trash2 />Delete</Button>}
         <Button variant="ghost" onClick={() => { onClose(); nav(`/labels?ids=${p.id}`); }}><QrCode />Label</Button>
         {!p.archived_at && <Button variant="ghost" onClick={() => void share()}><Share2 />Share</Button>}
         <Button onClick={() => openDialog({ kind: 'transfer', productId: p.id })}><Repeat />Transfer</Button>
@@ -84,6 +89,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
               <div key={co} className="rounded-xl border border-line bg-surface-2 px-3 py-2">
                 <p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
                 <p className="text-xl font-semibold text-ink tabular">{qtyOf(p, co)}</p>
+                {reservedOf(reserved, p.id, co) > 0 && <p className="text-[11px] text-muted tabular"><span className="font-semibold text-warn">{reservedOf(reserved, p.id, co)} reserved</span> · {qtyOf(p, co) - reservedOf(reserved, p.id, co)} available</p>}
               </div>
             ))}
           </div>
@@ -141,8 +147,11 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
         )}
       </section>
 
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={deleting} onConfirm={doDelete} title="Delete this product?"
-        message={<>“{p.name}” and its stock history will be removed. Quotations that include it keep the line as text. This can't be undone.</>} />
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={deleting} onConfirm={doDelete}
+        title={blocker ? 'Archive this product instead?' : 'Delete this product?'} confirmLabel={blocker ? 'Archive' : 'Delete'}
+        message={blocker
+          ? <>“{p.name}” can't be deleted because {blocker}: its history stays in the reports. Archiving hides it from lists and pickers; you can restore it from Products → Archived.</>
+          : <>“{p.name}” has no stock movements or quotations, so it is removed completely. This can't be undone.</>} />
     </Dialog>
   );
 }

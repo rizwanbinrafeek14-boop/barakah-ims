@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, assembleCode, typeCode, materialCode } from './codes';
-import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns } from './stock';
+import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages } from './stock';
 import { totals, lineTotal } from './money';
 import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
 import { normalizeQuotStatus } from './status';
 import { companyInfo } from './companies';
-import type { Product, StockMovement } from './types';
+import type { Product, Quotation, StockMovement } from './types';
 
 const P = (o: Partial<Product>): Product => ({
   id: 'x', name: 'n', code: null, material: null, category: null, sub_type: null, unit: null, size: null, brand: null,
@@ -220,5 +220,33 @@ describe('ZATCA QR', () => {
   it('counts UTF-8 bytes for Arabic names', () => {
     const b = atob(zatcaTLV({ seller: 'شركة', vatNumber: '3', timestamp: 't', total: 1, vat: 0 }));
     expect(b.charCodeAt(0)).toBe(1); expect(b.charCodeAt(1)).toBe(8); // 4 Arabic letters × 2 bytes
+  });
+});
+
+describe('reserved stock', () => {
+  const q = (id: string, status: string, lines: [string | null, number][], company = 'bv') =>
+    ({ id, status, company, quotation_lines: lines.map(([product_id, qty]) => ({ product_id, qty })) }) as unknown as Quotation;
+  const quotes = [
+    q('a', 'accepted', [['p1', 5], ['p2', 1], [null, 9]]),
+    q('b', 'approved', [['p1', 3]], 'is'),          // old mobile spelling counts as accepted
+    q('c', 'sent', [['p1', 100]]),                   // not accepted yet: holds nothing
+    q('d', 'accepted', [['p1', 7]]),                 // invoiced with stock deducted: released
+    q('e', 'accepted', [['p1', 2]]),                 // its invoice was voided: still held
+  ];
+  const r = reservedStock(quotes, [
+    { quotation_id: 'd', status: 'issued', stock_deducted: true },
+    { quotation_id: 'e', status: 'void', stock_deducted: true },
+  ]);
+  it('sums accepted, un-invoiced lines per company', () => {
+    expect(reservedOf(r, 'p1', 'bv')).toBe(7);
+    expect(reservedOf(r, 'p1', 'is')).toBe(3);
+    expect(reservedOf(r, 'p1')).toBe(10);
+    expect(reservedOf(r, 'p2')).toBe(1);
+    expect(reservedOf(r, 'nope')).toBe(0);
+  });
+  it('flags a new quotation that needs more than is free', () => {
+    const products = [{ id: 'p1', name: 'Valve', qty_bv: 10, qty_is: 0, qty_sw: 0 }, { id: 'p2', name: 'Pipe', qty_bv: 50, qty_is: 0, qty_sw: 0 }] as Product[];
+    const out = shortages(q('new', 'sent', [['p1', 2], ['p1', 2], ['p2', 5]]), products, r);
+    expect(out.map((x) => [x.p.id, x.need, x.free])).toEqual([['p1', 4, 3]]); // 10 on hand − 7 reserved = 3
   });
 });

@@ -6,7 +6,7 @@ import { must, sb } from '@/lib/supabase';
 import { useAuth, logActivity } from '@/lib/auth';
 import type { PurchaseOrder } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { movementColumns, qtyOf } from '@/domain/stock';
+import { adjustStock } from '@/data/mutations';
 import { errMsg } from '@/lib/utils';
 
 export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(): void; po: PurchaseOrder }) {
@@ -25,12 +25,8 @@ export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(
     let done = 0;
     try {
       for (const { l, n } of todo) {
-        // Read the product fresh so concurrent edits aren't overwritten
-        const fresh = must(await sb.from('products').select('qty_bv,qty_is,qty_sw').eq('id', l.product_id!).single()) as { qty_bv: number; qty_is: number; qty_sw: number };
-        const cur = qtyOf(fresh, po.company);
-        must(await sb.from('products').update({ [`qty_${po.company}`]: cur + n, updated_at: new Date().toISOString() }).eq('id', l.product_id!));
+        await adjustStock(l.product_id!, po.company, { delta: n }, 'in', { reference: po.po_no, notes: `PO receipt · ${po.supplier || ''}`.trim(), userId: profile?.id });
         must(await sb.from('purchase_order_lines').update({ qty_received: (l.qty_received || 0) + n }).eq('id', l.id!));
-        must(await sb.from('stock_movements').insert({ product_id: l.product_id, type: 'in', company: po.company, ...movementColumns(n), reference: po.po_no, notes: `PO receipt · ${po.supplier || ''}`.trim(), created_by: profile?.id ?? null }));
         l.qty_received = (l.qty_received || 0) + n; done++;
       }
       const all = lines.every((l) => (l.qty_received || 0) >= (l.qty_ordered || 0));

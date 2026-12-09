@@ -216,6 +216,53 @@ BEGIN
   RAISE NOTICE 'profile, request and notification checks passed';
 END $$;
 
+-- 013: stock changes add to what is stored (not what the app last saw), log the movement, and never half-happen
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  pid text := '10000000-0000-0000-0000-000000000020'; r text; n int; v text; moves int;
+BEGIN
+  SELECT count(*) INTO moves FROM stock_movements WHERE product_id = pid::uuid;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -5)$q$, pid)); ASSERT r = 'ok', 'manager takes 5 out: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -3)$q$, pid)); ASSERT r = 'ok', 'second change: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid::uuid; ASSERT n = 12, '20 - 5 - 3 = 12, got ' || n;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', NULL, 9, 'adjustment', 'Stock count', 'Counted')$q$, pid)); ASSERT r = 'ok', 'set count: ' || r;
+  SELECT notes INTO v FROM stock_movements WHERE product_id = pid::uuid AND type = 'adjustment'; ASSERT v = 'Counted · Set to 9 (was 12)', 'adjustment note, got ' || coalesce(v, 'null');
+  SELECT qty_change INTO n FROM stock_movements WHERE product_id = pid::uuid AND type = 'adjustment'; ASSERT n = -3, 'adjustment logs the real change, got ' || n;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.adjust_stock(%L, 'bv', -10)$q$, pid)); ASSERT r LIKE 'denied%%Only 9 in stock%%', 'cannot go below zero: ' || r;
+  r := pg_temp.as_user(viewer, format($q$SELECT public.adjust_stock(%L, 'bv', 1)$q$, pid)); ASSERT r LIKE 'denied%%', 'viewer cannot change stock: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.transfer_stock(%L, 'is', 'sw', 50)$q$, pid)); ASSERT r LIKE 'denied%%', 'transfer more than stock: ' || r;
+  SELECT qty_is || '/' || qty_sw INTO v FROM products WHERE id = pid::uuid; ASSERT v = '40/0', 'failed transfer changed nothing, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.transfer_stock(%L, 'is', 'sw', 10, 'T-1')$q$, pid)); ASSERT r = 'ok', 'transfer: ' || r;
+  SELECT qty_is || '/' || qty_sw INTO v FROM products WHERE id = pid::uuid; ASSERT v = '30/10', 'transfer moved 10, got ' || v;
+  SELECT count(*) - moves INTO n FROM stock_movements WHERE product_id = pid::uuid; ASSERT n = 5, 'one movement per change, got ' || n;
+  SELECT count(*) INTO n FROM stock_movements WHERE product_id = pid::uuid AND created_by = mgr::uuid; ASSERT n = 5, 'movements record who, got ' || n;
+  RAISE NOTICE 'atomic stock checks passed';
+END $$;
+
+-- 014: payments fill an invoice up to its total; paid when covered, unpaid again if a payment is removed
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  inv uuid; v text; r text; pay uuid;
+BEGIN
+  INSERT INTO invoices (inv_no, company, client, total, status) VALUES ('INV-T-PAY', 'bv', 'Client A', 1000, 'issued') RETURNING id INTO inv;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 10)$q$, inv)); ASSERT r LIKE 'denied%%', 'viewer cannot record a payment: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount, method) VALUES (%L, 400, 'Bank transfer')$q$, inv)); ASSERT r = 'ok', 'part payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'part paid stays unpaid, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 700)$q$, inv)); ASSERT r LIKE 'denied%%Only 600.00 is still owed%%', 'cannot overpay: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 600)$q$, inv)); ASSERT r = 'ok', 'rest paid: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'fully paid, got ' || v;
+  SELECT created_by::text INTO v FROM invoice_payments WHERE invoice_id = inv AND amount = 600; ASSERT v = mgr, 'records who';
+  SELECT id INTO pay FROM invoice_payments WHERE invoice_id = inv AND amount = 600;
+  r := pg_temp.as_user(mgr, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay));
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'manager delete has no effect';
+  r := pg_temp.as_user(admin, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay)); ASSERT r = 'ok', 'admin removes payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'unpaid again, got ' || v;
+  UPDATE invoices SET status = 'void' WHERE id = inv;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 1)$q$, inv)); ASSERT r LIKE 'denied%%void%%', 'no payment on a void invoice: ' || r;
+  DELETE FROM invoices WHERE id = inv;
+  RAISE NOTICE 'payment checks passed';
+END $$;
+
 -- 015: the public product sheet shows one product's catalogue facts and nothing private
 DO $$
 DECLARE pid uuid := '10000000-0000-0000-0000-000000000007'; j jsonb; n int;
