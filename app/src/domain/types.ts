@@ -31,6 +31,8 @@ export interface Product {
   specs?: Record<string, string> | null;
   show_price?: boolean | null;
   archived_at?: string | null;
+  /** Lead product of the card this product is shown on (database update 017); none = grouped automatically. */
+  card_id?: string | null;
   created_by?: string | null;
   created_at?: string;
   updated_at?: string | null;

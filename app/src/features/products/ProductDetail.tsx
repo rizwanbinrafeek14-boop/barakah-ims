@@ -8,7 +8,7 @@ import { useDocuments, useHeatNumbers, useInvalidate, useMovements, useProducts,
 import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { movementDelta, movementQty, qtyOf, reservedOf, totalQty } from '@/domain/stock';
+import { movementDelta, movementQty, qtyOf, reservedOf, stockElsewhere, storeStock, totalQty } from '@/domain/stock';
 import { formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
@@ -45,6 +45,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
     try { await navigator.clipboard.writeText(url); toast.success('Product link copied', { description: 'Send it to the customer; they can open it without signing in.' }); } catch { /* the opened tab has the link */ }
   };
   const threshold = settings?.lowStockThreshold ?? 10;
+  const elsewhere = (co: (typeof COMPANIES)[number]) => stockElsewhere(storeStock([p]).per, co);
 
   const askDelete = async () => {
     try { setBlocker(await deleteBlocker(p)); setConfirm(true); } catch (e) { toast.error('Could not check the product', { description: errMsg(e) }); }
@@ -91,6 +92,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
                 <p className="truncate text-[11px] font-semibold text-muted">{COMPANY_NAMES[co]}</p>
                 <p className="text-xl font-semibold text-ink tabular">{qtyOf(p, co)}</p>
                 {reservedOf(reserved, p.id, co) > 0 && <p className="text-[11px] text-muted tabular"><span className="font-semibold text-warn">{reservedOf(reserved, p.id, co)} reserved</span> · {qtyOf(p, co) - reservedOf(reserved, p.id, co)} available</p>}
+                {elsewhere(co) && <p className="text-[11px] text-muted">None here · {elsewhere(co)!.qty} at {COMPANY_NAMES[elsewhere(co)!.co]}</p>}
               </div>
             ))}
           </div>

@@ -31,6 +31,7 @@ import sql013 from '../../../supabase/migrations/013_atomic_stock.sql?raw';
 import sql014 from '../../../supabase/migrations/014_invoice_payments.sql?raw';
 import sql015 from '../../../supabase/migrations/015_product_sheet.sql?raw';
 import sql016 from '../../../supabase/migrations/016_heat_numbers.sql?raw';
+import sql017 from '../../../supabase/migrations/017_product_cards.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -290,6 +291,8 @@ const MIGRATIONS = [
     check: async () => (await sb.rpc('product_sheet', { p_id: '00000000-0000-0000-0000-000000000000' })).error?.code !== 'PGRST202' },
   { id: '016', title: 'Heat numbers & MTC', why: 'Record the heat (batch) number and attach the mill test certificate when goods are received (PO receipt or Stock in), and print the heat number on delivery notes and quotations.', sql: sql016,
     check: async () => !(await sb.from('stock_movements').select('id, heat_no, mtc_doc_id').limit(1)).error },
+  { id: '017', title: 'Product cards', why: 'Put similar products (other brands or sizes of the same item) on one card in the shop and the products page, picked by searching in the product editor. Until it is run, cards are grouped automatically.', sql: sql017,
+    check: async () => !(await sb.from('products').select('id, card_id').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

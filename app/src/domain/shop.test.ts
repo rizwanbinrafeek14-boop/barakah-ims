@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, facetCounts, familyOf, groupFamilies, groupProducts, sizeBuckets, sizeRank, type ShopFilter } from './shop';
+import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, sizeBuckets, sizeRank, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -59,5 +59,29 @@ describe('shop grouping', () => {
       ['BRASS BALL VALVE PN40 1"', ['h1']],
       ['BRASS BALL VALVE 2"', ['k2']],
     ]);
+  });
+});
+
+describe('product cards', () => {
+  it('puts products an admin linked on one card, titled after the lead', () => {
+    const gs = groupProducts([
+      p('lead', { name: 'BMI 45° Elbow 1"', sub_type: '45° Elbow', category: 'Fittings', brand: 'BMI', card_id: 'lead' }),
+      p('g', { name: 'GMI Street Elbow 1"', sub_type: 'Street Elbow', category: 'Fittings', brand: 'GMI', card_id: 'lead' }),
+      p('x', { name: 'GMI Street Elbow 2"', sub_type: 'Street Elbow', category: 'Fittings', brand: 'GMI' }),
+    ]);
+    expect(gs).toHaveLength(2);
+    const card = gs.find((g) => g.key === 'card:lead')!;
+    expect(card.title).toBe('45° Elbow');
+    expect(card.variants.map((v) => v.id).sort()).toEqual(['g', 'lead']);
+    expect(card.brands).toEqual(['BMI', 'GMI']);
+  });
+
+  it('slides each variant\'s gallery images once, else its main photo', () => {
+    const vs = [p('a', { name: 'A', brand: 'BMI', size: '1"', photo_url: 'a0' }), p('b', { name: 'B', photo_url: 'b0' }), p('c', { name: 'C' })];
+    const imgs = [{ product_id: 'a', file_url: 'a1', kind: 'gallery' as const }, { product_id: 'a', file_url: 'a2', kind: 'gallery' as const },
+      { product_id: 'a', file_url: 'd1', kind: 'drawing' as const }, { product_id: 'b', file_url: 'a1', kind: 'gallery' as const }];
+    expect(cardSlides(vs, galleryByProduct(imgs))).toEqual([{ url: 'a1', label: 'BMI · 1"' }, { url: 'a2', label: 'BMI · 1"' }]);
+    expect(cardSlides(vs).map((s) => s.url)).toEqual(['a0', 'b0']);
+    expect(cardSlides([vs[0]])).toEqual([{ url: 'a0', label: undefined }]);
   });
 });
