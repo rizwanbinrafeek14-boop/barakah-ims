@@ -171,6 +171,15 @@ export async function setCard(self: string, lead: string, picks: string[], dropp
   must(await sb.from('products').update({ card_id: picks.length ? lead : null }).in('id', [self, ...picks]));
 }
 
+/**
+ * A card's products from the variants window (017): `members` point at `lead`; each removed product gets a card of
+ * its own, so automatic grouping (same family) doesn't put it straight back.
+ */
+export async function setCardMembers(lead: string, members: string[], removed: string[]) {
+  if (members.length) must(await sb.from('products').update({ card_id: lead }).in('id', members));
+  for (const id of removed) must(await sb.from('products').update({ card_id: id }).eq('id', id));
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
   const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));
