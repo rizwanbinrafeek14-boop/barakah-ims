@@ -46,10 +46,16 @@ export interface StockMovement {
   company: CompanyCode;
   reference: string | null;
   notes: string | null;
+  /** Database update 016: heat (batch) number and mill test certificate of a receipt. */
+  heat_no?: string | null;
+  mtc_doc_id?: string | null;
   created_by: string | null;
   created_at: string;
   profiles?: { full_name: string | null } | null;
 }
+
+/** A receipt with a heat number, for picking it on delivery notes and quotations. */
+export type HeatReceipt = Pick<StockMovement, 'id' | 'product_id' | 'company' | 'qty' | 'created_at'> & { heat_no: string; mtc_doc_id: string | null };
 
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'rejected' | 'cancelled';
 export interface QuotationLine {

@@ -276,6 +276,27 @@ await flow('bulk edit opens with the selected products', async ({ page, db }) =>
   await page.getByText('2 selected').waitFor();
 });
 
+await flow('PO receipt records heat number + MTC; delivery note prints it', async ({ page, writes, db }) => {
+  const po = db.purchase_orders[0]; const pid = po.purchase_order_lines[0].product_id;
+  await page.goto(BASE + '/purchase-orders');
+  await page.getByRole('button', { name: 'Receive' }).first().click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Heat no.').first().fill('H-4471');
+  await dlg.getByLabel('MTC file').first().setInputFiles({ name: 'mtc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await dlg.getByRole('button', { name: 'Confirm receipt' }).click();
+  await page.getByText(/fully received/).waitFor();
+  const doc = w(writes, 'product_documents', 'POST')[0].body;
+  assert.equal(doc.type, 'mtc'); assert.equal(doc.product_id, pid); assert.match(doc.name, /^MTC H-4471/);
+  const mv = db.stock_movements.find((m) => m.heat_no === 'H-4471');
+  assert.ok(mv, 'receipt has the heat number'); assert.equal(mv.product_id, pid); assert.ok(mv.mtc_doc_id, 'MTC linked');
+  const q = db.quotations.find((x) => x.company === po.company);
+  q.quotation_lines = [{ id: 'ql1', product_id: pid, qty: 2, unit: 'PCS', unit_price: 10, sort_order: 0 }];
+  await page.goto(BASE + `/quotations/${q.id}/delivery-note`);
+  await page.getByText('DELIVERY NOTE').waitFor();
+  assert.equal(await page.getByLabel('Heat no.').inputValue(), 'H-4471', 'newest heat preselected');
+  await page.getByText('Mill test certificates: heat H-4471 (attached).').waitFor();
+});
+
 await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
   await page.getByText('2 labels').waitFor();

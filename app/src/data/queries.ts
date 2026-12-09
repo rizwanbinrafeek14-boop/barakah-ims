@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, Enquiry, Rfq, Invoice, InvoicePayment, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Enquiry, HeatReceipt, Rfq, Invoice, InvoicePayment, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
@@ -206,6 +206,18 @@ export function useActivity(limit: number) {
 export function useInvalidate() {
   const qc = useQueryClient();
   return (...keys: (readonly string[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}
+
+/** Receipts with heat numbers for these products, newest first (database update 016; NotSetUpError before). */
+export function useHeatNumbers(productIds: string[]) {
+  const ids = [...new Set(productIds)].sort();
+  return useQuery({
+    queryKey: ['heat_numbers', ids.join(',')],
+    queryFn: () => optional('stock_movements.heat_no', async () => ids.length ? must(await sb.from('stock_movements')
+      .select('id, product_id, company, qty, created_at, heat_no, mtc_doc_id')
+      .in('product_id', ids).not('heat_no', 'is', null).order('created_at', { ascending: false })) as HeatReceipt[] : []),
+    retry: false,
+  });
 }
 
 /** Payments against tax invoices (database update 014); NotSetUpError before it is run. */

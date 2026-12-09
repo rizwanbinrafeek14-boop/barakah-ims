@@ -142,6 +142,26 @@ export async function adjustStock(productId: string, company: CompanyCode, chang
   return next;
 }
 
+/**
+ * Goods received: adds stock in one step and records the heat number and the mill test certificate (uploaded
+ * into the product's documents as an MTC) on the receipt (database update 016).
+ */
+export async function receiveStock(productId: string, company: CompanyCode, qty: number, meta: StockMeta & { heatNo?: string; mtcFile?: File | null }) {
+  const heat = meta.heatNo?.trim() || null;
+  let mtc: string | null = null;
+  if (meta.mtcFile) {
+    const f = meta.mtcFile;
+    const file_url = await uploadPublic('product-docs', `docs/${productId}/${Date.now()}_${safeName(f.name)}`, f);
+    const doc = must(await sb.from('product_documents').insert({ product_id: productId, name: heat ? `MTC ${heat} · ${f.name}` : f.name, type: 'mtc', file_url, file_size: f.size, uploaded_by: meta.userId ?? null }).select('id').single()) as { id: string };
+    mtc = doc.id;
+  }
+  const res = await sb.rpc('receive_stock', { p_product: productId, p_company: company, p_qty: qty, p_reference: meta.reference || null, p_notes: meta.notes || null, p_heat_no: heat, p_mtc_doc: mtc });
+  if (!missingFn(res.error)) return must(res) as string;
+  if (heat) throw new Error('Heat numbers need database update 016 (Settings → Database setup).');
+  await adjustStock(productId, company, { delta: qty }, 'in', meta);
+  return null;
+}
+
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
 export async function setStock(p: Product, next: Record<CompanyCode, number>, meta: { notes?: string; reference?: string; userId?: string | null }) {
   const changed = COMPANIES.filter((co) => (next[co] ?? 0) !== qtyOf(p, co));

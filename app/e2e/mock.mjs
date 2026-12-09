@@ -81,6 +81,7 @@ export async function installMock(page, db, opts = {}) {
       if (op === 'gte') return String(r[k]) >= val;
       if (op === 'lte') return String(r[k]) <= val;
       if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
+      if (op === 'not' && val === 'is.null') return r[k] != null;
       if (op === 'not' && val.startsWith('in.')) return !val.slice(3).replace(/^\(|\)$/g, '').split(',').map((x) => x.replace(/"/g, '')).includes(String(r[k]));
       if (op === 'is') return val === 'null' ? r[k] == null : true;
       return true;
@@ -139,6 +140,12 @@ export async function installMock(page, db, opts = {}) {
     };
     try {
       if (fn.startsWith('adjust_stock')) return route.fulfill({ json: adjust(b.p_company, b.p_delta, b.p_set, b.p_type, b.p_notes) });
+      if (fn.startsWith('receive_stock')) { // migration 016: add + log with heat number and MTC
+        if (!(b.p_qty > 0)) throw new Error('Quantity must be more than 0');
+        adjust(b.p_company, b.p_qty, null, 'in', b.p_notes);
+        const m = db.stock_movements.at(-1); m.heat_no = b.p_heat_no?.trim() || null; m.mtc_doc_id = b.p_mtc_doc || null;
+        return route.fulfill({ json: m.id });
+      }
       if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
     } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
     if (fn.startsWith('product_sheet')) { // same whitelist as migration 015

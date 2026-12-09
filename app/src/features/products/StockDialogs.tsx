@@ -3,7 +3,7 @@ import { toast } from 'sonner';
 import { ArrowRight } from 'lucide-react';
 import { Button, Dialog, Field, Input, Select, Textarea, Segmented } from '@/components/ui';
 import { useInvalidate, useProducts, qk } from '@/data/queries';
-import { recordMovement, setStock, transferStock } from '@/data/mutations';
+import { receiveStock, recordMovement, setStock, transferStock } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { qtyOf } from '@/domain/stock';
@@ -155,8 +155,10 @@ export function MovementDialog({ open, onClose, productId }: { open: boolean; on
   const [qty, setQty] = useState('');
   const [ref, setRef] = useState('');
   const [notes, setNotes] = useState('');
+  const [heat, setHeat] = useState('');
+  const [mtc, setMtc] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) { setPid(productId || ''); setQty(''); setRef(''); setNotes(''); setType('in'); setCo(perms.companies[0] || 'bv'); } }, [open, productId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setPid(productId || ''); setQty(''); setRef(''); setNotes(''); setHeat(''); setMtc(null); setType('in'); setCo(perms.companies[0] || 'bv'); } }, [open, productId]); // eslint-disable-line react-hooks/exhaustive-deps
   const p = products.find((x) => x.id === pid);
   const submit = async () => {
     if (!p) { toast.error('Choose a product'); return; }
@@ -164,8 +166,9 @@ export function MovementDialog({ open, onClose, productId }: { open: boolean; on
     if (Number.isNaN(n) || n < 0 || (type !== 'adjustment' && n === 0)) { toast.error('Enter a valid quantity'); return; }
     setSaving(true);
     try {
-      await recordMovement(p, type, co, n, { reference: ref, notes, userId: profile?.id });
-      await invalidate(qk.products, qk.movements);
+      if (type === 'in' && (heat.trim() || mtc)) await receiveStock(p.id, co, n, { reference: ref, notes, userId: profile?.id, heatNo: heat, mtcFile: mtc });
+      else await recordMovement(p, type, co, n, { reference: ref, notes, userId: profile?.id });
+      await invalidate(qk.products, qk.movements, qk.documents, ['heat_numbers']);
       toast.success('Movement recorded');
       onClose();
     } catch (e) { toast.error('Could not record movement', { description: errMsg(e) }); } finally { setSaving(false); }
@@ -182,6 +185,10 @@ export function MovementDialog({ open, onClose, productId }: { open: boolean; on
           <Field label={type === 'adjustment' ? 'New quantity' : 'Quantity'} required><Input type="number" min="0" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
           <Field label="Reference"><Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="DN / invoice no." /></Field>
           <Field label="Notes"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+          {type === 'in' && <>
+            <Field label="Heat / batch no." hint="From the mill certificate"><Input value={heat} onChange={(e) => setHeat(e.target.value)} className="font-mono" /></Field>
+            <Field label="Mill test certificate (MTC)"><Input type="file" accept="application/pdf,image/*" onChange={(e) => setMtc(e.target.files?.[0] || null)} /></Field>
+          </>}
         </div>
       </div>
     </Dialog>

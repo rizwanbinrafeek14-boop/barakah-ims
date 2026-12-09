@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, T
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
-import { useDocuments, useInvalidate, useMovements, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
+import { useDocuments, useHeatNumbers, useInvalidate, useMovements, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
 import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
@@ -30,6 +30,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const p = products.find((x) => x.id === id);
   const recent = useMemo(() => movements.filter((m) => m.product_id === id).slice(0, 8), [movements, id]);
   const pdocs = docs.filter((d) => d.product_id === id);
+  const heats = useHeatNumbers([id]).data || [];
   const sup = useSuppliers(perms.isAdmin);
   const sp = useSupplierProducts(perms.isAdmin);
   const sources = useMemo(() => (sp.data || []).filter((x) => x.product_id === id)
@@ -115,6 +116,24 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
         </section>
       )}
 
+      {heats.length > 0 && (
+        <section className="mt-6">
+          <h4 className="mb-2 text-sm font-semibold text-ink">Heat numbers received</h4>
+          <div className="divide-y divide-line rounded-xl border border-line text-sm">
+            {heats.map((h) => {
+              const doc = docs.find((d) => d.id === h.mtc_doc_id);
+              return (
+                <div key={h.id} className="flex items-center gap-3 px-3 py-2">
+                  <span className="font-mono font-semibold text-ink">{h.heat_no}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-muted">{h.qty} in · {COMPANY_NAMES[h.company]} · {fmtDate(h.created_at)}</span>
+                  {doc ? <a href={doc.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-gold-ink hover:underline"><FileText className="size-3.5" />MTC</a> : <span className="text-xs text-muted">no MTC</span>}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {pdocs.length > 0 && (
         <section className="mt-6">
           <h4 className="mb-2 text-sm font-semibold text-ink">Documents</h4>
@@ -137,7 +156,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
               return (
                 <div key={m.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <span className={`grid size-7 place-items-center rounded-lg ${d >= 0 ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad'}`}>{d >= 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span>
-                  <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink capitalize">{m.type} · {COMPANY_NAMES[m.company] || m.company}</span><span className="block truncate text-xs text-muted">{m.reference || m.notes || '—'}</span></span>
+                  <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink capitalize">{m.type} · {COMPANY_NAMES[m.company] || m.company}</span><span className="block truncate text-xs text-muted">{m.reference || m.notes || '—'}{m.heat_no && <> · heat <span className="font-mono">{m.heat_no}</span></>}</span></span>
                   <span className={`font-semibold tabular ${d >= 0 ? 'text-ok' : 'text-bad'}`}>{d >= 0 ? '+' : '−'}{movementQty(m)}</span>
                   <span className="hidden w-20 text-end text-xs text-muted sm:block" title={fmtDate(m.created_at)}>{relTime(m.created_at)}</span>
                 </div>
