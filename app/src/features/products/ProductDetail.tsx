@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
 import { useDocuments, useInvalidate, useMovements, useProducts, useSettings, useSupplierProducts, useSuppliers, qk } from '@/data/queries';
-import { deleteProduct } from '@/data/mutations';
+import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { movementDelta, movementQty, qtyOf, totalQty } from '@/domain/stock';
@@ -24,6 +24,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   const invalidate = useInvalidate();
   const nav = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [blocker, setBlocker] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const p = products.find((x) => x.id === id);
   const recent = useMemo(() => movements.filter((m) => m.product_id === id).slice(0, 8), [movements, id]);
@@ -37,21 +38,24 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
   if (!p) return null;
   const threshold = settings?.lowStockThreshold ?? 10;
 
+  const askDelete = async () => {
+    try { setBlocker(await deleteBlocker(p)); setConfirm(true); } catch (e) { toast.error('Could not check the product', { description: errMsg(e) }); }
+  };
   const doDelete = async () => {
     setDeleting(true);
     try {
-      await deleteProduct(p);
+      if (blocker) await setArchived(p, true); else await deleteProduct(p);
       await invalidate(qk.products, qk.movements, qk.documents, qk.quotations);
-      toast.success('Product deleted', { description: p.name });
+      toast.success(blocker ? 'Product archived' : 'Product deleted', { description: p.name });
       setConfirm(false); onClose();
-    } catch (e) { toast.error('Delete failed', { description: errMsg(e) }); } finally { setDeleting(false); }
+    } catch (e) { toast.error(blocker ? 'Archive failed' : 'Delete failed', { description: errMsg(e) }); } finally { setDeleting(false); }
   };
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()} size="lg" title={p.name}
       description={<span className="font-mono">{p.code || 'No code'}</span>}
       footer={perms.canEdit ? <>
-        {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => setConfirm(true)}><Trash2 />Delete</Button>}
+        {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => void askDelete()}><Trash2 />Delete</Button>}
         <Button variant="ghost" onClick={() => { onClose(); nav(`/labels?ids=${p.id}`); }}><QrCode />Label</Button>
         <Button onClick={() => openDialog({ kind: 'transfer', productId: p.id })}><Repeat />Transfer</Button>
         <Button onClick={() => openDialog({ kind: 'stock-update', id: p.id })}><Boxes />Update stock</Button>
@@ -134,8 +138,11 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
         )}
       </section>
 
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={deleting} onConfirm={doDelete} title="Delete this product?"
-        message={<>“{p.name}” and its stock history will be removed. Quotations that include it keep the line as text. This can't be undone.</>} />
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={deleting} onConfirm={doDelete}
+        title={blocker ? 'Archive this product instead?' : 'Delete this product?'} confirmLabel={blocker ? 'Archive' : 'Delete'}
+        message={blocker
+          ? <>“{p.name}” can't be deleted because {blocker}: its history stays in the reports. Archiving hides it from lists and pickers; you can restore it from Products → Archived.</>
+          : <>“{p.name}” has no stock movements or quotations, so it is removed completely. This can't be undone.</>} />
     </Dialog>
   );
 }

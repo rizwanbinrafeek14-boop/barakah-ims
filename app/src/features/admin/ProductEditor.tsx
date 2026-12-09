@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Check, ImageOff, ImageUp, Images, Pencil, Replace, X } from 'lucide-react';
 import { Button, Card, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Select, Skeleton } from '@/components/ui';
@@ -22,7 +23,9 @@ const uniq = (xs: (string | null)[]) => [...new Set(xs.map((x) => x?.trim()).fil
 export default function ProductEditor() {
   const { data: products = [], isLoading } = useProducts();
   const [find, setFind] = useState<FindQuery>(EMPTY_FIND);
-  const [sel, setSel] = useState<Set<string>>(new Set());
+  // Products → Select and Shop → Edit open this page with their products already picked
+  const picked = (useLocation().state as { ids?: string[] } | null)?.ids;
+  const [sel, setSel] = useState<Set<string>>(() => new Set(picked));
   const [shown, setShown] = useState(PAGE);
   const [edit, setEdit] = useState(false);
   const [rename, setRename] = useState(false);
@@ -46,7 +49,7 @@ export default function ProductEditor() {
 
   return (
     <>
-      <PageHeader title="Product editor" subtitle="Tap products to select them, then change cover image, category and more in one go."
+      <PageHeader title="Bulk edit" subtitle="Tap products to select them, then change cover image, category and more in one go."
         actions={<Button onClick={() => setRename(true)}><Replace />Rename everywhere</Button>} />
       <FindBar products={products} value={find} onSearch={(q) => { setFind(q); setShown(PAGE); }} />
 
