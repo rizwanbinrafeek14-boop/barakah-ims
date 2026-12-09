@@ -238,3 +238,20 @@ BEGIN
   SELECT count(*) INTO n FROM stock_movements WHERE product_id = pid::uuid AND created_by = mgr::uuid; ASSERT n = 5, 'movements record who, got ' || n;
   RAISE NOTICE 'atomic stock checks passed';
 END $$;
+
+-- 016: a receipt adds stock and keeps its heat number and MTC
+DO $$
+DECLARE mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  pid text := '10000000-0000-0000-0000-000000000030'; doc uuid; r text; n int; v text;
+BEGIN
+  INSERT INTO product_documents (product_id, name, type, file_url) VALUES (pid::uuid, 'MTC H-4471', 'mtc', 'https://x/m.pdf') RETURNING id INTO doc;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_stock(%L, 'bv', 12, 'PO-1', 'PO receipt', ' H-4471 ', %L)$q$, pid, doc)); ASSERT r = 'ok', 'receive: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid::uuid; ASSERT n = 42, '30 + 12 = 42, got ' || n;
+  SELECT heat_no || '|' || mtc_doc_id::text || '|' || qty_change INTO v FROM stock_movements WHERE product_id = pid::uuid AND reference = 'PO-1';
+  ASSERT v = 'H-4471|' || doc || '|12', 'heat number, MTC and quantity kept, got ' || coalesce(v, 'null');
+  r := pg_temp.as_user(viewer, format($q$SELECT public.receive_stock(%L, 'bv', 1)$q$, pid)); ASSERT r LIKE 'denied%%', 'viewer cannot receive: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_stock(%L, 'bv', 0)$q$, pid)); ASSERT r LIKE 'denied%%more than 0%%', 'zero refused: ' || r;
+  DELETE FROM product_documents WHERE id = doc;
+  SELECT count(*) INTO n FROM stock_movements WHERE product_id = pid::uuid AND reference = 'PO-1' AND mtc_doc_id IS NULL; ASSERT n = 1, 'deleting the MTC keeps the receipt';
+  RAISE NOTICE 'heat number checks passed';
+END $$;

@@ -4,6 +4,7 @@ import { useCustomers, useProducts, useProfiles, useQuotations, useSettings } fr
 import { lineTotal, totals } from '@/domain/money';
 import { amountInWords, parseTerms, splitContact } from '@/domain/quotePrint';
 import { NotFound, PrintFooter, PrintLayout } from './PrintLayout';
+import { HeatPick, useHeatPicks } from './HeatPick';
 
 const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dmy = (d: string) => { const [y, m, day] = d.slice(0, 10).split('-'); return `${day}-${m}-${y}`; };
@@ -18,11 +19,12 @@ export default function QuotationPrint() {
   const { data: customers = [] } = useCustomers();
   const { data: profiles = [] } = useProfiles();
   const q = quotations?.find((x) => x.id === id);
+  const lines = [...(q?.quotation_lines || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const heat = useHeatPicks(lines, q?.company || 'bv', false); // optional on quotations: pick on screen to print it
   if (isLoading) return null;
   if (!q) return <NotFound what="Quotation" />;
 
   const vatRate = settings?.vatRate ?? 15;
-  const lines = [...(q.quotation_lines || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const t = totals(lines, vatRate);
   const product = (pid: string | null) => (pid ? products.find((p) => p.id === pid) : undefined);
   const cust = customers.find((c) => c.id === q.customer_id);
@@ -74,7 +76,8 @@ export default function QuotationPrint() {
                   <tr key={l.id || i} className="break-inside-avoid">
                     <td className={`${cell} text-center`}>{i + 1}</td>
                     <td className={`${cell} text-center font-mono text-[9.5px]`}>{p?.code || 'GNRL'}</td>
-                    <td className={`${cell} uppercase`}>{l.custom_desc || p?.name || 'Item'}</td>
+                    <td className={`${cell} uppercase`}>{l.custom_desc || p?.name || 'Item'}
+                      {heat.optionsFor(l.product_id).length > 0 && <span className="ms-1 inline-flex items-center gap-1 normal-case">{heat.pick[i] && <span className="hidden print:inline">· Heat no.</span>}<HeatPick options={heat.optionsFor(l.product_id)} value={heat.pick[i] || ''} onChange={(v) => heat.set(i, v)} /></span>}</td>
                     <td className={`${cell} text-center uppercase`}>{l.unit || 'PCS'}</td>
                     <td className={`${cell} text-center tabular-nums`}>{l.qty}</td>
                     <td className={`${cell} text-end tabular-nums`}>{money(Number(l.unit_price) || 0)}</td>
