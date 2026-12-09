@@ -51,6 +51,7 @@ const Invoices = lazy(() => import('@/features/invoices/Invoices'));
 const InvoicePrint = lazy(() => import('@/features/print/InvoicePrint'));
 const CataloguePrint = lazy(() => import('@/features/print/CataloguePrint'));
 const StatementPrint = lazy(() => import('@/features/print/StatementPrint'));
+const ProductSheet = lazy(() => import('@/features/sheet/ProductSheet'));
 const ProductEditorPage = lazy(() => import('@/features/products/ProductEditorPage'));
 
 const qc = new QueryClient({
@@ -156,7 +157,11 @@ export function App() {
     <QueryClientProvider client={qc}>
       <AuthProvider>
         <BrowserRouter>
-          <Gate />
+          <Routes>
+            {/* Public: the product sheet customers open from a shared link, no sign-in */}
+            <Route path="sheet/:id" element={<Suspense fallback={null}><ProductSheet /></Suspense>} />
+            <Route path="*" element={<Gate />} />
+          </Routes>
         </BrowserRouter>
         <Toaster position="top-right" richColors closeButton toastOptions={{ style: { fontFamily: 'var(--font-sans)' } }} />
       </AuthProvider>

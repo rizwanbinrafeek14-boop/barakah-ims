@@ -29,6 +29,7 @@ import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
 import sql012 from '../../../supabase/migrations/012_product_details.sql?raw';
 import sql013 from '../../../supabase/migrations/013_atomic_stock.sql?raw';
 import sql014 from '../../../supabase/migrations/014_invoice_payments.sql?raw';
+import sql015 from '../../../supabase/migrations/015_product_sheet.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -284,6 +285,8 @@ const MIGRATIONS = [
     check: async () => (await sb.rpc('adjust_stock', { p_product: '00000000-0000-0000-0000-000000000000', p_company: 'bv', p_delta: 0 })).error?.code !== 'PGRST202' },
   { id: '014', title: 'Customer payments', why: 'Record payments against tax invoices (part payments too), due dates, overdue amounts per customer and printable statements. An invoice is marked paid once its payments reach the total.', sql: sql014,
     check: async () => !(await sb.from('invoice_payments').select('id').limit(1)).error && !(await sb.from('invoices').select('id, due_date').limit(1)).error },
+  { id: '015', title: 'Shareable product page', why: 'Share → a link customers open without signing in: specs, photos, drawings, datasheets and certificates. Never stock numbers, suppliers, purchase prices or mill certificates; the price only when “show price” is on. Run 012 first.', sql: sql015,
+    check: async () => (await sb.rpc('product_sheet', { p_id: '00000000-0000-0000-0000-000000000000' })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

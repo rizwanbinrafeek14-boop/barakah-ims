@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck, QrCode } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, FileText, Pencil, Repeat, Trash2, Boxes, Truck, QrCode, Share2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Button, ConfirmDialog, Dialog } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
@@ -37,6 +37,12 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
     .sort((a, b) => (a.last_price ?? Infinity) - (b.last_price ?? Infinity)), [sp.data, sup.data, id]);
 
   if (!p) return null;
+  /** Public product sheet for customers (database update 015); the link is copied and opened. */
+  const share = async () => {
+    const url = `${location.origin}/sheet/${p.id}?co=${perms.companies[0] || 'bv'}`;
+    window.open(url, '_blank', 'noopener');
+    try { await navigator.clipboard.writeText(url); toast.success('Product link copied', { description: 'Send it to the customer; they can open it without signing in.' }); } catch { /* the opened tab has the link */ }
+  };
   const threshold = settings?.lowStockThreshold ?? 10;
 
   const askDelete = async () => {
@@ -58,6 +64,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
       footer={perms.canEdit ? <>
         {perms.isAdmin && <Button variant="ghost" className="me-auto text-bad" onClick={() => void askDelete()}><Trash2 />Delete</Button>}
         <Button variant="ghost" onClick={() => { onClose(); nav(`/labels?ids=${p.id}`); }}><QrCode />Label</Button>
+        {!p.archived_at && <Button variant="ghost" onClick={() => void share()}><Share2 />Share</Button>}
         <Button onClick={() => openDialog({ kind: 'transfer', productId: p.id })}><Repeat />Transfer</Button>
         <Button onClick={() => openDialog({ kind: 'stock-update', id: p.id })}><Boxes />Update stock</Button>
         <Button variant="primary" onClick={() => openDialog({ kind: 'product-form', id: p.id })}><Pencil />Edit</Button>
