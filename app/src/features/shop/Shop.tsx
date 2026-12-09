@@ -5,11 +5,11 @@ import { Check, ClipboardPlus, LayoutGrid, Package, Pencil, Plus, ShoppingCart, 
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
 import { qk, useGalleryImages, useInvalidate, useProducts } from '@/data/queries';
-import { setCardMembers } from '@/data/mutations';
+import { makeCard, setCardMembers } from '@/data/mutations';
 import { ProductSearchList } from '@/features/products/SimilarProducts';
 import { MakeCardDialog } from './MakeCardDialog';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
-import { cardSlides, facetCounts, galleryByProduct, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
+import { cardSlides, facetCounts, galleryByProduct, groupKey, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
 import { CardSlides, StockSummary } from '@/components/ProductCardParts';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, matchesFind } from '@/domain/find';
@@ -83,6 +83,16 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
       setOpen(members.length ? { key: `card:${lead}`, g } : null);
       return true;
     } catch (e) { toast.error('Could not change this card', { description: errMsg(e) }); return false; }
+  };
+  /** New sub-category name for every product on the card; a linked card keeps its key. */
+  const renameCard = async (g: ShopGroup, name: string) => {
+    try {
+      await makeCard(name, g.variants.map((v) => v.id), false);
+      await invalidate(qk.products);
+      setOpen({ key: g.key.startsWith('card:') ? g.key : groupKey({ ...g.variants[0], sub_type: name, card_id: null }).key, g });
+      toast.success(`Renamed to “${name}”`);
+      return true;
+    } catch (e) { toast.error('Could not rename this card', { description: errMsg(e) }); return false; }
   };
   const galleryQ = useGalleryImages();
   const gallery = useMemo(() => galleryByProduct(galleryQ.data), [galleryQ.data]);
@@ -166,7 +176,8 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
       {making && <MakeCardDialog onClose={() => setMaking(false)} onMade={(key) => { setMaking(false); setOpen({ key, g: { key, title: '', category: '', variants: [], brands: [], materials: [], photo: null, minPrice: null, newest: '' } }); }} />}
       {openG && <VariantsDialog g={openG} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
         onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin}
-        onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined} cardsReady={cardsReady} />}
+        onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined}
+        onRename={manage && isAdmin ? (name) => renameCard(openG, name) : undefined} cardsReady={cardsReady} />}
     </>
   );
 }
@@ -233,10 +244,12 @@ export function GroupCard({ g, inCart, onOpen, onAdd, manage, slides }: { g: Sho
   );
 }
 
-function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEditCard, cardsReady }: {
+function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEditCard, cardsReady, onRename }: {
   g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void; onAddVariant?(preset: Partial<Product>): void; admin?: boolean;
-  onEditCard?(add: string[], remove: string[]): Promise<boolean>; cardsReady?: boolean;
+  onEditCard?(add: string[], remove: string[]): Promise<boolean>; cardsReady?: boolean; onRename?(name: string): Promise<boolean>;
 }) {
+  const [name, setName] = useState<string | null>(null); // the new sub-category name while renaming
+  const rename = async () => { const n = name?.trim(); if (n && n !== g.title && !(await onRename!(n))) return; setName(null); };
   const { data: products = [] } = useProducts();
   const [adding, setAdding] = useState(false);
   const [co, setCo] = useState<'' | CompanyCode>('');
@@ -258,7 +271,14 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
   ) : null;
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" title={g.title} description={`${g.category} · ${g.variants.length} variants`}
+    <Dialog open onOpenChange={(o) => !o && onClose()} size="xl" description={`${g.category} · ${g.variants.length} variants`}
+      title={name != null ? (
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
+          <Input aria-label="Sub-category name" value={name} onChange={(e) => setName(e.target.value)} autoFocus className="h-9 max-w-md" />
+          <Button size="sm" type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
+          <Button size="sm" type="button" variant="ghost" onClick={() => setName(null)}>Cancel</Button>
+        </form>
+      ) : <span className="inline-flex items-center gap-1.5">{g.title}{onRename && <Button size="icon-sm" variant="ghost" title="Rename sub-category" aria-label="Rename sub-category" onClick={() => setName(g.title)}><Pencil /></Button>}</span>}
       footer={<>
         {admin && <Button className="me-auto" onClick={() => nav('/product-editor', { state: { ids: rows.map((v) => v.id) } })} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
         {onEditCard && <Button onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? <X /> : <Plus />}{adding ? 'Done adding' : 'Add products'}</Button>}

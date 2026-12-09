@@ -102,6 +102,7 @@ await flow('admin adds and removes products on a card from its variants window',
   const dlg = page.getByRole('dialog', { name: '45° Elbow' });
   await dlg.getByRole('button', { name: 'Add products' }).click();
   await dlg.getByLabel('Search similar products').fill('zeta tee');
+  await dlg.getByRole('button', { name: new RegExp(c.name) }).getByText('Card: Tee').waitFor(); // its current sub-category
   await dlg.getByRole('button', { name: new RegExp(c.name) }).click();
   await page.getByText(`${c.name} added to this card`).waitFor();
   await dlg.getByRole('button', { name: `Remove ${c.name} from this card` }).waitFor();
@@ -111,6 +112,12 @@ await flow('admin adds and removes products on a card from its variants window',
   assert.equal(b.card_id, b.id, 'its own card, so it is not grouped back');
   assert.equal(await dlg.getByText(b.name, { exact: true }).count(), 0, 'gone from the window');
   assert.equal(a.card_id, c.card_id);
+  await dlg.getByRole('button', { name: 'Rename sub-category' }).click();
+  await page.getByLabel('Sub-category name').fill('ZETA Elbows'); // the window's title is the field now
+  await page.getByLabel('Sub-category name').press('Enter');
+  await page.getByText('Renamed to “ZETA Elbows”').waitFor();
+  await page.getByRole('dialog', { name: 'ZETA Elbows' }).waitFor();
+  assert.equal(a.sub_type, 'ZETA Elbows'); assert.equal(c.sub_type, 'ZETA Elbows'); assert.equal(b.sub_type, '45° Elbow', 'removed one keeps its own');
 });
 
 await flow('admin makes a product card: names the sub-category and picks products', async ({ page, db }) => {
@@ -120,6 +127,9 @@ await flow('admin makes a product card: names the sub-category and picks product
   await page.getByRole('button', { name: 'Make product card' }).click();
   const dlg = page.getByRole('dialog', { name: 'Make product card' });
   await dlg.getByLabel('Card name (sub-category)').fill('ZETA Set');
+  await dlg.getByLabel('Search similar products').fill('0'); // matches most codes: more than one page
+  await dlg.getByRole('button', { name: /^Show 30 more · \d+ left$/ }).click();
+  assert.ok(await dlg.getByRole('button', { name: /^Show \d+ more/ }).count() <= 1);
   await dlg.getByLabel('Search similar products').fill('zeta');
   await dlg.getByRole('button', { name: new RegExp(a.name.replace('"', '')) }).click();
   await dlg.getByRole('button', { name: new RegExp(b.name.replace('"', '')) }).click();
