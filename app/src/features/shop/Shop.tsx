@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, ClipboardPlus, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
+import { Check, ClipboardPlus, LayoutGrid, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
 import { qk, useGalleryImages, useInvalidate, useProducts } from '@/data/queries';
 import { setCardMembers } from '@/data/mutations';
 import { ProductSearchList } from '@/features/products/SimilarProducts';
+import { MakeCardDialog } from './MakeCardDialog';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { cardSlides, facetCounts, galleryByProduct, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
 import { CardSlides, StockSummary } from '@/components/ProductCardParts';
@@ -70,6 +71,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
   const { data: all = [] } = useProducts();
   const invalidate = useInvalidate();
   const openG = useMemo(() => (open && manage ? groupProducts(all).find((g) => g.key === open.key) ?? open.g : open?.g), [open, manage, all]);
+  const [making, setMaking] = useState(false);
   const cardsReady = all.length === 0 || all.some((p) => 'card_id' in p);
   const editCard = async (g: ShopGroup, add: string[], remove: string[]) => {
     const members = [...g.variants.map((v) => v.id).filter((id) => !remove.includes(id)), ...add];
@@ -145,10 +147,12 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
             <>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
                 {manage && isAdmin && (
-                  <button onClick={() => openPanel({ kind: 'product-form', preset: category ? { category } : undefined })}
-                    className="grid min-h-40 place-items-center rounded-2xl border-2 border-dashed border-line text-sm font-medium text-ink-2 transition-colors hover:border-gold hover:text-ink">
-                    <span className="grid justify-items-center gap-1.5"><Plus className="size-6" />Add product</span>
-                  </button>
+                  <div className="grid min-h-40 grid-rows-2 overflow-hidden rounded-2xl border-2 border-dashed border-line text-sm font-medium text-ink-2">
+                    <button onClick={() => openPanel({ kind: 'product-form', preset: category ? { category } : undefined })}
+                      className="flex items-center justify-center gap-1.5 transition-colors hover:bg-surface-2 hover:text-ink"><Plus className="size-5" />Add product</button>
+                    <button onClick={() => setMaking(true)}
+                      className="flex items-center justify-center gap-1.5 border-t-2 border-dashed border-line transition-colors hover:bg-surface-2 hover:text-ink"><LayoutGrid className="size-5" />Make product card</button>
+                  </div>
                 )}
                 {groups.slice(0, shown).map((g) => <GroupCard key={g.key} g={g} manage={manage} slides={cardSlides(g.variants, gallery)} inCart={g.variants.some((v) => lines.some((l) => l.product_id === v.id))}
                   onOpen={() => (manage && g.variants.length === 1 ? showProduct(g.variants[0]) : setOpen({ key: g.key, g }))} onAdd={() => added(g.variants[0], 1)} />)}
@@ -159,6 +163,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
         </div>
       </div>
 
+      {making && <MakeCardDialog onClose={() => setMaking(false)} onMade={(key) => { setMaking(false); setOpen({ key, g: { key, title: '', category: '', variants: [], brands: [], materials: [], photo: null, minPrice: null, newest: '' } }); }} />}
       {openG && <VariantsDialog g={openG} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
         onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin}
         onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined} cardsReady={cardsReady} />}
