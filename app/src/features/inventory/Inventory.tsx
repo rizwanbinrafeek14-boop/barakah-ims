@@ -9,7 +9,7 @@ import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
 import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
-import { deleteProduct } from '@/data/mutations';
+import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
@@ -18,7 +18,6 @@ import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
-import { BulkEditDialog } from './BulkEditDialog';
 import { DuplicatesDialog } from './DuplicatesDialog';
 import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
@@ -48,7 +47,6 @@ export function Inventory() {
   const [grouped, setGrouped] = useState(() => safeLocal('bims_inv_grouped') !== '0');
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [bulkEdit, setBulkEdit] = useState(false);
   const [bulkDel, setBulkDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [dups, setDups] = useState(false);
@@ -80,11 +78,13 @@ export function Inventory() {
 
   const runBulkDelete = async () => {
     setDeleting(true);
-    let ok = 0;
+    let del = 0, arch = 0;
     try {
-      for (const p of selectedProducts) { await deleteProduct(p); ok++; }
-      toast.success(`Deleted ${ok} product${ok === 1 ? '' : 's'}`);
-    } catch (e) { toast.error(`Stopped after ${ok} deletions`, { description: errMsg(e) }); }
+      for (const p of selectedProducts) {
+        if (await deleteBlocker(p)) { if (!p.archived_at) { await setArchived(p, true); arch++; } } else { await deleteProduct(p); del++; }
+      }
+      toast.success([del && `Deleted ${del}`, arch && `archived ${arch} with history`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Nothing to change');
+    } catch (e) { toast.error(`Stopped after ${del + arch} products`, { description: errMsg(e) }); }
     await invalidate(qk.products, qk.movements, qk.documents, qk.quotations);
     setDeleting(false); setBulkDel(false); setSel(new Set()); setSelecting(false);
   };
@@ -121,7 +121,7 @@ export function Inventory() {
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
             <Button size="sm" disabled={!sel.size} onClick={() => nav(`/labels?ids=${[...sel].join(',')}`)}><QrCode />Labels</Button>
-            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => setBulkEdit(true)}><Pencil />Bulk edit</Button>}
+            {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => nav('/product-editor', { state: { ids: [...sel] } })}><Pencil />Bulk edit</Button>}
             {perms.isAdmin && <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>}
           </div>
         </div>
@@ -140,9 +140,8 @@ export function Inventory() {
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
 
-      <BulkEditDialog open={bulkEdit} onClose={() => setBulkEdit(false)} ids={[...sel]} onDone={() => { setSel(new Set()); setSelecting(false); }} />
       <ConfirmDialog open={bulkDel} onOpenChange={setBulkDel} loading={deleting} onConfirm={runBulkDelete} title={`Delete ${sel.size} products?`}
-        message="Their stock history and documents are removed. Quotation lines keep the product name as text. This can't be undone." confirmLabel={`Delete ${sel.size}`} />
+        message="Products with stock movements or quotations are archived instead, so past reports stay right. The others are removed completely; that can't be undone." confirmLabel={`Delete ${sel.size}`} />
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SubtypeCheckDialog open={subCheck} onClose={() => setSubCheck(false)} />
       <ImportDialog open={imp} onClose={() => setImp(false)} />

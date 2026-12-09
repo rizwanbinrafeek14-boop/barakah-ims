@@ -1,4 +1,4 @@
-// Ported verbatim from legacy index.html (CATALOGUE_*, SUBTYPES, normalizeCat, CAT_MATRIX_*).
+// Ported verbatim from the v1 app's index.html (removed from the repo; see git history before Dec 2026): CATALOGUE_*, SUBTYPES, normalizeCat, CAT_MATRIX_*.
 export const MATERIALS = ['SS', 'CS', 'GI', 'BMI', 'Brass', 'Bronze', 'Copper', 'PVC', 'CPVC', 'PPR', 'HDPE'];
 
 export const CATEGORIES = [
