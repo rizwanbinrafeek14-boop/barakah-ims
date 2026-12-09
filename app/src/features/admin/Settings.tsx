@@ -27,6 +27,7 @@ import sql009 from '../../../supabase/migrations/009_calls.sql?raw';
 import sql010 from '../../../supabase/migrations/010_profile_notifications.sql?raw';
 import sql011 from '../../../supabase/migrations/011_quotation_terms.sql?raw';
 import sql012 from '../../../supabase/migrations/012_product_details.sql?raw';
+import sql014 from '../../../supabase/migrations/014_invoice_payments.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -277,6 +278,8 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('quotations').select('validity, delivery_time, payment_terms').limit(1)).error },
   { id: '012', title: 'Product editor', why: 'Model number, pressure rating, connections, standard, coating, origin, custom specifications, archiving, and several images per product (main image, drawings, application photos) linked to the Photo Library.', sql: sql012,
     check: async () => !(await sb.from('product_images').select('id').limit(1)).error && !(await sb.from('products').select('id, specs, archived_at').limit(1)).error },
+  { id: '014', title: 'Customer payments', why: 'Record payments against tax invoices (part payments too), due dates, overdue amounts per customer and printable statements. An invoice is marked paid once its payments reach the total.', sql: sql014,
+    check: async () => !(await sb.from('invoice_payments').select('id').limit(1)).error && !(await sb.from('invoices').select('id, due_date').limit(1)).error },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

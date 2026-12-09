@@ -215,3 +215,27 @@ BEGIN
   r := pg_temp.as_user(viewer, $q$SELECT public.push_subscribe('http://insecure/x', 'p', 'a', 'x')$q$); ASSERT r LIKE 'denied%%', 'https endpoints only';
   RAISE NOTICE 'profile, request and notification checks passed';
 END $$;
+
+-- 014: payments fill an invoice up to its total; paid when covered, unpaid again if a payment is removed
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  inv uuid; v text; r text; pay uuid;
+BEGIN
+  INSERT INTO invoices (inv_no, company, client, total, status) VALUES ('INV-T-PAY', 'bv', 'Client A', 1000, 'issued') RETURNING id INTO inv;
+  r := pg_temp.as_user(viewer, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 10)$q$, inv)); ASSERT r LIKE 'denied%%', 'viewer cannot record a payment: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount, method) VALUES (%L, 400, 'Bank transfer')$q$, inv)); ASSERT r = 'ok', 'part payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'part paid stays unpaid, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 700)$q$, inv)); ASSERT r LIKE 'denied%%Only 600.00 is still owed%%', 'cannot overpay: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 600)$q$, inv)); ASSERT r = 'ok', 'rest paid: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'fully paid, got ' || v;
+  SELECT created_by::text INTO v FROM invoice_payments WHERE invoice_id = inv AND amount = 600; ASSERT v = mgr, 'records who';
+  SELECT id INTO pay FROM invoice_payments WHERE invoice_id = inv AND amount = 600;
+  r := pg_temp.as_user(mgr, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay));
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'manager delete has no effect';
+  r := pg_temp.as_user(admin, format($q$DELETE FROM invoice_payments WHERE id = %L$q$, pay)); ASSERT r = 'ok', 'admin removes payment: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'issued', 'unpaid again, got ' || v;
+  UPDATE invoices SET status = 'void' WHERE id = inv;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES (%L, 1)$q$, inv)); ASSERT r LIKE 'denied%%void%%', 'no payment on a void invoice: ' || r;
+  DELETE FROM invoices WHERE id = inv;
+  RAISE NOTICE 'payment checks passed';
+END $$;

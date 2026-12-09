@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import type {
-  ActivityEntry, Customer, Enquiry, Rfq, Invoice, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
+  ActivityEntry, Customer, Enquiry, Rfq, Invoice, InvoicePayment, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
 import { parseCatMatrix } from '@/domain/catalogue';
@@ -25,6 +25,7 @@ export const qk = {
   productImages: ['product_images'] as const,
   activity: ['activity_log'] as const,
   invoices: ['invoices'] as const,
+  payments: ['invoice_payments'] as const,
   enquiries: ['enquiries'] as const,
   rfqs: ['rfqs'] as const,
 };
@@ -204,6 +205,15 @@ export function useActivity(limit: number) {
 export function useInvalidate() {
   const qc = useQueryClient();
   return (...keys: (readonly string[])[]) => Promise.all(keys.map((k) => qc.invalidateQueries({ queryKey: k })));
+}
+
+/** Payments against tax invoices (database update 014); NotSetUpError before it is run. */
+export function useInvoicePayments() {
+  return useQuery({
+    queryKey: qk.payments,
+    queryFn: () => optional('invoice_payments', () => fetchAll<InvoicePayment>((a, b) => sb.from('invoice_payments').select('*').order('paid_on').range(a, b))),
+    retry: false,
+  });
 }
 
 export function useInvoices() {

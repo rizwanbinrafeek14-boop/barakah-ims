@@ -205,6 +205,30 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
 });
 
+await flow('record a part payment; overdue shows on invoices, customers and the statement', async ({ page, writes, db }) => {
+  db.invoices = [
+    { id: 'i1', inv_no: 'INV-BV-2026-0001', company: 'bv', client: 'Al Khobar MEP Co.', customer_id: 'c1', issued_at: '2026-01-05T08:00:00Z', due_date: '2026-02-04', total: 1150, vat: 150, subtotal: 1000, status: 'issued', lines: [], stock_deducted: false, created_at: '2026-01-05T08:00:00Z' },
+  ];
+  db.invoice_payments = [{ id: 'pay1', invoice_id: 'i1', amount: 150, paid_on: '2026-01-20', method: 'Cash', reference: null, created_at: '2026-01-20T00:00:00Z' }];
+  await page.goto(BASE + '/invoices');
+  await page.getByText(/Overdue · \d+d/).waitFor();
+  await page.getByRole('button', { name: 'Payment', exact: true }).click();
+  const dlg = page.getByRole('dialog');
+  assert.equal(await dlg.getByLabel('Amount received (SAR)').inputValue(), '1000');
+  await dlg.getByLabel('Amount received (SAR)').fill('400');
+  await dlg.getByLabel('Reference').fill('TRX-77');
+  await dlg.getByRole('button', { name: 'Record payment' }).click();
+  await page.getByText('SAR 400.00 recorded').waitFor();
+  const p = w(writes, 'invoice_payments', 'POST')[0].body;
+  assert.equal(p.invoice_id, 'i1'); assert.equal(p.amount, 400); assert.equal(p.reference, 'TRX-77');
+  await page.goto(BASE + '/customers');
+  await page.getByText(/overdue$/).first().waitFor();
+  await page.goto(BASE + '/customers/c1/statement');
+  await page.getByText('STATEMENT OF ACCOUNT').waitFor();
+  await page.getByText('Payment · Bank transfer · TRX-77').waitFor();
+  await page.getByText('SAR 600.00').first().waitFor(); // 1,150 − 150 − 400
+});
+
 await flow('labels and catalogue print pages render', async ({ page, db }) => {
   await page.goto(BASE + `/labels?ids=${db.products[0].id},${db.products[1].id}`);
   await page.getByText('2 labels').waitFor();

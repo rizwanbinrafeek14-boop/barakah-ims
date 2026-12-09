@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { FileText, Mail, MessageCircle, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react';
+import { FileText, Mail, MessageCircle, Pencil, Phone, Plus, ScrollText, Trash2, Users } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Skeleton, Table, Td, Textarea } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
-import { useCustomers, useInvalidate, useQuotations, qk } from '@/data/queries';
+import { useCustomers, useInvalidate, useInvoicePayments, useInvoices, useQuotations, qk } from '@/data/queries';
 import { must, sb } from '@/lib/supabase';
 import { useAuth, usePerms, logActivity } from '@/lib/auth';
 import type { Customer } from '@/domain/types';
 import { formatSAR } from '@/domain/money';
 import { normalizeQuotStatus } from '@/domain/status';
-import { errMsg } from '@/lib/utils';
+import { errMsg, todayISO } from '@/lib/utils';
+import { balanceOf, daysOverdue, invoicesOf, paidOn } from '@/domain/payments';
 
 const empty = { name: '', company: '', phone: '', email: '', vat_number: '', cr_number: '', address: '', notes: '' };
 
@@ -37,6 +38,19 @@ export default function Customers() {
     }
     return m;
   }, [quotations]);
+  const { data: invoices } = useInvoices();
+  const { data: payments } = useInvoicePayments();
+  const owed = useMemo(() => {
+    const today = todayISO();
+    return new Map(customers.map((c) => {
+      let due = 0, late = 0;
+      for (const i of invoicesOf(c, invoices || [])) {
+        const b = balanceOf(i, paidOn(payments || [], i.id));
+        due += b; if (b > 0 && daysOverdue(i, today) > 0) late += b;
+      }
+      return [c.id, { due, late }];
+    }));
+  }, [customers, invoices, payments]);
   const list = customers.filter((c) => !q || `${c.name} ${c.company || ''} ${c.phone || ''} ${c.email || ''}`.toLowerCase().includes(q.toLowerCase()));
 
   const openEdit = (c: Customer | 'new') => {
@@ -75,7 +89,7 @@ export default function Customers() {
             {isLoading ? <div className="grid gap-3 p-4">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
               : list.length === 0 ? <EmptyState icon={Users} title={customers.length ? 'No matches' : 'No customers yet'} description="Saved customers can be picked when creating a quotation." />
               : (
-                <Table head={['Customer', 'Contact', 'VAT / CR', 'Quotations', 'Won', '']}>
+                <Table head={['Customer', 'Contact', 'VAT / CR', 'Quotations', 'Won', 'Owed', '']}>
                   {list.map((c) => {
                     const s = stats.get(c.id);
                     return (
@@ -88,7 +102,9 @@ export default function Customers() {
                         <Td className="font-mono text-xs text-muted">{c.vat_number || '—'}{c.cr_number && <><br />CR {c.cr_number}</>}</Td>
                         <Td className="tabular">{s?.count || 0}</Td>
                         <Td className="font-semibold tabular">{s?.won ? formatSAR(s.won, { compact: true }) : '—'}</Td>
+                        <Td className="tabular">{owed.get(c.id)?.due ? <><p className="font-semibold text-ink">{formatSAR(owed.get(c.id)!.due, { compact: true })}</p>{owed.get(c.id)!.late > 0 && <p className="text-xs font-semibold text-bad">{formatSAR(owed.get(c.id)!.late, { compact: true })} overdue</p>}</> : '—'}</Td>
                         <Td className="text-end whitespace-nowrap">
+                          <Button size="icon-sm" variant="ghost" title="Statement" aria-label="Statement" onClick={() => nav(`/customers/${c.id}/statement`)}><ScrollText /></Button>
                           <Button size="icon-sm" variant="ghost" title="New quotation" onClick={() => nav('/quotations?new=1')}><FileText /></Button>
                           {c.phone && <Button size="icon-sm" variant="ghost" title="WhatsApp" onClick={() => window.open(`https://wa.me/${c.phone!.replace(/\D/g, '')}`, '_blank', 'noopener')}><MessageCircle /></Button>}
                           <Button size="icon-sm" variant="ghost" title="Edit" onClick={() => openEdit(c)}><Pencil /></Button>

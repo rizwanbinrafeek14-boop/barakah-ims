@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
-import { useCustomers, useInvalidate, useProducts, useSettings, qk } from '@/data/queries';
+import { useCustomers, useInvalidate, useInvoicePayments, useProducts, useSettings, qk } from '@/data/queries';
 import { must, sb, isSchemaError } from '@/lib/supabase';
 import { nextDocNo } from '@/data/docNumbers';
 import { recordMovement } from '@/data/mutations';
@@ -12,7 +12,8 @@ import { COMPANIES, type CompanyCode, type Invoice, type InvoiceLine, type Quota
 import { COMPANY_NAMES } from '@/domain/companies';
 import { formatSAR, lineTotal, totals } from '@/domain/money';
 import { qtyOf } from '@/domain/stock';
-import { errMsg } from '@/lib/utils';
+import { errMsg, todayISO } from '@/lib/utils';
+import { addDays, termsDays } from '@/domain/payments';
 
 /** Issue a tax invoice from a quotation. Lines are snapshotted; stock can optionally be deducted. */
 export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotation; onClose(): void }) {
@@ -29,6 +30,8 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
   const [deduct, setDeduct] = useState(true);
   const [co, setCo] = useState<CompanyCode>(quotation.company);
   const [notes, setNotes] = useState('');
+  const tracked = !useInvoicePayments().error; // due dates come with database update 014
+  const [due, setDue] = useState(() => addDays(todayISO(), termsDays(quotation.payment_terms)));
   const [busy, setBusy] = useState(false);
   useEffect(() => { setClientVat(cust?.vat_number || ''); setAddr(cust?.address || ''); }, [cust]);
   const vatRate = settings?.vatRate ?? 15;
@@ -49,6 +52,7 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
         inv_no, quotation_id: quotation.id, company: quotation.company, client: quotation.client, client_vat: clientVat.trim() || null,
         client_address: addr.trim() || null, customer_id: quotation.customer_id, issued_at: new Date().toISOString(), lines,
         subtotal: t.subtotal, vat: t.vat, total: t.total, vat_rate: vatRate, status: 'issued', stock_deducted: false, notes: notes.trim() || null, created_by: profile?.id ?? null,
+        ...(tracked && due ? { due_date: due } : {}),
       }).select().single()) as Invoice;
       if (deduct) {
         for (const l of lines) {
@@ -74,6 +78,7 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Customer VAT number" hint={clientVat ? 'Standard tax invoice' : 'Leave empty for a simplified tax invoice'}><Input value={clientVat} onChange={(e) => setClientVat(e.target.value)} placeholder="3XXXXXXXXXXXXX3" className="font-mono" /></Field>
           <Field label="Customer address"><Input value={addr} onChange={(e) => setAddr(e.target.value)} /></Field>
+          {tracked && <Field label="Payment due" hint={quotation.payment_terms ? `Terms: ${quotation.payment_terms}` : undefined}><Input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
         </div>
         <div className="rounded-xl border border-line p-3">
           <Checkbox checked={deduct} onChange={setDeduct} label={<span className="font-semibold">Deduct these items from stock</span>} />
