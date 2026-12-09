@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, ClipboardPlus, LayoutGrid, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
+import { Check, CheckSquare, ClipboardPlus, ImagePlus, LayoutGrid, MoveRight, Upload, Package, Pencil, Plus, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { Button, Card, Checkbox, Dialog, EmptyState, Input, PageHeader, Segmented, Skeleton } from '@/components/ui';
 import { CompanyTag, ProductThumb } from '@/components/shared';
-import { qk, useGalleryImages, useInvalidate, useProducts } from '@/data/queries';
-import { makeCard, setCardMembers } from '@/data/mutations';
+import { qk, useGalleryImages, useInvalidate, usePhotoLibrary, useProducts } from '@/data/queries';
+import { assignPhoto, makeCard, moveToCard, setCardMembers } from '@/data/mutations';
 import { ProductSearchList } from '@/features/products/SimilarProducts';
 import { MakeCardDialog } from './MakeCardDialog';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
@@ -15,7 +15,7 @@ import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, matchesFind } from '@/domain/find';
 import { qtyOf, totalQty } from '@/domain/stock';
 import { useUI } from '@/lib/ui-store';
-import { usePerms } from '@/lib/auth';
+import { useAuth, usePerms } from '@/lib/auth';
 import { MATERIALS } from '@/domain/catalogue';
 import { formatNum, formatSAR } from '@/domain/money';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
@@ -83,6 +83,28 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
       setOpen(members.length ? { key: `card:${lead}`, g } : null);
       return true;
     } catch (e) { toast.error('Could not change this card', { description: errMsg(e) }); return false; }
+  };
+  /** Selected products go to another existing card; this window stays open unless nothing is left on it. */
+  const moveCards = async (from: ShopGroup, to: ShopGroup, ids: string[]) => {
+    const cur = to.key.startsWith('card:') ? to.key.slice(5) : '';
+    const lead = cardsReady ? cur || to.variants[0].id : null;
+    const toKey = lead ? `card:${lead}` : groupKey({ ...to.variants[0], card_id: null }).key;
+    try {
+      await moveToCard(to.title, ids, lead, lead && !cur ? to.variants.map((v) => v.id) : []);
+      await invalidate(qk.products);
+      toast.success(`Moved ${ids.length} to “${to.title}”`, { action: { label: 'Open', onClick: () => setOpen({ key: toKey, g: to }) } });
+      if (ids.length >= from.variants.length) setOpen({ key: toKey, g: to });
+      return true;
+    } catch (e) { toast.error('Could not move the products', { description: errMsg(e) }); return false; }
+  };
+  const { profile } = useAuth();
+  const assignPhotos = async (ids: string[], photo: File | { file_url: string; photo_id: string | null }) => {
+    try {
+      await assignPhoto(ids, photo, profile?.id);
+      await invalidate(qk.products, qk.productImages, qk.photos);
+      toast.success(`Photo assigned to ${ids.length} ${ids.length === 1 ? 'product' : 'products'}`);
+      return true;
+    } catch (e) { toast.error('Could not assign the photo', { description: errMsg(e) }); return false; }
   };
   /** New sub-category name for every product on the card; a linked card keeps its key. */
   const renameCard = async (g: ShopGroup, name: string) => {
@@ -177,7 +199,9 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
       {openG && <VariantsDialog g={openG} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
         onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin}
         onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined}
-        onRename={manage && isAdmin ? (name) => renameCard(openG, name) : undefined} cardsReady={cardsReady} />}
+        onRename={manage && isAdmin ? (name) => renameCard(openG, name) : undefined}
+        onMove={manage && isAdmin ? (to, ids) => moveCards(openG, to, ids) : undefined}
+        onPhoto={manage && isAdmin ? assignPhotos : undefined} cardsReady={cardsReady} />}
     </>
   );
 }
@@ -244,10 +268,20 @@ export function GroupCard({ g, inCart, onOpen, onAdd, manage, slides }: { g: Sho
   );
 }
 
-function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEditCard, cardsReady, onRename }: {
+function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEditCard, cardsReady, onRename, onMove, onPhoto }: {
   g: ShopGroup; onClose(): void; onAdd(p: Product, qty: number): void; onShow?(p: Product): void; onAddVariant?(preset: Partial<Product>): void; admin?: boolean;
   onEditCard?(add: string[], remove: string[]): Promise<boolean>; cardsReady?: boolean; onRename?(name: string): Promise<boolean>;
+  onMove?(to: ShopGroup, ids: string[]): Promise<boolean>;
+  onPhoto?(ids: string[], photo: File | { file_url: string; photo_id: string | null }): Promise<boolean>;
 }) {
+  const [photoing, setPhotoing] = useState(false);
+  const [sel, setSel] = useState<Set<string> | null>(null); // ticked products while selecting
+  const [moving, setMoving] = useState(false);
+  const flip = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const done = () => { setSel(null); setMoving(false); setPhotoing(false); };
+  const givePhoto = async (photo: File | { file_url: string; photo_id: string | null }) => { if (await onPhoto!([...sel!], photo)) done(); };
+  const takeOff = async () => { const ids = [...sel!]; if (await onEditCard!([], ids)) { toast.success(`Took ${ids.length} off this card`); done(); } };
+  const moveTo = async (to: ShopGroup) => { if (await onMove!(to, [...sel!])) done(); };
   const [name, setName] = useState<string | null>(null); // the new sub-category name while renaming
   const rename = async () => { const n = name?.trim(); if (n && n !== g.title && !(await onRename!(n))) return; setName(null); };
   const { data: products = [] } = useProducts();
@@ -281,6 +315,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
       ) : <span className="inline-flex items-center gap-1.5">{g.title}{onRename && <Button size="icon-sm" variant="ghost" title="Rename sub-category" aria-label="Rename sub-category" onClick={() => setName(g.title)}><Pencil /></Button>}</span>}
       footer={<>
         {admin && <Button className="me-auto" onClick={() => nav('/product-editor', { state: { ids: rows.map((v) => v.id) } })} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
+        {onEditCard && cardsReady && <Button onClick={() => (sel ? done() : setSel(new Set()))} aria-pressed={!!sel}>{sel ? <X /> : <CheckSquare />}{sel ? 'Done selecting' : 'Select'}</Button>}
         {onEditCard && <Button onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? <X /> : <Plus />}{adding ? 'Done adding' : 'Add products'}</Button>}
         {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add variant</Button>}
         <Button onClick={onClose}>Close</Button>
@@ -291,6 +326,21 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
           ? <div className="rounded-xl border border-gold/40 bg-gold-soft/30 p-3"><p className="mb-2 text-sm font-semibold text-ink">Add products to this card</p>
               <ProductSearchList products={products} exclude={g.variants.map((v) => v.id)} onPick={(p) => void edit(p, true)} family={g.variants[0]} cardOf={g.key.startsWith('card:') ? g.key.slice(5) : null} co={co} onCo={setCo} /></div>
           : <p role="status" className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-ink-2">Adding or removing products on a card needs <b>database update 017</b> (Settings → Database setup).</p>)}
+        {sel && (
+          <div className="sticky top-0 z-10 grid gap-2 rounded-xl border border-gold/40 bg-gold-soft px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-gold-ink">{sel.size} selected</span>
+              <Button size="sm" variant="ghost" onClick={() => setSel(sel.size === rows.length ? new Set() : new Set(rows.map((v) => v.id)))}>{sel.size === rows.length ? 'Clear' : `Select all ${rows.length}`}</Button>
+              <div className="ms-auto flex gap-2">
+                <Button size="sm" disabled={!sel.size} onClick={() => void takeOff()}><X />Take off card</Button>
+                {onPhoto && <Button size="sm" disabled={!sel.size} onClick={() => { setPhotoing((x) => !x); setMoving(false); }} aria-expanded={photoing}><ImagePlus />Assign photo</Button>}
+                <Button size="sm" variant="primary" disabled={!sel.size} onClick={() => { setMoving((m) => !m); setPhotoing(false); }} aria-expanded={moving}><MoveRight />Move to card…</Button>
+              </div>
+            </div>
+            {photoing && sel.size > 0 && <PhotoPicker onPick={(ph) => void givePhoto(ph)} />}
+            {moving && sel.size > 0 && <CardPicker products={products} exclude={g.key} onPick={(to) => void moveTo(to)} />}
+          </div>
+        )}
         <Chips values={g.brands} value={brand} onChange={setBrand} />
         <Chips values={g.materials} value={material} onChange={setMaterial} mono />
         <div className="divide-y divide-line rounded-xl border border-line">
@@ -299,7 +349,8 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
             ...bk.items.map((v) => {
             const n = lines.find((l) => l.product_id === v.id)?.qty;
             return (
-              <div key={v.id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap">
+              <div key={v.id} className={cn('flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap', sel?.has(v.id) && 'bg-gold-soft/50')}>
+                {sel && <input type="checkbox" checked={sel.has(v.id)} onChange={() => flip(v.id)} aria-label={`Select ${v.name}`} className="size-4 shrink-0 accent-[var(--gold)]" />}
                 <ProductThumb url={v.photo_url} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-ink">{v.name}</p>
@@ -321,5 +372,59 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Pick an existing card (sub-category) by searching its name or category. */
+function CardPicker({ products, exclude, onPick }: { products: Product[]; exclude: string; onPick(g: ShopGroup): void }) {
+  const [q, setQ] = useState('');
+  const [limit, setLimit] = useState(30);
+  const cards = useMemo(() => groupProducts(products).filter((g) => g.key !== exclude).sort((a, b) => a.title.localeCompare(b.title)), [products, exclude]);
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hits = cards.filter((g) => words.every((w) => `${g.title} ${g.category}`.toLowerCase().includes(w)));
+  return (
+    <div className="grid gap-2">
+      <Input type="search" aria-label="Search cards" value={q} onChange={(e) => { setQ(e.target.value); setLimit(30); }} placeholder="Search card name or category" autoFocus />
+      <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface">
+        {hits.slice(0, limit).map((g) => (
+          <li key={g.key}>
+            <button type="button" onClick={() => onPick(g)} className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-2">
+              <ProductThumb url={g.photo} />
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm text-ink">{g.title}</span><span className="block truncate text-xs text-muted">{g.category} · {g.variants.length} {g.variants.length === 1 ? 'product' : 'products'}</span></span>
+              <MoveRight className="size-4 shrink-0 text-muted" />
+            </button>
+          </li>
+        ))}
+        {!hits.length && <li className="p-4 text-center text-xs text-muted">No card matches</li>}
+      </ul>
+      {hits.length > limit && <Button size="sm" onClick={() => setLimit((n) => n + 30)}>Show more · {hits.length - limit} left</Button>}
+    </div>
+  );
+}
+
+/** Upload a photo or pick one from the Photo Library. */
+function PhotoPicker({ onPick }: { onPick(photo: File | { file_url: string; photo_id: string | null }): void }) {
+  const { data: photos = [], isError } = usePhotoLibrary();
+  const [q, setQ] = useState('');
+  const hits = photos.filter((ph) => !q.trim() || `${ph.name} ${ph.category ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 60);
+  return (
+    <div className="grid gap-2">
+      <p className="text-xs text-ink-2">Becomes the main picture of the selected products; their other pictures stay in the slider behind it.</p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <label className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-surface px-3 text-sm font-semibold text-ink-2 hover:bg-surface-2">
+          <Upload className="size-4" />Upload photo
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f); }} />
+        </label>
+        {!isError && <Input type="search" aria-label="Search photo library" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Or search the Photo Library" />}
+      </div>
+      {!isError && (hits.length ? (
+        <ul className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
+          {hits.map((ph) => (
+            <li key={ph.id}><button type="button" onClick={() => onPick({ file_url: ph.file_url, photo_id: ph.id })} aria-label={`Use ${ph.name}`} title={ph.name}
+              className="block w-full overflow-hidden rounded-lg border border-line bg-white hover:ring-2 hover:ring-gold"><img src={ph.file_url} alt="" loading="lazy" className="aspect-square w-full object-contain p-1" /></button></li>
+          ))}
+        </ul>
+      ) : <p className="rounded-xl border border-dashed border-line-strong px-3 py-3 text-center text-xs text-muted">{photos.length ? 'No photo matches' : 'The Photo Library is empty'}</p>)}
+    </div>
   );
 }

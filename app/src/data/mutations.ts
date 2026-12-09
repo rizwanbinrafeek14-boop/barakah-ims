@@ -1,4 +1,4 @@
-import { must, sb } from '@/lib/supabase';
+import { isSchemaError, must, sb } from '@/lib/supabase';
 import { logActivity } from '@/lib/auth';
 import type { CompanyCode, MovementType, Product } from '@/domain/types';
 import { COMPANIES } from '@/domain/types';
@@ -186,6 +186,29 @@ export async function setCardMembers(lead: string, members: string[], removed: s
  */
 export async function makeCard(name: string, ids: string[], linked: boolean) {
   must(await sb.from('products').update({ sub_type: name, ...(linked && { card_id: ids[0] }), updated_at: new Date().toISOString() }).in('id', ids));
+}
+
+/**
+ * Moves products to an existing card: they take its sub-category, and with database update 017 its link (`lead`);
+ * `alsoLink` are the target's own products, linked when that card had no link yet.
+ */
+export async function moveToCard(title: string, ids: string[], lead: string | null, alsoLink: string[] = []) {
+  if (lead && alsoLink.length) must(await sb.from('products').update({ card_id: lead }).in('id', alsoLink));
+  must(await sb.from('products').update({ sub_type: title, ...(lead && { card_id: lead }), updated_at: new Date().toISOString() }).in('id', ids));
+}
+
+/**
+ * One photo becomes the main image of every product in `ids`: their photo_url, and first in their gallery (012),
+ * other images kept behind it. A new file goes into the Photo Library once.
+ */
+export async function assignPhoto(ids: string[], photo: File | { file_url: string; photo_id: string | null }, userId?: string | null) {
+  const { file_url, photo_id } = photo instanceof File ? await libraryPhoto(photo, userId) : photo;
+  await bulkUpdateProducts(ids, { photo_url: file_url });
+  const cur = await sb.from('product_images').select('product_id, sort').eq('kind', 'gallery').in('product_id', ids).neq('file_url', file_url);
+  if (cur.error) { if (isSchemaError(cur.error)) return; throw new Error(cur.error.message); } // before 012 only photo_url exists
+  must(await sb.from('product_images').delete().eq('kind', 'gallery').eq('file_url', file_url).in('product_id', ids));
+  const first = (id: string) => Math.min(0, ...(cur.data as { product_id: string; sort: number }[]).filter((r) => r.product_id === id).map((r) => r.sort));
+  must(await sb.from('product_images').insert(ids.map((id) => ({ product_id: id, kind: 'gallery', file_url, photo_id, sort: first(id) - 1 }))));
 }
 
 /** Set absolute quantities; the difference per company is logged as in/out movements. */
