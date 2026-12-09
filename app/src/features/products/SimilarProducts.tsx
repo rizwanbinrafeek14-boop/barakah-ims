@@ -3,7 +3,9 @@ import { Boxes, Check, Plus, Search, X } from 'lucide-react';
 import { Button, Card, CardHeader, Input, Select } from '@/components/ui';
 import { ProductThumb } from '@/components/shared';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { groupKey } from '@/domain/shop';
+import { groupKey, groupProducts } from '@/domain/shop';
+
+const PAGE = 30;
 import { qtyOf } from '@/domain/stock';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { formatNum } from '@/domain/money';
@@ -27,22 +29,26 @@ export function ProductSearchList({ products, exclude, onPick, family, cardOf, c
   co: '' | CompanyCode; onCo(co: '' | CompanyCode): void; disabled?: boolean;
 }) {
   const [q, setQ] = useState('');
-  const results = useMemo(() => {
+  const [limit, setLimit] = useState(PAGE);
+  // the card (sub-category) each product is on now, as the products page shows it
+  const cardTitle = useMemo(() => new Map(groupProducts(products.filter((p) => !p.archived_at)).flatMap((g) => g.variants.map((v) => [v.id, { title: g.title, n: g.variants.length }] as const))), [products]);
+  const all = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const key = family && groupKey({ ...family, card_id: null }).key;
     const pool = products.filter((p) => !p.archived_at && !exclude.includes(p.id) && (!co || qtyOf(p, co) > 0));
     const hits = words.length
-      ? pool.filter((p) => { const t = `${p.name} ${p.code || ''} ${p.brand || ''} ${p.size || ''} ${p.material || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
+      ? pool.filter((p) => { const t = `${p.name} ${p.code || ''} ${p.brand || ''} ${p.size || ''} ${p.material || ''} ${p.sub_type || ''} ${p.category || ''}`.toLowerCase(); return words.every((w) => t.includes(w)); })
       : co ? pool : key ? pool.filter((p) => groupKey({ ...p, card_id: null }).key === key) : [];
-    return hits.slice(0, 20);
+    return hits;
   }, [q, co, products, exclude, family]);
+  const results = all.slice(0, limit);
 
   return (
     <div className="grid gap-3">
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-          <Input type="search" aria-label="Search similar products" value={q} onChange={(e) => setQ(e.target.value)} disabled={disabled} placeholder="Search name, SKU, brand or size" className="ps-9" />
+          <Input type="search" aria-label="Search similar products" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} disabled={disabled} placeholder="Search name, SKU, brand, size or sub-category" className="ps-9" />
         </div>
         <Select aria-label="Company" value={co} onChange={(e) => onCo(e.target.value as '' | CompanyCode)} disabled={disabled} className="sm:w-52">
           <option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}
@@ -50,7 +56,7 @@ export function ProductSearchList({ products, exclude, onPick, family, cardOf, c
       </div>
       {!disabled && (
         <div>
-          <p className="mb-1.5 text-xs text-muted">{q.trim() ? `${results.length === 20 ? 'First 20' : results.length} matches` : co ? `In stock at ${COMPANY_NAMES[co]}` : family ? 'Suggested: the same product family' : ''}</p>
+          <p className="mb-1.5 text-xs text-muted">{q.trim() ? `${all.length} ${all.length === 1 ? 'match' : 'matches'}` : co ? `In stock at ${COMPANY_NAMES[co]}` : family ? 'Suggested: the same product family' : ''}</p>
           {results.length === 0 ? <p className="rounded-xl border border-dashed border-line-strong px-3 py-4 text-center text-xs text-muted">{q.trim() || co ? 'No product matches' : 'Type to search all products'}</p> : (
             <ul className="divide-y divide-line rounded-xl border border-line">
               {results.map((p) => (
@@ -59,7 +65,8 @@ export function ProductSearchList({ products, exclude, onPick, family, cardOf, c
                     <ProductThumb url={p.photo_url} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm text-ink">{p.name}</span>
-                      <span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{[p.brand, p.size].filter(Boolean).map((x) => ` · ${x}`).join('')}{!!p.card_id && p.card_id !== cardOf && <span className="text-warn"> · on another card</span>}</span>
+                      <span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{[p.brand, p.size].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
+                      {cardTitle.get(p.id) && <span className={`block truncate text-xs ${p.card_id && p.card_id !== cardOf ? 'text-warn' : 'text-muted'}`}>Card: {cardTitle.get(p.id)!.title}{cardTitle.get(p.id)!.n > 1 && ` · ${cardTitle.get(p.id)!.n} products`}</span>}
                       <Stores p={p} />
                     </span>
                     <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-line text-ink-2" aria-hidden><Plus className="size-4" /></span>
@@ -68,6 +75,7 @@ export function ProductSearchList({ products, exclude, onPick, family, cardOf, c
               ))}
             </ul>
           )}
+          {all.length > limit && <Button size="sm" className="mt-2 w-full" onClick={() => setLimit((n) => n + PAGE)}>Show {Math.min(PAGE, all.length - limit)} more · {all.length - limit} left</Button>}
         </div>
       )}
     </div>
