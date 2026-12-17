@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Archive, ArchiveRestore, Boxes, Copy, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
-import { Badge, Button, Card, CardHeader, Checkbox, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from '@/components/ui';
+import { Archive, ArchiveRestore, Boxes, Copy, Ruler, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { Badge, Button, Card, CardHeader, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from '@/components/ui';
 import { StockBadge } from '@/components/shared';
 import { NotSetUpError, qk, useDocuments, useGalleryImages, useInvalidate, useProductImages, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers } from '@/data/queries';
 import { saveProduct, setArchived, setCard, type DocDraft, type ProductInput } from '@/data/mutations';
@@ -11,7 +11,7 @@ import { assembleCode, nextSequenceCode, SCHEDULES, SIZE_CODES } from '@/domain/
 import { COMPANY_NAMES } from '@/domain/companies';
 import { formatSAR } from '@/domain/money';
 import {
-  cleanSpecs, COATINGS, CONNECTION_TYPES, duplicateOf, END_CONNECTIONS, mainImage, ORIGINS, PRESSURE_RATINGS, specKeysFor, STANDARDS,
+  cleanSpecs, COATINGS, CONNECTION_TYPES, duplicateOf, sizeVariantOf, END_CONNECTIONS, mainImage, ORIGINS, PRESSURE_RATINGS, specKeysFor, STANDARDS,
   withoutFields012, type ImageDraft,
 } from '@/domain/productSpec';
 import { qtyOf, reservedOf, stockElsewhere, storeStock } from '@/domain/stock';
@@ -125,7 +125,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
   const savedDocs = product ? allDocs.filter((d) => d.product_id === product.id) : [];
   const leave = () => (window.history.state?.idx > 0 ? nav(-1) : nav('/products'));
 
-  const submit = async () => {
+  const submit = async (nextSize?: string) => {
     if (!f.name.trim()) { toast.error('Product name is required'); return; }
     if (matChoice === 'Other' && !otherMat.trim()) { toast.error('Type the material name'); return; }
     if (duplicateCode) { toast.error('Another product already uses this SKU'); return; }
@@ -154,7 +154,8 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
       }
       await invalidate(qk.products, qk.movements, qk.documents, qk.productImages, qk.photos, qk.supplierProducts);
       toast.success(product ? 'Product saved' : 'Product added', { description: saved.name });
-      leave();
+      if (nextSize) addSize(nextSize, { ...draft, ...saved } as Product, saved.photo_url ? [{ kind: 'gallery', file_url: saved.photo_url, photo_id: null }] : []);
+      else leave();
     } catch (e) {
       toast.error('Could not save product', { description: errMsg(e) });
     } finally { setSaving(false); }
@@ -165,6 +166,16 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
     try { await setArchived(product, on); await invalidate(qk.products); toast.success(on ? 'Archived' : 'Restored', { description: product.name }); if (on) leave(); }
     catch (e) { toast.error('Could not change archive', { description: errMsg(e) }); }
   };
+  const [sizeAsk, setSizeAsk] = useState<string | null>(null);
+  // same product, another size: name, size and next item code filled in
+  const addSize = (size: string, from: Product, imgs: ImageDraft[]) =>
+    nav('/products/new', { state: { preset: sizeVariantOf(from, size, [...products.map((p) => p.code), from.code]), images: imgs } satisfies EditorState });
+  const confirmSize = () => {
+    const size = sizeAsk?.trim();
+    if (!size) { toast.error('Type the new size'); return; }
+    setSizeAsk(null);
+    if (product) addSize(size, draft, images.filter((i) => !i.file)); else void submit(size);
+  };
   const duplicate = () => nav('/products/new', { state: { preset: duplicateOf(draft), images: images.filter((i) => !i.file) } satisfies EditorState });
 
   return (
@@ -173,11 +184,12 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
         subtitle={product ? <>{product.name}{product.code && <span className="ms-2 font-mono">{product.code}</span>}</> : 'Fill in the details; the preview card shows how it will look.'}
         actions={<>
           {product && <Button variant="ghost" onClick={duplicate}><Copy />Duplicate</Button>}
+          <Button variant="ghost" onClick={() => setSizeAsk('')} title="The same product in another size"><Ruler />{product ? 'Add size' : 'Save & add size'}</Button>
           {product && ready && (product.archived_at
             ? <Button variant="ghost" onClick={() => archive(false)}><ArchiveRestore />Restore</Button>
             : <Button variant="ghost" onClick={() => archive(true)}><Archive />Archive</Button>)}
           <Button onClick={leave}>Cancel</Button>
-          <Button variant="primary" loading={saving} onClick={submit}>{product ? 'Save changes' : 'Add product'}</Button>
+          <Button variant="primary" loading={saving} onClick={() => void submit()}>{product ? 'Save changes' : 'Add product'}</Button>
         </>} />
 
       {!ready && <p role="status" className="rounded-2xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-ink-2">The new specification fields, extra images and archiving need <b>database update 012</b> (Settings → Database setup). Until then only the basic fields and the main image are saved.</p>}
@@ -324,7 +336,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
           <SimilarProducts self={product} draft={draft} products={products} picks={picks} onChange={setPicks} co={co} onCo={setCo} ready={cardsReady} />
           <div className="flex justify-end gap-2">
             <Button onClick={leave}>Cancel</Button>
-            <Button variant="primary" loading={saving} onClick={submit}>{product ? 'Save changes' : 'Add product'}</Button>
+            <Button variant="primary" loading={saving} onClick={() => void submit()}>{product ? 'Save changes' : 'Add product'}</Button>
           </div>
         </div>
 
@@ -333,6 +345,14 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
           <PreviewCard p={draft} items={cardItems} slides={slides} threshold={settings?.lowStockThreshold ?? 10} onView={product && !product.archived_at ? () => window.open(`/sheet/${product.id}?co=${perms.companies[0] || 'bv'}`, '_blank', 'noopener') : undefined} />
         </aside>
       </div>
+      <Dialog open={sizeAsk !== null} onOpenChange={(o) => !o && setSizeAsk(null)} size="sm" title="Add another size"
+        description={product ? 'Opens a new product with these details, the new size in the name and the next item code.' : 'Saves this product, then opens a copy with the new size in the name and the next item code.'}
+        footer={<><Button onClick={() => setSizeAsk(null)}>Cancel</Button><Button variant="primary" loading={saving} onClick={confirmSize}>Continue</Button></>}>
+        <Field label="New size" hint={f.size ? `This one is ${f.size}` : 'This product has no size yet, so the name stays as it is'}>
+          <Input value={sizeAsk || ''} onChange={(e) => setSizeAsk(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && confirmSize()} placeholder='e.g. 1" x 1/2"' list="size-labels" autoFocus />
+          <datalist id="size-labels">{SIZE_CODES.map((c) => <option key={c.code} value={c.label} />)}</datalist>
+        </Field>
+      </Dialog>
     </div>
   );
 }
