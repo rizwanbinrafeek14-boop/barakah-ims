@@ -1,4 +1,5 @@
 import { isSchemaError, must, sb } from '@/lib/supabase';
+import { fetchAll } from './queries';
 import { logActivity } from '@/lib/auth';
 import type { CompanyCode, MovementType, Product } from '@/domain/types';
 import { COMPANIES } from '@/domain/types';
@@ -107,6 +108,41 @@ export async function deleteProduct(p: Product) {
   must(await sb.from('stock_movements').delete().eq('product_id', p.id).in('reference', OPENING_REFS));
   must(await sb.from('products').delete().eq('id', p.id));
   logActivity('product_delete', `Deleted ${p.name}${p.code ? ' (' + p.code + ')' : ''}`, { product_id: p.id });
+}
+
+/**
+ * Many products in a few requests (Products → Select, Bulk edit, Duplicates): those with history (movements other
+ * than opening stock, or quotation lines) are archived so past reports stay right, the rest deleted. Same rules as
+ * deleteBlocker + deleteProduct, one product at a time took ~9 requests each.
+ */
+export async function deleteOrArchive(ps: Product[]): Promise<{ deleted: number; archived: number }> {
+  let deleted = 0, archived = 0;
+  for (let i = 0; i < ps.length; i += 100) {
+    const chunk = ps.slice(i, i + 100), ids = chunk.map((p) => p.id);
+    // paged: a chunk can have more than the 1000 rows one request returns
+    const [moves, lines] = await Promise.all([
+      fetchAll<{ product_id: string; reference: string | null }>((a, b) => sb.from('stock_movements').select('product_id, reference').in('product_id', ids).order('id').range(a, b)),
+      fetchAll<{ product_id: string }>((a, b) => sb.from('quotation_lines').select('product_id').in('product_id', ids).order('id').range(a, b)),
+    ]);
+    const history = new Set([...moves.filter((m) => !OPENING_REFS.includes(m.reference ?? '')).map((m) => m.product_id), ...lines.map((l) => l.product_id)]);
+    const toArchive = chunk.filter((p) => history.has(p.id) && !p.archived_at).map((p) => p.id);
+    const toDelete = chunk.filter((p) => !history.has(p.id)).map((p) => p.id);
+    if (toArchive.length) must(await sb.from('products').update({ archived_at: new Date().toISOString(), updated_at: new Date().toISOString() }).in('id', toArchive));
+    if (toDelete.length) {
+      await Promise.all([
+        sb.from('purchase_order_lines').update({ product_id: null }).in('product_id', toDelete), // ok if table missing
+        sb.from('supplier_products').delete().in('product_id', toDelete),
+        sb.from('product_documents').delete().in('product_id', toDelete).then(must),
+        sb.from('stock_movements').delete().in('product_id', toDelete).in('reference', OPENING_REFS).then(must),
+      ]);
+      must(await sb.from('products').delete().in('id', toDelete));
+    }
+    deleted += toDelete.length; archived += toArchive.length;
+    const names = (xs: string[]) => chunk.filter((p) => xs.includes(p.id)).map((p) => p.name + (p.code ? ` (${p.code})` : '')).join(', ');
+    if (toDelete.length) logActivity('product_delete', `Deleted ${toDelete.length}: ${names(toDelete)}`.slice(0, 2000));
+    if (toArchive.length) logActivity('product_edit', `Archived ${toArchive.length} with history: ${names(toArchive)}`.slice(0, 2000));
+  }
+  return { deleted, archived };
 }
 
 async function insertMovement(m: { product_id: string; type: MovementType; company: CompanyCode; delta: number; reference?: string | null; notes?: string | null; userId?: string | null }) {

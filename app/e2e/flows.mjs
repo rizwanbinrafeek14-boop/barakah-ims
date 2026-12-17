@@ -623,6 +623,24 @@ await flow('duplicates: same item under two codes is found and the extra copy de
   await page.getByText('1 already exist (unticked)').waitFor();
 });
 
+await flow('duplicates: select extra copies and delete them in one go', async ({ page, db }) => {
+  const pcs = db.products.filter((x) => x.unit === 'PCS');
+  const [a, b, c] = pcs;
+  for (const [p, code] of [[a, 'SSF-001'], [b, 'SSF-002'], [c, 'SSF-003']]) Object.assign(p, { name: 'SS FLANGE TEST 2"', code, size: '2"' });
+  db.stock_movements = db.stock_movements.filter((m) => m.product_id !== b.id && m.product_id !== c.id);
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Duplicates' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Possible duplicates' });
+  await dlg.getByText('SSF-003 · 2"').waitFor();
+  await dlg.getByRole('button', { name: 'Select extra copies' }).click();
+  assert.ok(!(await dlg.getByLabel('Select SSF-001').isChecked()) && await dlg.getByLabel('Select SSF-002').isChecked(), 'first kept, rest ticked');
+  const n = Number((await dlg.getByRole('button', { name: /^Delete selected/ }).textContent()).match(/\d+/)[0]);
+  await dlg.getByRole('button', { name: /^Delete selected/ }).click();
+  await page.getByRole('dialog', { name: `Delete ${n} product${n === 1 ? '' : 's'}?` }).getByRole('button', { name: `Delete ${n}` }).click();
+  await page.getByText(/^Deleted \d+/).waitFor();
+  assert.ok(db.products.some((p) => p.id === a.id) && !db.products.some((p) => p.id === b.id || p.id === c.id), 'extra copies gone, first kept');
+});
+
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);

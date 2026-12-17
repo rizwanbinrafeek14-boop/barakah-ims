@@ -32,7 +32,7 @@ export const qk = {
 };
 
 /** Fetch every row, 1000 at a time (Supabase caps a single response). */
-async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>, page = 1000, cap = 100000): Promise<T[]> {
+export async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>, page = 1000, cap = 100000): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; from < cap; from += page) {
     const rows = must(await build(from, from + page - 1));
