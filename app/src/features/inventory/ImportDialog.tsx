@@ -10,6 +10,7 @@ import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree } from '@/domain/importGuess';
 import { movementColumns } from '@/domain/stock';
+import { sameItemKey } from '@/domain/duplicates';
 import { errMsg } from '@/lib/utils';
 
 interface Row { include: boolean; name: string; code: string; size: string; material: string | null; category: string; sub_type: string | null; unit: string; brand: string; price: number | null; qty: number; duplicate: boolean }
@@ -28,6 +29,8 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
   const [err, setErr] = useState('');
 
   const codes = useMemo(() => new Set(products.map((p) => (p.code || '').trim().toLowerCase()).filter(Boolean)), [products]);
+  // the same item already saved under another code is a duplicate too (it made the double CPVC couplings)
+  const items = useMemo(() => new Set(products.map(sameItemKey)), [products]);
 
   const reset = () => { setFile(null); setRows([]); setErr(''); setProgress(0); setCatOverride(''); setSubOverride(''); };
 
@@ -47,6 +50,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
       const c = det.cols;
       const get = (r: unknown[], k: keyof typeof c) => (c[k] === undefined ? '' : String(r[c[k]!] ?? '').trim());
       const out: Row[] = [];
+      const seen = new Set<string>(); // the same item twice in one file is added once
       for (const r of data.slice(det.headerRow + 1)) {
         const name = get(r, 'name');
         if (!name || name.length < 2) continue;
@@ -56,11 +60,13 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         const code = get(r, 'code');
         const size = [get(r, 'size'), grade].filter(Boolean).join(' · ');
         const priceRaw = parseFloat(get(r, 'price').replace(/,/g, ''));
+        const key = sameItemKey({ name, size });
         out.push({
           include: true, name, code, size, material: guessMaterial(text, get(r, 'material')), category, sub_type: guessSubtype(text, category),
           unit: (get(r, 'unit') || 'PCS').toUpperCase(), brand: get(r, 'brand'), price: Number.isFinite(priceRaw) ? priceRaw : null,
-          qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), duplicate: !!code && codes.has(code.toLowerCase()),
+          qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), duplicate: (!!code && codes.has(code.toLowerCase())) || items.has(key) || seen.has(key),
         });
+        seen.add(key);
       }
       out.forEach((x) => { if (x.duplicate) x.include = false; });
       if (!out.length) setErr('No product rows found under the header.');
@@ -128,7 +134,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone="info">{rows.length} rows found</Badge>
-            {rows.some((r) => r.duplicate) && <Badge tone="warn">{rows.filter((r) => r.duplicate).length} codes already exist (unticked)</Badge>}
+            {rows.some((r) => r.duplicate) && <Badge tone="warn">{rows.filter((r) => r.duplicate).length} already exist (unticked)</Badge>}
             <Button size="sm" variant="ghost" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, include: true })))}>Tick all</Button>
             <Button size="sm" variant="ghost" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, include: false })))}>Untick all</Button>
           </div>
