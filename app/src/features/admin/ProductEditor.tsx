@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Check, ImageOff, ImageUp, Images, Pencil, Replace, X } from 'lucide-react';
+import { Check, ImageOff, ImageUp, Images, Pencil, Replace, Trash2, X } from 'lucide-react';
 import { Button, Card, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Select, Skeleton } from '@/components/ui';
 import { FindBar } from '@/components/FindBar';
 import { GroupCard } from '@/features/shop/Shop';
@@ -14,6 +14,7 @@ import { useInvalidate, usePhotoLibrary, useProducts, useSettings, qk } from '@/
 import { bulkUpdateProducts, uploadPublic } from '@/data/mutations';
 import { logActivity } from '@/lib/auth';
 import { cn, errMsg } from '@/lib/utils';
+import { BulkDeleteDialog } from '@/features/inventory/BulkDeleteDialog';
 import type { Product } from '@/domain/types';
 
 const PAGE = 60;
@@ -29,6 +30,7 @@ export default function ProductEditor() {
   const [shown, setShown] = useState(PAGE);
   const [edit, setEdit] = useState(false);
   const [rename, setRename] = useState(false);
+  const [del, setDel] = useState(false);
   const last = useRef<string | null>(null);
   const shift = useRef(false);
 
@@ -58,7 +60,8 @@ export default function ProductEditor() {
         <Button size="sm" variant="ghost" onClick={() => setSel(new Set([...sel, ...list.map((p) => p.id)]))} disabled={!list.length}>Select all {formatNum(list.length)}</Button>
         {sel.size > 0 && <Button size="sm" variant="ghost" onClick={addSame} title="Also select every size and brand of the selected items">Add same items</Button>}
         {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}><X />Clear</Button>}
-        <Button size="sm" variant="primary" className="ms-auto" disabled={!sel.size} onClick={() => setEdit(true)}><Pencil />Edit {sel.size || ''}</Button>
+        <Button size="sm" variant="danger" className="ms-auto" disabled={!sel.size} onClick={() => setDel(true)}><Trash2 />Delete {sel.size || ''}</Button>
+        <Button size="sm" variant="primary" disabled={!sel.size} onClick={() => setEdit(true)}><Pencil />Edit {sel.size || ''}</Button>
       </div>
       <p className="mb-3 hidden text-xs text-muted lg:block">Tip: hold Shift and click to select everything between two products.</p>
 
@@ -88,6 +91,7 @@ export default function ProductEditor() {
 
       {edit && <EditDialog items={selected} all={products} onClose={() => setEdit(false)} onDone={() => { setEdit(false); setSel(new Set()); }} />}
       {rename && <RenameDialog all={products} onClose={() => setRename(false)} />}
+      <BulkDeleteDialog items={selected} open={del} onOpenChange={setDel} onDone={() => setSel(new Set())} />
     </>
   );
 }

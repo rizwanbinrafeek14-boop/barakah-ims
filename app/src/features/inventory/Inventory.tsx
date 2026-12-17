@@ -3,13 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
 import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, ImagePlus, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
-import { Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
+import { Button, Card, Checkbox, Dialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
 import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
 import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
-import { assignPhoto, deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
+import { assignPhoto } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
@@ -22,6 +22,7 @@ import { DuplicatesDialog } from './DuplicatesDialog';
 import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
+import { BulkDeleteDialog } from './BulkDeleteDialog';
 import { PhotoPicker, ShopBrowser } from '@/features/shop/Shop';
 import { normalizeCat } from '@/domain/catalogue';
 import { familyStart } from '@/domain/quickAdd';
@@ -34,7 +35,6 @@ export function Inventory() {
   const { data: settings } = useSettings();
   const perms = usePerms();
   const { open } = useUI();
-  const invalidate = useInvalidate();
   const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const threshold = settings?.lowStockThreshold ?? 10;
@@ -50,7 +50,6 @@ export function Inventory() {
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [bulkDel, setBulkDel] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [dups, setDups] = useState(false);
   const [subCheck, setSubCheck] = useState(false);
   const [imp, setImp] = useState(false);
@@ -80,19 +79,6 @@ export function Inventory() {
   const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedProducts = products.filter((p) => sel.has(p.id));
-
-  const runBulkDelete = async () => {
-    setDeleting(true);
-    let del = 0, arch = 0;
-    try {
-      for (const p of selectedProducts) {
-        if (await deleteBlocker(p)) { if (!p.archived_at) { await setArchived(p, true); arch++; } } else { await deleteProduct(p); del++; }
-      }
-      toast.success([del && `Deleted ${del}`, arch && `archived ${arch} with history`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Nothing to change');
-    } catch (e) { toast.error(`Stopped after ${del + arch} products`, { description: errMsg(e) }); }
-    await invalidate(qk.products, qk.movements, qk.documents, qk.quotations);
-    setDeleting(false); setBulkDel(false); setSel(new Set()); setSelecting(false);
-  };
 
   return (
     <div>
@@ -147,8 +133,7 @@ export function Inventory() {
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
 
-      <ConfirmDialog open={bulkDel} onOpenChange={setBulkDel} loading={deleting} onConfirm={runBulkDelete} title={`Delete ${sel.size} products?`}
-        message="Products with stock movements or quotations are archived instead, so past reports stay right. The others are removed completely; that can't be undone." confirmLabel={`Delete ${sel.size}`} />
+      <BulkDeleteDialog items={selectedProducts} open={bulkDel} onOpenChange={setBulkDel} onDone={() => { setSel(new Set()); setSelecting(false); }} />
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SubtypeCheckDialog open={subCheck} onClose={() => setSubCheck(false)} />
       <ImportDialog open={imp} onClose={() => setImp(false)} />
