@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { familyLink, lineProblems, newLine, pastedLines, resolveLines, type QuickShared } from './quickAdd';
+import { familyLink, familyStart, lineProblems, newLine, pastedLines, resolveLines, type QuickShared } from './quickAdd';
 
 const s: QuickShared = { category: 'Valves', family: 'Gate Valve', material: 'CS', unit: 'PCS' };
 const line = (k: number, o: Partial<ReturnType<typeof newLine>>) => ({ ...newLine(k), ...o });
@@ -33,5 +33,15 @@ describe('add products line by line', () => {
     const all = [p('BMI Coupling 150', 'c1'), p('bmi coupling 150 ', 'c1'), p('BMI Coupling 150', null), p('BMI Coupling 150', 'c9', 'Fittings', 'x'), p('BMI Coupling 150', 'c2', 'Valves')];
     expect(familyLink(all, { category: 'Fittings', family: 'BMI COUPLING 150' })).toEqual({ count: 3, subType: 'BMI Coupling 150', cardId: 'c1' });
     expect(familyLink(all, { category: 'Fittings', family: 'New one' })).toEqual({ count: 0, subType: 'New one', cardId: null });
+  });
+
+  it('starts from a family of the products list', () => {
+    const p = (sub_type: string | null, material = 'CPVC') => ({ category: 'Fittings', sub_type, material, unit: 'PCS' });
+    const st = familyStart([p('Bush'), p('Bush'), p(null)], 'CPVC REDUCER BUSH');
+    expect(st).toEqual({ category: 'Fittings', family: 'Bush', material: 'CPVC', unit: 'PCS', prefix: 'CPVC REDUCER BUSH' });
+    expect(familyStart([p(null), p(null)], 'CPVC REDUCER BUSH').family).toBe('REDUCER BUSH');
+    // names follow the list family, so new sizes land in it
+    const s2 = { category: 'Fittings', family: 'Bush', material: 'CPVC', unit: 'PCS', prefix: 'CPVC REDUCER BUSH' };
+    expect(resolveLines(s2, [line(1, { size: '2"' })], [])[0].name).toBe('CPVC REDUCER BUSH 2"');
   });
 });

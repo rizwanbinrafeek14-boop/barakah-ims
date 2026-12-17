@@ -24,6 +24,8 @@ import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
 import { ShopBrowser } from '@/features/shop/Shop';
 import { normalizeCat } from '@/domain/catalogue';
+import { familyStart } from '@/domain/quickAdd';
+import type { EditorState } from '@/features/products/ProductEditorPage';
 
 type Level = '' | 'low' | 'critical' | 'out' | 'ok' | 'archived';
 
@@ -157,6 +159,7 @@ type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'size'; ke
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
   const { open } = useUI();
+  const nav = useNavigate();
   const perms = usePerms();
   const { t } = useTranslation();
   const reserved = useReserved();
@@ -210,7 +213,9 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         <span className="hidden md:block">{low > 0 ? <Status tone="bad">{low} low</Status> : crit > 0 ? <Status tone="warn">{crit} critical</Status> : <Status>OK</Status>}</span>
         <div className="flex items-center justify-end">
           <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{formatNum(f.items.reduce((a, p) => a + totalQty(p), 0))}</span><span className="text-[11px] text-muted">total</span></span>
-          <span className="hidden w-8 md:block" />
+          {perms.canEdit ? <Button size="icon-sm" variant="ghost" className="ms-1" title="Add sizes to this family" aria-label={`Add sizes to ${f.title}`}
+            onClick={(e) => { e.stopPropagation(); nav('/products/new', { state: { family: familyStart(f.items, f.title) } satisfies EditorState }); }}><Plus /></Button>
+            : <span className="hidden w-8 md:block" />}
         </div>
       </div>
     );

@@ -124,6 +124,22 @@ await flow('Add sizes from a card opens the line page filled in; new lines join 
   assert.equal(ins.name, 'BMI ZETA Coupling 3"'); assert.equal(ins.sub_type, 'ZETA Coupling'); assert.equal(ins.card_id, a.id); assert.equal(ins.material, 'BMI');
 });
 
+await flow('+ on a family in the products list opens the line page filled in', async ({ page, writes, db }) => {
+  const [a, b] = db.products.filter((x) => x.unit === 'PCS');
+  for (const [p, n, sz] of [[a, 'CPVC ZETA BUSH 1"', '1"'], [b, 'CPVC ZETA BUSH 2"', '2"']]) Object.assign(p, { name: n, size: sz, sub_type: 'Bush', category: 'Fittings', material: 'CPVC', card_id: null });
+  await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByRole('button', { name: 'Add sizes to CPVC ZETA BUSH' }).click();
+  await page.waitForURL(/\/products\/new$/);
+  assert.equal(await page.getByLabel('Sub-category (family)').inputValue(), 'Bush');
+  await page.getByLabel('Size, line 1').fill('3"');
+  assert.equal(await page.getByLabel('Product name, line 1').inputValue(), 'CPVC ZETA BUSH 3"', 'named like the list family');
+  await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
+  await page.getByText('1 product(s) added').waitFor();
+  const ins = w(writes, 'products', 'POST')[0].body;
+  assert.deepEqual([ins.name, ins.sub_type, ins.material, ins.category, ins.unit], ['CPVC ZETA BUSH 3"', 'Bush', 'CPVC', 'Fittings', 'PCS']);
+});
+
 await flow('admin adds and removes products on a card from its variants window', async ({ page, db }) => {
   const [a, b, c] = db.products.filter((x) => x.unit === 'PCS');
   Object.assign(a, { name: 'ZETA 45 Elbow BMI', sub_type: '45° Elbow', category: 'Fittings', brand: 'BMI' });

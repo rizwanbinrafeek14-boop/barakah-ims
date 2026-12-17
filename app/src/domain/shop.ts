@@ -1,5 +1,5 @@
 import type { Product, ProductImage } from './types';
-import { normalizeCat } from './catalogue';
+import { MATERIALS, normalizeCat } from './catalogue';
 
 /** One card in the shop: the same item across brands, materials and sizes. */
 export interface ShopGroup {
@@ -94,17 +94,19 @@ export function facetCounts(products: Product[], f: ShopFilter, facet: 'material
 
 /** A family in the products list: material plus the item words before the first number, e.g. "BMI CAP". */
 export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'>): { key: string; title: string } {
-  const mat = p.material?.trim() || '';
   // the brand is not part of the item: "KITZ BRASS BALL VALVE" and "Crane BRASS BALL VALVE" are one family
   const name = p.brand?.trim() ? p.name.replace(new RegExp(`(^|\\s)${esc(p.brand.trim())}(?=\\s|$)`, 'gi'), ' ') : p.name;
   const words = name.trim().split(/\s+/);
+  // no material saved: a name starting with one ("CPVC TEE 1\"") still counts as that material
+  const mat = p.material?.trim() || MATERIALS.find((m) => m.toLowerCase() === words[0]?.toLowerCase()) || '';
   let i = 0;
   while (i < words.length && mat && words[i].toLowerCase() === mat.toLowerCase()) i++;
   const item: string[] = [];
   for (; i < words.length && !/[\d"'″]/.test(words[i]); i++) item.push(words[i]);
   const body = item.join(' ') || baseName(p);
   const title = [body === body.toUpperCase() ? mat.toUpperCase() : mat, body].filter(Boolean).join(' ');
-  return { key: `${mat}|${body}`.toLowerCase(), title };
+  // the same item spelt two ways is one family
+  return { key: `${mat}|${body}`.toLowerCase().replace(/\badapter(s?)\b/g, 'adaptor$1'), title };
 }
 
 export interface Family { key: string; title: string; items: Product[] }
@@ -113,7 +115,8 @@ export interface Family { key: string; title: string; items: Product[] }
 export function groupFamilies(products: Product[]): Family[] {
   const map = new Map<string, Family>();
   for (const p of products) {
-    const { key, title } = familyOf(p);
+    // products put on one card (Make product card / Move to card) are one family here too
+    const { key, title } = p.card_id ? { key: `card:${p.card_id}`, title: p.sub_type?.trim() || familyOf(p).title } : familyOf(p);
     let f = map.get(key);
     if (!f) map.set(key, (f = { key, title, items: [] }));
     f.items.push(p);

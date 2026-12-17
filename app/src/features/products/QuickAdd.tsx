@@ -41,7 +41,7 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const link = useMemo(() => familyLink(products, s), [products, s]);
   const blocked = !s.family.trim() || ready.length === 0 || problems.some(Boolean);
 
-  const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}) }));
+  const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}), ...(k !== 'unit' ? { prefix: undefined } : {}) }));
   const setLine = (key: number, patch: Partial<QuickLine>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
   const addLines = (after: number | null, add: QuickLine[]) => {
     setLines((ls) => { const at = after == null ? ls.length : ls.findIndex((l) => l.key === after) + 1; return [...ls.slice(0, at), ...add, ...ls.slice(at)]; });
