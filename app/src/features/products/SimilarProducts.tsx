@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Boxes, Check, Plus, Search, X } from 'lucide-react';
-import { Button, Card, CardHeader, Input, Select } from '@/components/ui';
+import { Plus, Search } from 'lucide-react';
+import { Button, Input, Select } from '@/components/ui';
 import { ProductThumb } from '@/components/shared';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { groupKey, groupProducts } from '@/domain/shop';
 
-const PAGE = 30;
 import { qtyOf } from '@/domain/stock';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { formatNum } from '@/domain/money';
-import { useUI } from '@/lib/ui-store';
+
+const PAGE = 30;
 
 /** Stock at each store in one line; a store with none is red. */
 function Stores({ p }: { p: Product }) {
@@ -82,40 +82,3 @@ export function ProductSearchList({ products, exclude, onPick, family, cardOf, c
   );
 }
 
-/** The product editor's list of products shown on the same card as this one; saved with the product. */
-export function SimilarProducts({ self, draft, products, picks, onChange, co, onCo, ready }: {
-  self?: Product; draft: Product; products: Product[]; picks: string[]; onChange(ids: string[]): void;
-  co: '' | CompanyCode; onCo(co: '' | CompanyCode): void; ready: boolean;
-}) {
-  const { open } = useUI();
-  const byId = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const picked = picks.map((id) => byId.get(id)).filter((p): p is Product => !!p);
-
-  return (
-    <Card id="similar-products">
-      <CardHeader title="Similar products on this card" subtitle="Shown together as one card, with a picture of each variant in its slider" />
-      <div className="grid gap-3 p-5">
-        {!ready && <p role="status" className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-ink-2">Putting products on one card needs <b>database update 017</b> (Settings → Database setup).</p>}
-        {picked.length > 0 && (
-          <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Products on this card">
-            {picked.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-                <ProductThumb url={p.photo_url} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink">{p.name}</span>
-                  <span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{[p.brand, p.size].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
-                  <Stores p={p} />
-                </span>
-                <Button size="icon-sm" variant="ghost" title="Update stock" aria-label={`Update stock of ${p.name}`} onClick={() => open({ kind: 'stock-update', id: p.id })}><Boxes /></Button>
-                <Button size="icon-sm" variant="ghost" title="Take off this card" aria-label={`Remove ${p.name}`} onClick={() => onChange(picks.filter((x) => x !== p.id))}><X /></Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <ProductSearchList products={products} exclude={self ? [self.id, ...picks] : picks} onPick={(p) => onChange([...picks, p.id])} family={draft}
-          cardOf={self?.card_id || self?.id} co={co} onCo={onCo} disabled={!ready} />
-        {picked.length > 0 && <p className="flex items-center gap-1.5 text-xs text-muted"><Check className="size-3.5 text-ok" />{picked.length + 1} products on this card. Saved with the product.</p>}
-      </div>
-    </Card>
-  );
-}
