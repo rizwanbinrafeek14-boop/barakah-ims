@@ -33,6 +33,7 @@ import sql015 from '../../../supabase/migrations/015_product_sheet.sql?raw';
 import sql016 from '../../../supabase/migrations/016_heat_numbers.sql?raw';
 import sql017 from '../../../supabase/migrations/017_product_cards.sql?raw';
 import sql018 from '../../../supabase/migrations/018_stock_take_reset.sql?raw';
+import sql019 from '../../../supabase/migrations/019_push_keys_fix.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -112,7 +113,7 @@ function PushSetup() {
     try {
       const k = await generatePushKeys();
       const { error } = await sb.rpc('push_set_keys', { p_public: k.publicKey, p_private: k.privateKey });
-      if (error) throw new Error(/push_set_keys|schema cache|does not exist/i.test(error.message) ? 'Run database update 010 first (Database setup tab).' : error.message);
+      if (error) throw new Error(/push_set_keys|schema cache|does not exist/i.test(error.message) ? 'Run database update 010 first (Database setup tab).' : /requires a WHERE/i.test(error.message) ? 'Run database update 019 (Database setup tab), then try again.' : error.message);
       setKey(k.publicKey); logActivity('settings', key ? 'Replaced the notification keys' : 'Turned on notifications');
       toast.success('Notifications are on for the team', { description: 'Each person turns them on for their phone in My profile.' });
       try { await enablePush(); } catch { /* the admin can do this from My profile */ }
@@ -337,6 +338,7 @@ const MIGRATIONS = [
   { id: '018', title: 'Stock take reset', why: 'Lets an admin set every product’s stock to 0 before a full count (Stock count page). Each old quantity is kept in the stock history. Nothing changes until an admin runs it.', sql: sql018,
     // check mode only counts; it never resets
     check: async () => (await sb.rpc('zero_all_stock', { p_check: true })).error?.code !== 'PGRST202' },
+  { id: '019', title: 'Notifications fix', why: 'Fixes “Could not turn on notifications: DELETE requires a WHERE clause” in Settings → General. Run 010 first.', sql: sql019, check: null },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 
