@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, assembleCode, typeCode, materialCode } from './codes';
-import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere } from './stock';
+import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
 import { totals, lineTotal } from './money';
 import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
 import { normalizeQuotStatus } from './status';
@@ -36,6 +36,12 @@ describe('product codes', () => {
 });
 
 describe('stock rules', () => {
+  it('stock take sheet keeps every product holding stock, by category then name', () => {
+    const p = (name: string, category: string | null, bv: number | null, is = 0, sw = 0) => ({ name, category, qty_bv: bv, qty_is: is, qty_sw: sw });
+    const rows = stockSheetRows([p('Zed', 'Valves', 1), p('Empty', 'Valves', 0), p('Nulls', null, null), p('Owed', null, 0, -2), p('Abe', 'Valves', 0, 0, 3), p('Bolt', 'Bolts', 5)]);
+    expect(rows.map((r) => r.name)).toEqual(['Bolt', 'Abe', 'Zed', 'Owed']);
+  });
+
   it('low only when all three companies are under threshold', () => {
     expect(isLowStock(P({ qty_bv: 2, qty_is: 3, qty_sw: 9 }), 10)).toBe(true);
     expect(isLowStock(P({ qty_bv: 2, qty_is: 3, qty_sw: 10 }), 10)).toBe(false);

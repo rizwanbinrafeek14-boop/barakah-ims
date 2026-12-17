@@ -296,6 +296,36 @@ await flow('stock count applies only differences', async ({ page, writes, db }) 
   const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.type, 'adjustment'); assert.equal(mv.qty_change, 2);
 });
 
+await flow('stock take: admin saves the PDF, then sets all stock to 0', async ({ page, writes, db }) => {
+  const held = db.products.filter((p) => (p.qty_bv || 0) + (p.qty_is || 0) + (p.qty_sw || 0) !== 0).length;
+  assert.ok(held > 0);
+  await page.goto(BASE + '/stock-count');
+  const zero = page.getByRole('button', { name: /Set all stock to 0/ });
+  assert.ok(await zero.isDisabled(), 'reset waits for the PDF');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download stock PDF/ }).click()]);
+  assert.match(dl.suggestedFilename(), /^stock-before-count-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdf = await (await import('node:fs/promises')).readFile(await dl.path());
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  await zero.click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByText(`${held} product(s) hold stock`).waitFor();
+  const go = dlg.getByRole('button', { name: 'Set to 0' });
+  assert.ok(await go.isDisabled());
+  await dlg.getByLabel('Type ZERO to confirm').fill('zero');
+  await go.click();
+  await page.getByText(/All stock set to 0/).waitFor();
+  assert.ok(db.products.every((p) => !p.qty_bv && !p.qty_is && !p.qty_sw));
+  const mv = w(writes, 'stock_movements', 'POST').map((x) => x.body);
+  assert.ok(mv.length >= held && mv.every((m) => m.type === 'adjustment' && m.reference.startsWith('Stock take ')));
+});
+
+await flow('stock take box is admin only', async ({ page, db }) => {
+  db.profiles[0].role = 'manager';
+  await page.goto(BASE + '/stock-count');
+  await page.getByRole('heading', { name: 'Stock count' }).waitFor();
+  assert.equal(await page.getByText('Stock take (admin)').count(), 0);
+});
+
 await flow('issue tax invoice from quotation with stock deduction', async ({ page, writes, db }) => {
   const q = db.quotations.find((x) => x.status === 'accepted');
   q.quotation_lines.forEach((l) => { db.products.find((p) => p.id === l.product_id)[`qty_${q.company}`] = 100; });

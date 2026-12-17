@@ -239,3 +239,14 @@ export async function bulkUpdateProducts(ids: string[], patch: Partial<Product>)
     must(await sb.from('products').update({ ...patch, updated_at: new Date().toISOString() }).in('id', ids.slice(i, i + 200)));
   }
 }
+
+/**
+ * Stock take (update 018, admins only): every product's stock at every company set to 0, each old quantity logged
+ * as an adjustment. `check` only counts the products that would change. Throws a plain message before update 018.
+ */
+export async function zeroAllStock(opts: { reference?: string; check?: boolean } = {}): Promise<number> {
+  const { data, error } = await sb.rpc('zero_all_stock', { p_reference: opts.reference ?? 'Stock take', p_check: !!opts.check });
+  if (missingFn(error)) throw new Error('Run database update 018 (Settings → Database setup) first');
+  if (error) throw error;
+  return Number(data) || 0;
+}

@@ -146,6 +146,15 @@ export async function installMock(page, db, opts = {}) {
         const m = db.stock_movements.at(-1); m.heat_no = b.p_heat_no?.trim() || null; m.mtc_doc_id = b.p_mtc_doc || null;
         return route.fulfill({ json: m.id });
       }
+      if (fn.startsWith('zero_all_stock')) { // migration 018: admins only; each non-zero quantity logged, then set to 0
+        const held = (db.products || []).filter((p) => ['bv', 'is', 'sw'].some((c) => Number(p[`qty_${c}`] || 0) !== 0));
+        if (b.p_check) return route.fulfill({ json: held.length });
+        if (db.profiles?.[0]?.role !== 'admin') throw new Error('Only an admin can reset all stock');
+        for (const p of held) for (const c of ['bv', 'is', 'sw']) { const q = Number(p[`qty_${c}`] || 0); if (!q) continue;
+          const m = { id: `mv_${Math.random().toString(36).slice(2, 9)}`, product_id: p.id, type: 'adjustment', company: c, qty: Math.abs(q), qty_change: -q, reference: b.p_reference ?? null, notes: `Reset to 0 for stock take (was ${q})`, created_at: new Date().toISOString() };
+          (db.stock_movements ||= []).push(m); writes.push({ method: 'POST', table: 'stock_movements', body: m, query: '' }); p[`qty_${c}`] = 0; }
+        return route.fulfill({ json: held.length });
+      }
       if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
     } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
     if (fn.startsWith('product_sheet')) { // same whitelist as migration 015

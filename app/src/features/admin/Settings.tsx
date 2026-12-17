@@ -32,6 +32,7 @@ import sql014 from '../../../supabase/migrations/014_invoice_payments.sql?raw';
 import sql015 from '../../../supabase/migrations/015_product_sheet.sql?raw';
 import sql016 from '../../../supabase/migrations/016_heat_numbers.sql?raw';
 import sql017 from '../../../supabase/migrations/017_product_cards.sql?raw';
+import sql018 from '../../../supabase/migrations/018_stock_take_reset.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -293,6 +294,9 @@ const MIGRATIONS = [
     check: async () => !(await sb.from('stock_movements').select('id, heat_no, mtc_doc_id').limit(1)).error },
   { id: '017', title: 'Product cards', why: 'Put similar products (other brands or sizes of the same item) on one card in the shop and the products page, picked by searching in the product editor. Until it is run, cards are grouped automatically.', sql: sql017,
     check: async () => !(await sb.from('products').select('id, card_id').limit(1)).error },
+  { id: '018', title: 'Stock take reset', why: 'Lets an admin set every product’s stock to 0 before a full count (Stock count page). Each old quantity is kept in the stock history. Nothing changes until an admin runs it.', sql: sql018,
+    // check mode only counts; it never resets
+    check: async () => (await sb.rpc('zero_all_stock', { p_check: true })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

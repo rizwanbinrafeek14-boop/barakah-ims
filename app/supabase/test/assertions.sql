@@ -318,3 +318,19 @@ BEGIN
   SELECT count(*) INTO n FROM products WHERE id = a AND card_id IS NULL; ASSERT n = 1, 'deleting the lead frees the card';
   RAISE NOTICE 'product card checks passed';
 END $$;
+
+-- 018: only an admin resets all stock; every non-zero quantity is logged first
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b';
+  r text; n int; before_moves int; nonzero int;
+BEGIN
+  SELECT count(*) INTO nonzero FROM products WHERE qty_bv <> 0 OR qty_is <> 0 OR qty_sw <> 0;
+  ASSERT public.zero_all_stock('x', true) = nonzero, 'check mode counts';
+  r := pg_temp.as_user(mgr, $q$SELECT public.zero_all_stock('Stock take test')$q$); ASSERT r LIKE 'denied%%Only an admin%%', 'manager refused: ' || r;
+  SELECT count(*) INTO n FROM products WHERE qty_bv <> 0 OR qty_is <> 0 OR qty_sw <> 0; ASSERT n = nonzero, 'nothing changed by the refused call';
+  SELECT count(*) INTO before_moves FROM stock_movements;
+  r := pg_temp.as_user(admin, $q$SELECT public.zero_all_stock('Stock take test')$q$); ASSERT r = 'ok', 'admin resets: ' || r;
+  SELECT count(*) INTO n FROM products WHERE qty_bv <> 0 OR qty_is <> 0 OR qty_sw <> 0; ASSERT n = 0, 'all zero, left ' || n;
+  SELECT count(*) INTO n FROM stock_movements WHERE reference = 'Stock take test'; ASSERT n > 0 AND n = (SELECT count(*) FROM stock_movements) - before_moves, 'one movement per non-zero quantity';
+  RAISE NOTICE 'stock take reset checks passed';
+END $$;
