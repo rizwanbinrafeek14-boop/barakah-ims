@@ -483,6 +483,9 @@ await flow('prints on the chosen company letterhead', async ({ page }) => {
   await page.getByLabel('Paper').selectOption('plain');
   assert.equal(await page.locator('img[data-letterhead]').count(), 0);
   await page.getByText('IRON SPRING TRADING EST.').first().waitFor();
+  await page.getByLabel('Print as').selectOption('sw'); // "Issued by" carries the company's email, not the user's
+  await page.getByText('Email : sales@stablewayksa.com').waitFor();
+  assert.equal(await page.getByText('admin@example.com').count(), 0);
 });
 
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
