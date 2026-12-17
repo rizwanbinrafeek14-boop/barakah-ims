@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/ui';
 import { qk, useInvalidate } from '@/data/queries';
-import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
+import { deleteOrArchive } from '@/data/mutations';
 import { errMsg } from '@/lib/utils';
 import type { Product } from '@/domain/types';
 
@@ -12,13 +12,10 @@ export function BulkDeleteDialog({ items, open, onOpenChange, onDone }: { items:
   const [deleting, setDeleting] = useState(false);
   const run = async () => {
     setDeleting(true);
-    let del = 0, arch = 0;
     try {
-      for (const p of items) {
-        if (await deleteBlocker(p)) { if (!p.archived_at) { await setArchived(p, true); arch++; } } else { await deleteProduct(p); del++; }
-      }
+      const { deleted: del, archived: arch } = await deleteOrArchive(items);
       toast.success([del && `Deleted ${del}`, arch && `archived ${arch} with history`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Nothing to change');
-    } catch (e) { toast.error(`Stopped after ${del + arch} products`, { description: errMsg(e) }); }
+    } catch (e) { toast.error('Could not delete everything', { description: errMsg(e) }); }
     await invalidate(qk.products, qk.movements, qk.documents, qk.quotations);
     setDeleting(false); onOpenChange(false); onDone();
   };
