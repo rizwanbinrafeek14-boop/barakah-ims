@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Archive, ArchiveRestore, Boxes, Copy, Ruler, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Boxes, Copy, ListPlus, Ruler, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from '@/components/ui';
 import { StockBadge } from '@/components/shared';
 import { NotSetUpError, qk, useDocuments, useGalleryImages, useInvalidate, useProductImages, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers } from '@/data/queries';
@@ -23,6 +23,7 @@ import { useUI } from '@/lib/ui-store';
 import { errMsg } from '@/lib/utils';
 import { ImageManager } from './ImageManager';
 import { SimilarProducts } from './SimilarProducts';
+import { QuickAdd } from './QuickAdd';
 
 const empty: ProductInput = {
   name: '', code: '', material: 'CS', category: 'Valves', sub_type: '', unit: 'PCS', size: '', brand: '', description: '',
@@ -41,9 +42,11 @@ export default function ProductEditorPage() {
   const { id } = useParams();
   const nav = useNavigate();
   const state = (useLocation().state || {}) as EditorState;
+  const [params] = useSearchParams();
   const { data: products = [], isLoading } = useProducts({ withArchived: true });
   const product = id ? products.find((p) => p.id === id) : undefined;
   if (id && isLoading) return <div className="grid gap-4"><Skeleton className="h-40" /><Skeleton className="h-96" /></div>;
+  if (!id && !state.preset && !params.has('full')) return <QuickAdd />; // a new product starts line by line; ?full=1 is the full form
   if (id && !product) return <EmptyState icon={PackageX} title="Product not found" description="It may have been deleted." action={<Button onClick={() => nav('/products')}>Back to products</Button>} />;
   return <Editor key={id || `new-${state.preset?.name || ''}`} product={product} state={state} />;
 }
@@ -183,6 +186,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
       <PageHeader title={product ? 'Edit product' : state.newSize ? 'New size' : state.preset?.name ? 'Duplicate product' : 'New product'}
         subtitle={product ? <>{product.name}{product.code && <span className="ms-2 font-mono">{product.code}</span>}</> : 'Fill in the details; the preview card shows how it will look.'}
         actions={<>
+          {!product && !state.preset && <Button variant="ghost" onClick={() => nav('/products/new')} title="Several sizes of one family at once"><ListPlus />Line by line</Button>}
           {product && <Button variant="ghost" onClick={duplicate}><Copy />Duplicate</Button>}
           <Button variant="ghost" onClick={() => setSizeAsk('')} title="The same product in another size"><Ruler />{product ? 'Add size' : 'Save & add size'}</Button>
           {product && ready && (product.archived_at

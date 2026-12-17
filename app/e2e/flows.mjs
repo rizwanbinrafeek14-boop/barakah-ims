@@ -36,7 +36,7 @@ await flow('login screen signs in', async ({ page }) => {
 }, { mock: { loggedIn: false } });
 
 await flow('add product with opening stock', async ({ page, writes }) => {
-  await page.goto(BASE + '/products/new');
+  await page.goto(BASE + '/products/new?full=1');
   await page.getByLabel('Product name').fill('CS Gate Valve 2" 150# test');
   await page.getByLabel('Opening stock · Barakah Valves').fill('12');
   await page.getByRole('button', { name: 'Add product' }).last().click();
@@ -45,6 +45,36 @@ await flow('add product with opening stock', async ({ page, writes }) => {
   assert.equal(ins.body.name, 'CS Gate Valve 2" 150# test'); assert.equal(Number(ins.body.qty_bv), 12);
   const mv = w(writes, 'stock_movements', 'POST')[0];
   assert.ok(mv, 'opening stock movement'); assert.equal(mv.body[0].qty, 12); assert.equal(mv.body[0].qty_change, 12);
+});
+
+await flow('add products line by line: shared family, names and codes filled in, opening stock logged', async ({ page, writes, db }) => {
+  await page.goto(BASE + '/products/new');
+  await page.getByLabel('Sub-category (family)').fill('Gate Valve');
+  await page.getByLabel('Brand').fill('Zeta');
+  await page.getByLabel('Size, line 1').fill('2"');
+  await page.getByLabel('Details, line 1').fill('150#');
+  await page.getByLabel('Stock at Barakah Valves, line 1').fill('7');
+  await page.getByLabel('Price, line 2').press('Tab'); // nothing typed on line 2 yet
+  await page.getByLabel('Size, line 2').fill('3"');
+  await page.getByLabel('Product name, line 2').fill('Zeta special valve');
+  await page.getByLabel('Size, line 3').press('Enter'); // Enter on the last line adds a 4th
+  await page.getByLabel('Size, line 4').waitFor();
+  assert.equal(await page.getByLabel('Product name, line 1').inputValue(), 'Zeta CS Gate Valve 2" 150#');
+  const code1 = await page.getByLabel('Item code, line 1').inputValue();
+  assert.match(code1, /^CSGV2-\d{3}$/);
+  // a name that already exists is stopped
+  await page.getByLabel('Product name, line 3').fill(db.products[0].name);
+  await page.getByText('A product with this name already exists').waitFor();
+  assert.ok(await page.getByRole('button', { name: /^Save 3 products$/ }).first().isDisabled());
+  await page.getByLabel('Remove line 3').click();
+  await page.getByRole('button', { name: /^Save 2 products$/ }).first().click();
+  await page.getByText('2 product(s) added').waitFor();
+  const ins = w(writes, 'products', 'POST').map((x) => x.body);
+  assert.deepEqual(ins.map((b) => b.name), ['Zeta CS Gate Valve 2" 150#', 'Zeta special valve']);
+  assert.ok(ins.every((b) => b.category === 'Valves' && b.sub_type === 'Gate Valve' && b.brand === 'Zeta' && b.unit === 'PCS'));
+  assert.equal(ins[0].code, code1); assert.equal(Number(ins[0].qty_bv), 7);
+  const mv = w(writes, 'stock_movements', 'POST');
+  assert.equal(mv.length, 1); assert.equal(mv[0].body[0].qty, 7);
 });
 
 await flow('edit product keeps category & unit; images added before old ones go', async ({ page, writes, db }) => {
