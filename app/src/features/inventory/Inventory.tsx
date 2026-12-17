@@ -2,27 +2,27 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { toast } from 'sonner';
-import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
-import { Button, Card, Checkbox, ConfirmDialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
+import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, ImagePlus, LayoutGrid, List, Pencil, Plus, Trash2, Upload, X, PackageSearch, Boxes } from 'lucide-react';
+import { Button, Card, Checkbox, ConfirmDialog, Dialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
 import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
 import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
-import { deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
+import { assignPhoto, deleteBlocker, deleteProduct, setArchived } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
 import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
-import { usePerms } from '@/lib/auth';
+import { useAuth, usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
 import { DuplicatesDialog } from './DuplicatesDialog';
 import { SubtypeCheckDialog } from './SubtypeCheckDialog';
 import { ImportDialog } from './ImportDialog';
 import { exportProductsExcel } from './exportExcel';
-import { ShopBrowser } from '@/features/shop/Shop';
+import { PhotoPicker, ShopBrowser } from '@/features/shop/Shop';
 import { normalizeCat } from '@/domain/catalogue';
 import { familyStart } from '@/domain/quickAdd';
 import type { EditorState } from '@/features/products/ProductEditorPage';
@@ -54,12 +54,14 @@ export function Inventory() {
   const [dups, setDups] = useState(false);
   const [subCheck, setSubCheck] = useState(false);
   const [imp, setImp] = useState(false);
+  const [noPhoto, setNoPhoto] = useState(params.get('photo') === 'none');
+  const [photoFor, setPhotoFor] = useState<{ ids: string[]; title: string } | null>(null);
 
   useEffect(() => { safeLocal('bims_inv_view2', view); }, [view]);
   useEffect(() => { safeLocal('bims_inv_grouped', grouped ? null : '0'); }, [grouped]);
   useEffect(() => {
-    setParams({ ...findToParams(find), ...(level && { level }) }, { replace: true });
-  }, [find, level, setParams]);
+    setParams({ ...findToParams(find), ...(level && { level }), ...(noPhoto && { photo: 'none' }) }, { replace: true });
+  }, [find, level, noPhoto, setParams]);
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -69,11 +71,12 @@ export function Inventory() {
       if (level === 'critical' && !isCritical(p)) return false;
       if (level === 'out' && totalQty(p) !== 0) return false;
       if (level === 'ok' && isLowStock(p, threshold)) return false;
+      if (noPhoto && p.photo_url) return false;
       return true;
     });
-  }, [products, find, co, level, threshold]);
+  }, [products, find, co, level, threshold, noPhoto]);
 
-  const activeFilters = [isFinding(find), co, level].filter(Boolean).length;
+  const activeFilters = [isFinding(find), co, level, noPhoto].filter(Boolean).length;
   const categories = useMemo(() => [...new Set(products.map((p) => normalizeCat(p.category)))].sort(), [products]);
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const selectedProducts = products.filter((p) => sel.has(p.id));
@@ -106,14 +109,15 @@ export function Inventory() {
           primary={perms.canEdit && <Button variant="primary" className="hidden sm:inline-flex" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>} />} />
 
       <FindBar products={products} value={find} onSearch={setFind} />
-      <FilterPanel active={[co, level].filter(Boolean).length} search={null}
+      <FilterPanel active={[co, level, noPhoto].filter(Boolean).length} search={null}
         trailing={<>
-          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setFind(EMPTY_FIND); setCo(''); setLevel(''); }}><X />Clear</Button>}
+          {activeFilters > 0 && <Button size="sm" variant="ghost" onClick={() => { setFind(EMPTY_FIND); setCo(''); setLevel(''); setNoPhoto(false); }}><X />Clear</Button>}
           {view === 'list' && <Checkbox checked={grouped} onChange={setGrouped} label="Group by item" className="px-1 whitespace-nowrap text-ink-2" />}
           <Segmented value={view} onChange={setView} options={[{ value: 'list', label: <List className="size-4" /> }, { value: 'grid', label: <LayoutGrid className="size-4" /> }]} />
         </>}>
         <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode | '')} className="lg:w-44"><option value="">All companies</option>{COMPANIES.map((c) => <option key={c} value={c}>In stock · {COMPANY_NAMES[c]}</option>)}</Select>
         <Select value={level} onChange={(e) => setLevel(e.target.value as Level)} className="lg:w-40"><option value="">Any stock level</option><option value="low">Low stock</option><option value="critical">Critical (&lt;5)</option><option value="out">Out of stock</option><option value="ok">Healthy</option><option value="archived">Archived</option></Select>
+        <Checkbox checked={noPhoto} onChange={setNoPhoto} label="No photo" className="px-1 whitespace-nowrap text-ink-2" />
       </FilterPanel>
 
       {selecting && (
@@ -123,6 +127,7 @@ export function Inventory() {
           {sel.size > 0 && <Button size="sm" variant="ghost" onClick={() => setSel(new Set())}>Clear</Button>}
           <div className="ms-auto flex gap-2">
             <Button size="sm" disabled={!sel.size} onClick={() => nav(`/labels?ids=${[...sel].join(',')}`)}><QrCode />Labels</Button>
+            {perms.canEdit && <Button size="sm" disabled={!sel.size} onClick={() => setPhotoFor({ ids: [...sel], title: `${sel.size} selected` })}><ImagePlus />Assign photo</Button>}
             {perms.isAdmin && <Button size="sm" disabled={!sel.size} onClick={() => nav('/product-editor', { state: { ids: [...sel] } })}><Pencil />Bulk edit</Button>}
             {perms.isAdmin && <Button size="sm" variant="danger" disabled={!sel.size} onClick={() => setBulkDel(true)}><Trash2 />Delete</Button>}
           </div>
@@ -137,7 +142,7 @@ export function Inventory() {
         <Card><EmptyState icon={PackageSearch} title={products.length ? 'No products match' : 'No products yet'} description={products.length ? 'Try a different search or clear the filters.' : 'Add your first product or import an Excel sheet.'}
           action={perms.canEdit && !products.length ? <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button> : undefined} /></Card>
       ) : view === 'list' ? (
-        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={isFinding(find)} />
+        <ProductList items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} setSel={setSel} grouped={grouped} openAll={isFinding(find)} onPhoto={perms.canEdit ? (ids, title) => setPhotoFor({ ids, title }) : undefined} />
       ) : (
         <ProductGrid items={filtered} threshold={threshold} selecting={selecting} sel={sel} toggle={toggle} />
       )}
@@ -147,6 +152,7 @@ export function Inventory() {
       <DuplicatesDialog open={dups} onClose={() => setDups(false)} />
       <SubtypeCheckDialog open={subCheck} onClose={() => setSubCheck(false)} />
       <ImportDialog open={imp} onClose={() => setImp(false)} />
+      {photoFor && <PhotoDialog {...photoFor} onClose={(done) => { setPhotoFor(null); if (done && selecting) { setSel(new Set()); setSelecting(false); } }} />}
     </div>
   );
 }
@@ -157,7 +163,7 @@ function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.Rea
 
 type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
-function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean }) {
+function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll, onPhoto }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean; onPhoto?(ids: string[], title: string): void }) {
   const { open } = useUI();
   const nav = useNavigate();
   const perms = usePerms();
@@ -213,6 +219,8 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         <span className="hidden md:block">{low > 0 ? <Status tone="bad">{low} low</Status> : crit > 0 ? <Status tone="warn">{crit} critical</Status> : <Status>OK</Status>}</span>
         <div className="flex items-center justify-end">
           <span className="text-end md:hidden"><span className="block text-sm font-semibold text-ink tabular">{formatNum(f.items.reduce((a, p) => a + totalQty(p), 0))}</span><span className="text-[11px] text-muted">total</span></span>
+          {onPhoto && <Button size="icon-sm" variant="ghost" className="ms-1" title="Photo for this family" aria-label={`Photo for ${f.title}`}
+            onClick={(e) => { e.stopPropagation(); const missing = f.items.filter((p) => !p.photo_url); onPhoto((missing.length ? missing : f.items).map((p) => p.id), f.title); }}><ImagePlus /></Button>}
           {perms.canEdit ? <Button size="icon-sm" variant="ghost" className="ms-1" title="Add sizes to this family" aria-label={`Add sizes to ${f.title}`}
             onClick={(e) => { e.stopPropagation(); nav('/products/new', { state: { family: familyStart(f.items, f.title) } satisfies EditorState }); }}><Plus /></Button>
             : <span className="hidden w-8 md:block" />}
@@ -301,5 +309,26 @@ function ProductGrid({ items, threshold, selecting, sel, toggle }: { items: Prod
       </div>
       {items.length > limit && <div className="mt-4 text-center"><Button onClick={() => setLimit((l) => l + 120)}>Show more ({formatNum(items.length - limit)} left)</Button></div>}
     </>
+  );
+}
+
+/** One photo for several products at once: the main picture of each; their other pictures stay behind it. */
+function PhotoDialog({ ids, title, onClose }: { ids: string[]; title: string; onClose(done: boolean): void }) {
+  const { profile } = useAuth();
+  const invalidate = useInvalidate();
+  const [busy, setBusy] = useState(false);
+  const give = async (photo: File | { file_url: string; photo_id: string | null }) => {
+    setBusy(true);
+    try {
+      await assignPhoto(ids, photo, profile?.id);
+      await invalidate(qk.products, qk.productImages, qk.photos);
+      toast.success(`Photo assigned to ${ids.length} ${ids.length === 1 ? 'product' : 'products'}`);
+      onClose(true);
+    } catch (e) { toast.error('Could not assign the photo', { description: errMsg(e) }); setBusy(false); }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && !busy && onClose(false)} size="lg" title={`Photo · ${title}`} description={`For ${ids.length} ${ids.length === 1 ? 'product' : 'products'}`}>
+      {busy ? <p className="py-6 text-center text-sm text-muted">Saving the photo…</p> : <PhotoPicker onPick={(ph) => void give(ph)} />}
+    </Dialog>
   );
 }

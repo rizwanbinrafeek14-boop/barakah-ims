@@ -404,7 +404,7 @@ function CardPicker({ products, exclude, onPick }: { products: Product[]; exclud
 }
 
 /** Upload a photo or pick one from the Photo Library. */
-function PhotoPicker({ onPick }: { onPick(photo: File | { file_url: string; photo_id: string | null }): void }) {
+export function PhotoPicker({ onPick }: { onPick(photo: File | { file_url: string; photo_id: string | null }): void }) {
   const { data: photos = [], isError } = usePhotoLibrary();
   const [q, setQ] = useState('');
   const hits = photos.filter((ph) => !q.trim() || `${ph.name} ${ph.category ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 60);

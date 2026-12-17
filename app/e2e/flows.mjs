@@ -140,6 +140,31 @@ await flow('+ on a family in the products list opens the line page filled in', a
   assert.deepEqual([ins.name, ins.sub_type, ins.material, ins.category, ins.unit], ['CPVC ZETA BUSH 3"', 'Bush', 'CPVC', 'Fittings', 'PCS']);
 });
 
+await flow('No photo filter; one photo for a whole family, and for selected products', async ({ page, db }) => {
+  const [a, b, d, c] = db.products.filter((x) => x.unit === 'PCS');
+  const set = (p, name, photo) => Object.assign(p, { name, material: 'CPVC', category: 'Fittings', sub_type: null, card_id: null, photo_url: photo });
+  set(a, 'CPVC ZETA TEE 1"', null); set(b, 'CPVC ZETA TEE 2"', null); set(d, 'CPVC ZETA TEE 3"', 'https://x/d.jpg'); set(c, 'CPVC ZETA ELBOW 1"', null);
+  db.photo_library = [{ id: 'ph1', name: 'Tee pic', category: 'Products', file_url: 'https://x/tee.jpg', created_at: '2026-01-01T00:00:00Z' }];
+  await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByLabel('No photo').check();
+  await page.getByRole('button', { name: 'Photo for CPVC ZETA TEE' }).waitFor();
+  assert.equal(await page.getByText(d.name).count(), 0, 'products with a photo are hidden');
+  await page.getByRole('button', { name: 'Photo for CPVC ZETA TEE' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Photo · CPVC ZETA TEE' });
+  await dlg.getByText('For 2 products').waitFor();
+  await dlg.getByRole('button', { name: 'Use Tee pic' }).click();
+  await page.getByText('Photo assigned to 2 products').waitFor();
+  assert.deepEqual([a.photo_url, b.photo_url, d.photo_url], ['https://x/tee.jpg', 'https://x/tee.jpg', 'https://x/d.jpg'], 'the one that had a photo keeps it');
+  // a product on its own: Select → Assign photo
+  await page.getByRole('button', { name: 'Select', exact: true }).first().click();
+  await page.getByText(c.name).click();
+  await page.getByRole('button', { name: 'Assign photo' }).click();
+  await page.getByRole('dialog', { name: 'Photo · 1 selected' }).getByRole('button', { name: 'Use Tee pic' }).click();
+  await page.getByText('Photo assigned to 1 product').waitFor();
+  assert.equal(c.photo_url, 'https://x/tee.jpg');
+});
+
 await flow('admin adds and removes products on a card from its variants window', async ({ page, db }) => {
   const [a, b, c] = db.products.filter((x) => x.unit === 'PCS');
   Object.assign(a, { name: 'ZETA 45 Elbow BMI', sub_type: '45° Elbow', category: 'Fittings', brand: 'BMI' });
