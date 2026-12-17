@@ -44,6 +44,15 @@ describe('shop grouping', () => {
     expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['BMI CAP', ['b', 'a']], ['BMI TEE', ['c']]]);
   });
 
+  it('families: spelling, missing material and cards', () => {
+    const k = (name: string, material: string | null = 'CPVC') => familyOf({ name, material, brand: null, size: null }).key;
+    expect(k('CPVC MALE ADAPTOR S/80 1 1/4"')).toBe(k('CPVC MALE ADAPTER SCH80 1"'));
+    expect(k('CPVC MALE ADAPTOR S/80 1 1/4"', null)).toBe(k('CPVC MALE ADAPTOR 1"'));
+    expect(k('CPVC TEE 1"')).not.toBe(k('CPVC MALE ADAPTOR 1"'));
+    const fs = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('b', { name: 'CPVC COUPLER 2"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('c', { name: 'CPVC SOCKET 2"', material: 'CPVC' })]);
+    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['b', 'a']], ['CPVC SOCKET', ['c']]]);
+  });
+
   it('one family and one size bucket per item, size and specs, whatever the brand', () => {
     const v = (id: string, name: string, brand: string | null, size: string) => p(id, { name, brand, material: 'Brass', size });
     const items = [
