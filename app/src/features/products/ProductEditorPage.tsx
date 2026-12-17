@@ -60,7 +60,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
     const base = product ? (({ id: _i, created_at: _c, updated_at: _u, created_by: _b, ...rest }) => (void _i, void _c, void _u, void _b, rest))(product) : state.preset;
     return { ...empty, ...base, card_id: undefined } as ProductInput; // the card is changed from the card's own window
   });
-  const knownMat = !f.material || MATERIALS.includes(f.material);
+  const knownMat = !f.material || (settings?.materials ?? MATERIALS).includes(f.material);
   const [otherMat, setOtherMat] = useState(knownMat ? '' : f.material || '');
   const [matChoice, setMatChoice] = useState(knownMat ? f.material || 'CS' : 'Other');
   const [images, setImages] = useState<ImageDraft[]>(f.photo_url ? [{ kind: 'gallery', file_url: f.photo_url, photo_id: null }] : []);
@@ -153,7 +153,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
               <datalist id="pe-families">{families.map((x) => <option key={x} value={x} />)}</datalist>
             </Field>
             <Field label="Material">
-              <Select value={matChoice} onChange={(e) => setMatChoice(e.target.value)}>{MATERIALS.map((m) => <option key={m}>{m}</option>)}<option value="Other">Other…</option></Select>
+              <Select value={matChoice} onChange={(e) => setMatChoice(e.target.value)}>{(settings?.materials ?? MATERIALS).map((m) => <option key={m}>{m}</option>)}<option value="Other">Other…</option></Select>
             </Field>
             {matChoice === 'Other' && <Field label="Material name" required><Input value={otherMat} onChange={(e) => setOtherMat(e.target.value)} placeholder="e.g. Duplex 2205" /></Field>}
             <Field label="Size"><Input value={f.size || ''} onChange={(e) => set('size', e.target.value)} placeholder='e.g. 2" or DN50' /></Field>

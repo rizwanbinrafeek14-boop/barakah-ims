@@ -10,7 +10,7 @@ import { groupProducts, type ShopGroup } from '@/domain/shop';
 import { CATEGORIES, MATERIALS, subtypesFor } from '@/domain/catalogue';
 import { batches, planEdit, planRename, rangeIds, type Change, type EditField, type EditSpec } from '@/domain/productEdit';
 import { formatNum, formatSAR } from '@/domain/money';
-import { useInvalidate, usePhotoLibrary, useProducts, qk } from '@/data/queries';
+import { useInvalidate, usePhotoLibrary, useProducts, useSettings, qk } from '@/data/queries';
 import { bulkUpdateProducts, uploadPublic } from '@/data/mutations';
 import { logActivity } from '@/lib/auth';
 import { cn, errMsg } from '@/lib/utils';
@@ -115,6 +115,7 @@ function useApply() {
 type PhotoMode = 'keep' | 'upload' | 'library' | 'remove';
 
 function EditDialog({ items, all, onClose, onDone }: { items: Product[]; all: Product[]; onClose(): void; onDone(): void }) {
+  const { data: settings } = useSettings();
   const apply = useApply();
   const { data: photos = [] } = usePhotoLibrary();
   const [photoMode, setPhotoMode] = useState<PhotoMode>('keep');
@@ -216,7 +217,7 @@ function EditDialog({ items, all, onClose, onDone }: { items: Product[]; all: Pr
             <Input list="pe-subs" value={sub} onChange={(e) => setSub(e.target.value)} placeholder="Keep as is" />
             <datalist id="pe-subs">{subs.map((s) => <option key={s} value={s} />)}</datalist>
           </Field>
-          <Field label="Material"><Select value={mat} onChange={(e) => setMat(e.target.value)}><option value="">Keep as is</option>{MATERIALS.map((m) => <option key={m}>{m}</option>)}</Select></Field>
+          <Field label="Material"><Select value={mat} onChange={(e) => setMat(e.target.value)}><option value="">Keep as is</option>{(settings?.materials ?? MATERIALS).map((m) => <option key={m}>{m}</option>)}</Select></Field>
           <Field label="Brand">
             <Input list="pe-brands" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Keep as is" />
             <datalist id="pe-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>

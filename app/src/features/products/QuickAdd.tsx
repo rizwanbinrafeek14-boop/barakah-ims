@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { FileText, Plus, Trash2, X } from 'lucide-react';
 import { Button, Card, CardHeader, Field, Input, PageHeader, Select } from '@/components/ui';
-import { qk, useInvalidate, useProducts } from '@/data/queries';
+import { qk, saveSetting, useInvalidate, useProducts, useSettings } from '@/data/queries';
 import { saveProduct, type ProductInput } from '@/data/mutations';
 import { CATEGORIES, MATERIALS, UNITS, subtypesFor } from '@/domain/catalogue';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { familyLink, isBlank, lineProblems, newLine, pastedLines, resolveLines, type QuickLine, type QuickShared } from '@/domain/quickAdd';
-import { useAuth } from '@/lib/auth';
+import { logActivity, useAuth, usePerms } from '@/lib/auth';
 import { errMsg } from '@/lib/utils';
 
 const COLS = 'grid grid-cols-[2rem_7rem_minmax(12rem,1fr)_9rem_7rem_6rem_2.25rem] items-start gap-2';
@@ -20,6 +20,8 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const { profile } = useAuth();
   const invalidate = useInvalidate();
   const { data: products = [] } = useProducts({ withArchived: true });
+  const { data: settings } = useSettings();
+  const { isAdmin } = usePerms();
   const [s, setS] = useState<QuickShared>({ category: 'Valves', family: '', material: 'CS', unit: 'PCS', ...start });
   const [otherMat, setOtherMat] = useState(false);
   const [lines, setLines] = useState<QuickLine[]>(() => [1, 2, 3].map(newLine));
@@ -40,7 +42,8 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const resolved = useMemo(() => resolveLines(s, lines, products.map((p) => p.code), link.codes), [s, lines, products, link]);
   const problems = useMemo(() => lineProblems(lines, resolved, products), [lines, resolved, products]);
   const ready = lines.filter((l) => !isBlank(l));
-  const materials = useMemo(() => [...new Set([...MATERIALS, ...products.map((p) => p.material?.trim()).filter((m): m is string => !!m), s.material].filter(Boolean))], [products, s.material]);
+  const listed = settings?.materials ?? MATERIALS;
+  const materials = useMemo(() => [...new Set([...listed, ...products.map((p) => p.material?.trim()).filter((m): m is string => !!m), s.material].filter(Boolean))], [listed, products, s.material]);
   const blocked = !s.family.trim() || ready.length === 0 || problems.some(Boolean);
 
   const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}), ...(k !== 'unit' ? { prefix: undefined } : {}) }));
@@ -66,6 +69,18 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
     addLines(l.key, rows);
     if (isBlank(l)) setLines((ls) => ls.filter((x) => x.key !== l.key));
     toast.success(`${rows.length} line(s) pasted`);
+  };
+
+  // admin only (the database refuses others): the typed material joins the list everyone picks from
+  const addMaterial = async () => {
+    const m = s.material.trim();
+    try {
+      await saveSetting('materials', JSON.stringify([...listed.filter((x) => !MATERIALS.includes(x)), m]));
+      logActivity('settings', `Material added: ${m}`);
+      await invalidate(qk.settings);
+      setOtherMat(false);
+      toast.success(`${m} added to the materials`);
+    } catch (e) { toast.error('Could not add the material', { description: errMsg(e) }); }
   };
 
   const save = async () => {
@@ -117,6 +132,9 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
             {otherMat ? (
               <div className="flex gap-1.5">
                 <Input value={s.material} onChange={(e) => setShared('material', e.target.value)} placeholder="Type the material, e.g. Duplex" autoFocus />
+                {isAdmin && s.material.trim() && !listed.some((m) => m.toLowerCase() === s.material.trim().toLowerCase()) && (
+                  <Button variant="ghost" title="Offer this material in every product form" onClick={() => void addMaterial()}>Add to list</Button>
+                )}
                 <Button size="icon" variant="ghost" aria-label="Pick from the list" onClick={() => { setOtherMat(false); setShared('material', 'CS'); }}><X /></Button>
               </div>
             ) : (

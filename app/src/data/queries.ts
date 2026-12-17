@@ -5,7 +5,7 @@ import type {
   ActivityEntry, Customer, Enquiry, HeatReceipt, Rfq, Invoice, InvoicePayment, PhotoLibraryItem, ProductImage, Product, ProductDocument, Profile, PurchaseOrder,
   Quotation, StockMovement, Supplier, SupplierProduct,
 } from '@/domain/types';
-import { parseCatMatrix } from '@/domain/catalogue';
+import { parseCatMatrix, parseMaterials } from '@/domain/catalogue';
 import { parseFeatureOff, type FeatureOff } from '@/domain/access';
 import { DEFAULT_LOW_THRESHOLD, reservedStock } from '@/domain/stock';
 import { DEFAULT_VAT_RATE } from '@/domain/money';
@@ -55,6 +55,8 @@ export interface AppSettings {
   vatRate: number;
   letterheadUrl: string;
   catMatrix: ReturnType<typeof parseCatMatrix>;
+  /** built-in materials plus the ones admins added */
+  materials: string[];
   featureOff: FeatureOff;
   company: Record<'bv' | 'is' | 'sw', ReturnType<typeof parseCompanySettings>>;
 }
@@ -71,6 +73,7 @@ export function useSettings() {
         vatRate: parseFloat(raw.vatRate || '') || DEFAULT_VAT_RATE,
         letterheadUrl: raw.letterheadUrl || '',
         catMatrix: parseCatMatrix(raw.catalogue_matrix),
+        materials: parseMaterials(raw.materials),
         featureOff: parseFeatureOff(raw.feature_access),
         company: { bv: parseCompanySettings(raw.company_bv), is: parseCompanySettings(raw.company_is), sw: parseCompanySettings(raw.company_sw) },
       };
