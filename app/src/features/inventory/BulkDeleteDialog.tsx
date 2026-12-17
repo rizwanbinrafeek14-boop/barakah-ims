@@ -23,7 +23,7 @@ export function BulkDeleteDialog({ items, open, onOpenChange, onDone }: { items:
     setDeleting(false); onOpenChange(false); onDone();
   };
   return (
-    <ConfirmDialog open={open} onOpenChange={onOpenChange} loading={deleting} onConfirm={run} title={`Delete ${items.length} products?`}
+    <ConfirmDialog open={open} onOpenChange={onOpenChange} loading={deleting} onConfirm={run} title={`Delete ${items.length} product${items.length === 1 ? '' : 's'}?`}
       message="Products with stock movements or quotations are archived instead, so past reports stay right. The others are removed completely; that can't be undone." confirmLabel={`Delete ${items.length}`} />
   );
 }

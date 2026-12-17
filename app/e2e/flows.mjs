@@ -601,6 +601,28 @@ await flow('prints on the chosen company letterhead', async ({ page }) => {
   assert.equal(await page.getByText('admin@example.com').count(), 0);
 });
 
+await flow('duplicates: same item under two codes is found and the extra copy deleted; import skips it too', async ({ page, db }) => {
+  const [a, b] = db.products.filter((x) => x.unit === 'PCS');
+  Object.assign(a, { name: 'CPVC COUPLING S/80 1/2"', code: 'CPCUS80-004', size: null });
+  Object.assign(b, { name: 'CPVC COUPLING S/80 1/2"', code: 'CPCU80-004', size: '1/2"' });
+  db.stock_movements = db.stock_movements.filter((m) => m.product_id !== b.id);
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Duplicates' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Possible duplicates' });
+  await dlg.getByText('CPCU80-004 · 1/2"').waitFor();
+  await dlg.getByRole('button', { name: 'Delete CPCU80-004' }).click();
+  await page.getByRole('dialog', { name: 'Delete 1 product?' }).getByRole('button', { name: 'Delete 1' }).click();
+  await page.getByText('Deleted 1').waitFor();
+  assert.ok(!db.products.some((p) => p.id === b.id) && db.products.some((p) => p.id === a.id), 'only the copy goes');
+  // an import row for the same item under a new code is unticked
+  const fs = await import('node:fs'); const csv = '/tmp/claude-0/s/032028405304/scratchpad/dup.csv';
+  fs.writeFileSync(csv, 'Code,Name,Size,Qty\nNEW-1,CPVC COUPLING S/80 1/2",1/2",5\nNEW-2,Brand new thing,,1\n');
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Import' }).click();
+  await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(csv);
+  await page.getByText('1 already exist (unticked)').waitFor();
+});
+
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
@@ -617,7 +639,7 @@ await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, d
   await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);
   // Every exported code already exists, so all rows are detected as duplicates
   await page.getByText(`${db.products.length} rows found`).waitFor();
-  await page.getByText(`${db.products.length} codes already exist (unticked)`).waitFor();
+  await page.getByText(`${db.products.length} already exist (unticked)`).waitFor();
 });
 
 await flow('enquiry → RFQ → supplier price → markup → quotation (exact wording kept)', async ({ page, writes }) => {
