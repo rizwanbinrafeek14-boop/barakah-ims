@@ -140,6 +140,22 @@ await flow('+ on a family in the products list opens the line page filled in', a
   assert.deepEqual([ins.name, ins.sub_type, ins.material, ins.category, ins.unit], ['CPVC ZETA BUSH 3"', 'Bush', 'CPVC', 'Fittings', 'PCS']);
 });
 
+await flow('list: schedule cards sit inside one family (CS CON RED → S/40, S/80)', async ({ page, db }) => {
+  const [a, b, c, d] = db.products.filter((x) => x.unit === 'PCS');
+  const set = (p, name, card) => Object.assign(p, { name, material: 'CS', category: 'Fittings', card_id: card, sub_type: card ? name.replace(/ \d.*$/, '') : null, archived: false });
+  set(a, 'CS CON RED S/40 BW 2"X1"', 'c40'); set(b, 'CS CON RED S/40 BW 3"X2"', 'c40'); set(c, 'CS CON RED S/80 BW 2"X1"', 'c80'); set(d, 'CS CON RED S/XXS BW 6"X5"', null);
+  await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
+  await page.goto(BASE + '/products');
+  await page.getByText('3 groups · 4 variants').or(page.getByText('2 groups · 4 variants')).click();
+  await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
+  await page.getByText(b.name).waitFor();
+  await page.getByText(d.name).waitFor();
+  await page.getByText(c.name).waitFor(); // a card with one product shows that product
+  await page.screenshot({ path: '/tmp/claude-0/s/032028405304/scratchpad/groups.png' });
+  await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
+  await page.getByText(b.name).waitFor({ state: 'detached' });
+});
+
 await flow('No photo filter; one photo for a whole family, and for selected products', async ({ page, db }) => {
   const [a, b, d, c] = db.products.filter((x) => x.unit === 'PCS');
   const set = (p, name, photo) => Object.assign(p, { name, material: 'CPVC', category: 'Fittings', sub_type: null, card_id: null, photo_url: photo });
