@@ -116,14 +116,14 @@ export default function StockCount() {
 
 /** Admin only: download what the system holds now as a PDF, then set every product's stock to 0 for a full count. */
 function StockTake() {
-  const { data: products = [] } = useProducts({ withArchived: true });
+  const { data: products = [], isSuccess: loaded } = useProducts({ withArchived: true });
   const invalidate = useInvalidate();
   const [saved, setSaved] = useState(false);
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD, not UTC
 
   const download = async () => {
     setBusy(true);
@@ -154,7 +154,7 @@ function StockTake() {
       <p className="text-sm font-semibold text-ink">Stock take (admin)</p>
       <p className="mt-1 text-xs text-muted">Starting a full count? First save the current stock as a PDF, then set every product at all three companies to 0 and count from scratch.</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button variant="outline" loading={busy && !open} onClick={download}><FileDown />1. Download stock PDF</Button>
+        <Button variant="outline" loading={busy && !open} disabled={!loaded} onClick={download}><FileDown />1. Download stock PDF</Button>
         <Button variant="danger" disabled={!saved} onClick={ask} title={saved ? undefined : 'Download the PDF first'}><RotateCcw />2. Set all stock to 0</Button>
       </div>
       <Dialog open={open} onOpenChange={setOpen} size="sm" title="Set all stock to 0?"
