@@ -148,3 +148,10 @@ export function analyseMovements(products: Product[], movements: StockMovement[]
   const slow = [...moving.slice(Math.max(1, mid)), ...idle];
   return { fast, slow, periodCount };
 }
+
+/** Stock take sheet: every product holding any stock (archived ones too, negatives included), by category then name. */
+export function stockSheetRows<P extends Pick<Product, 'name' | 'category' | 'qty_bv' | 'qty_is' | 'qty_sw'>>(products: P[]) {
+  return products
+    .filter((p) => COMPANIES.some((c) => qtyOf(p, c) !== 0))
+    .sort((a, b) => Number(!a.category) - Number(!b.category) || (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+}

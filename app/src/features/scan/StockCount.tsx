@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { CheckCheck, ClipboardList, Download, ScanLine, Trash2 } from 'lucide-react';
+import { CheckCheck, ClipboardList, Download, FileDown, RotateCcw, ScanLine, Trash2 } from 'lucide-react';
 import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, Input, PageHeader, Select, StatCard } from '@/components/ui';
 import { ProductPicker } from '@/features/products/StockDialogs';
 import { useInvalidate, useProducts, qk } from '@/data/queries';
-import { recordMovement } from '@/data/mutations';
+import { recordMovement, zeroAllStock } from '@/data/mutations';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { qtyOf } from '@/domain/stock';
@@ -73,6 +73,7 @@ export default function StockCount() {
         <StatCard label="Differences" value={changed.length} icon={ClipboardList} tone={changed.length ? 'bad' : 'ok'} />
         <StatCard label="Value difference" value={(valueDiff > 0 ? '+' : '') + formatSAR(valueDiff, { compact: true })} icon={ClipboardList} tone={valueDiff < 0 ? 'bad' : 'ok'} />
       </div>
+      {perms.isAdmin && <StockTake />}
       <Card className="mb-4 p-3"><p className="mb-2 text-xs font-semibold text-muted">Add an item without scanning</p><ProductPicker value={pick} products={products} onChange={(id) => { if (id) { add(id, 0); setPick(''); } }} /></Card>
       <Card className="overflow-hidden">
         {rows.length === 0 ? <EmptyState icon={ScanLine} title="Nothing counted yet" description="Tap Scan and point the camera at product labels. Every scan adds one; adjust the number by hand for bulk items." action={<Button variant="primary" onClick={() => setScanning(true)}><ScanLine />Start scanning</Button>} /> : (
@@ -110,5 +111,62 @@ export default function StockCount() {
         message={<>{changed.length} product(s) at <b>{COMPANY_NAMES[s.company]}</b> will be set to the counted quantity. Each change is logged as an adjustment movement.</>} />
       <ConfirmDialog open={clear} onOpenChange={setClear} onConfirm={() => { setS({ company: s.company, counts: {}, order: [], started: new Date().toISOString() }); setClear(false); }} confirmLabel="Discard" title="Discard this count?" message="Nothing has been changed in stock yet." />
     </div>
+  );
+}
+
+/** Admin only: download what the system holds now as a PDF, then set every product's stock to 0 for a full count. */
+function StockTake() {
+  const { data: products = [] } = useProducts({ withArchived: true });
+  const invalidate = useInvalidate();
+  const [saved, setSaved] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [count, setCount] = useState<number | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+
+  const download = async () => {
+    setBusy(true);
+    try {
+      const { stockSheetPdf } = await import('./stockSheetPdf');
+      downloadBlob(await stockSheetPdf(products) as BlobPart, `stock-before-count-${today}.pdf`, 'application/pdf');
+      setSaved(true);
+    } catch (e) { toast.error('Could not make the PDF', { description: errMsg(e) }); }
+    setBusy(false);
+  };
+  const ask = async () => {
+    setTyped(''); setCount(null); setOpen(true);
+    try { setCount(await zeroAllStock({ check: true })); } catch (e) { setOpen(false); toast.error(errMsg(e)); }
+  };
+  const reset = async () => {
+    setBusy(true);
+    try {
+      const n = await zeroAllStock({ reference: `Stock take ${today}` });
+      logActivity('stock_take', `Stock take: all stock set to 0 (${n} products changed)`);
+      toast.success(`All stock set to 0 — ${n} product(s) changed`, { description: 'The old quantities are in the stock history and the PDF.' });
+      setOpen(false); setSaved(false);
+    } catch (e) { toast.error('Stock not reset', { description: errMsg(e) }); }
+    await invalidate(qk.products, qk.movements); setBusy(false);
+  };
+
+  return (
+    <Card className="mb-4 border-bad/30 p-4">
+      <p className="text-sm font-semibold text-ink">Stock take (admin)</p>
+      <p className="mt-1 text-xs text-muted">Starting a full count? First save the current stock as a PDF, then set every product at all three companies to 0 and count from scratch.</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" loading={busy && !open} onClick={download}><FileDown />1. Download stock PDF</Button>
+        <Button variant="danger" disabled={!saved} onClick={ask} title={saved ? undefined : 'Download the PDF first'}><RotateCcw />2. Set all stock to 0</Button>
+      </div>
+      <Dialog open={open} onOpenChange={setOpen} size="sm" title="Set all stock to 0?"
+        footer={<>
+          <Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
+          <Button variant="danger" loading={busy} disabled={typed.trim().toUpperCase() !== 'ZERO' || count === null} onClick={reset}>Set to 0</Button>
+        </>}>
+        <div className="space-y-3 text-sm leading-relaxed text-ink-2">
+          <p>{count === null ? 'Counting products…' : <><b>{count}</b> product(s) hold stock. All of them will be set to 0 at every company.</>} Each old quantity is logged in the stock history. This cannot be undone in one step.</p>
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type ZERO to confirm" aria-label="Type ZERO to confirm" autoFocus />
+        </div>
+      </Dialog>
+    </Card>
   );
 }
