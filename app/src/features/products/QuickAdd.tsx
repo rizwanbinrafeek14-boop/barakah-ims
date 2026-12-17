@@ -7,6 +7,7 @@ import { qk, useInvalidate, useProducts } from '@/data/queries';
 import { saveProduct, type ProductInput } from '@/data/mutations';
 import { CATEGORIES, MATERIALS, UNITS, subtypesFor } from '@/domain/catalogue';
 import { COMPANY_NAMES } from '@/domain/companies';
+import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { familyLink, isBlank, lineProblems, newLine, pastedLines, resolveLines, type QuickLine, type QuickShared } from '@/domain/quickAdd';
 import { useAuth } from '@/lib/auth';
 import { errMsg } from '@/lib/utils';
@@ -25,6 +26,7 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const [nextKey, setNextKey] = useState(4);
   const [focus, setFocus] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [stockAt, setStockAt] = useState<CompanyCode>('bv');
 
   useEffect(() => {
     if (focus == null) return;
@@ -34,11 +36,11 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
 
   const families = useMemo(() => [...new Set([...subtypesFor(s.category), ...products.filter((p) => p.category === s.category && p.sub_type).map((p) => p.sub_type!.trim())])].sort(), [products, s.category]);
   const categories = useMemo(() => [...new Set([...CATEGORIES, ...products.map((p) => p.category).filter((c): c is string => !!c)])], [products]);
-  const resolved = useMemo(() => resolveLines(s, lines, products.map((p) => p.code)), [s, lines, products]);
+  const link = useMemo(() => familyLink(products, s), [products, s]);
+  const resolved = useMemo(() => resolveLines(s, lines, products.map((p) => p.code), link.codes), [s, lines, products, link]);
   const problems = useMemo(() => lineProblems(lines, resolved, products), [lines, resolved, products]);
   const ready = lines.filter((l) => !isBlank(l));
   const materials = useMemo(() => [...new Set([...MATERIALS, ...products.map((p) => p.material?.trim()).filter((m): m is string => !!m), s.material].filter(Boolean))], [products, s.material]);
-  const link = useMemo(() => familyLink(products, s), [products, s]);
   const blocked = !s.family.trim() || ready.length === 0 || problems.some(Boolean);
 
   const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}), ...(k !== 'unit' ? { prefix: undefined } : {}) }));
@@ -78,7 +80,7 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
         // only the columns every database version has, so this works before the optional updates too
         const input = {
           name: name.trim(), code: code.trim() || null, category: s.category, sub_type: link.subType, ...(link.cardId && { card_id: link.cardId }), material: s.material.trim() || null,
-          unit: s.unit, size: l.size.trim() || null, price: l.price === '' ? null : Number(l.price), qty_bv: n(l.bv), qty_is: 0, qty_sw: 0, min_qty: 10, photo_url: null,
+          unit: s.unit, size: l.size.trim() || null, price: l.price === '' ? null : Number(l.price), qty_bv: 0, qty_is: 0, qty_sw: 0, [`qty_${stockAt}`]: n(l.qty), min_qty: 10, photo_url: null,
         } as ProductInput;
         await saveProduct(input, { userId: profile?.id });
         done.push(l.key);
@@ -133,7 +135,10 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
           <div className="min-w-[720px] px-5 pb-4">
             <div className={`${COLS} border-b border-line py-2 text-[11px] font-semibold uppercase tracking-wide text-muted`}>
               <span>#</span><span>Size</span><span>Product name</span><span>Item code</span><span>Price (SAR)</span>
-              <span title={`Opening stock at ${COMPANY_NAMES.bv}; other stores via Update stock`}>Stock BV</span><span />
+              <select aria-label="Opening stock at" title="Which company gets the opening stock" value={stockAt} onChange={(e) => setStockAt(e.target.value as CompanyCode)}
+                className="-my-1 w-full cursor-pointer rounded-md border border-line bg-surface px-1.5 py-1 text-xs font-semibold text-ink uppercase">
+                {COMPANIES.map((c) => <option key={c} value={c}>Stock {c.toUpperCase()}</option>)}
+              </select><span />
             </div>
             {lines.map((l, i) => {
               const r = resolved[i], err = problems[i], n = i + 1;
@@ -145,7 +150,7 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
                     <Input aria-label={`Product name, line ${n}`} value={r.name} onChange={(e) => setLine(l.key, { name: e.target.value || null })} className={l.name == null ? 'text-ink-2' : ''} />
                     <Input aria-label={`Item code, line ${n}`} value={r.code} onChange={(e) => setLine(l.key, { code: e.target.value ? e.target.value.toUpperCase() : null })} className={`font-mono text-xs ${l.code == null ? 'text-ink-2' : ''}`} />
                     <Input aria-label={`Price, line ${n}`} type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} />
-                    <Input aria-label={`Stock at ${COMPANY_NAMES.bv}, line ${n}`} type="number" min="0" value={l.bv} onChange={(e) => setLine(l.key, { bv: e.target.value })} placeholder="0" />
+                    <Input aria-label={`Stock at ${COMPANY_NAMES[stockAt]}, line ${n}`} type="number" min="0" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} placeholder="0" />
                     <Button size="icon" variant="ghost" aria-label={`Remove line ${n}`} onClick={() => remove(l.key)}><Trash2 /></Button>
                   </div>
                   {err && <p role="alert" className="mt-1 ps-10 text-xs font-medium text-bad">{err}</p>}
