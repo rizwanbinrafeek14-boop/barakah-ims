@@ -596,6 +596,13 @@ await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, d
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
   const file = '/tmp/claude-0/s/032028405304/scratchpad/roundtrip.xlsx';
   await dl.saveAs(file);
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file);
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['Summary', 'By material', 'All Products']);
+  const byMat = wb.getWorksheet('By material');
+  const banners = []; byMat.eachRow((r) => { const c = r.getCell(1); if (c.isMerged && c.fill?.fgColor?.argb && String(c.value).includes('products')) banners.push([String(c.value), c.fill.fgColor.argb]); });
+  assert.ok(banners.some(([t, color]) => t.startsWith('CS — Carbon Steel') && color === 'FF1E3A8A'), 'a coloured banner per material: ' + JSON.stringify(banners.slice(0, 3)));
+  assert.equal(wb.getWorksheet('All Products').rowCount, db.products.length + 1, 'one plain row per product');
   await page.getByRole('button', { name: 'Import' }).click();
   await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);
   // Every exported code already exists, so all rows are detected as duplicates

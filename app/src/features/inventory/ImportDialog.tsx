@@ -36,9 +36,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
     try {
       const XLSX = await import('xlsx');
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      // Use the first sheet that has a product header (exports from this app start with a "Summary" sheet)
+      // Use the first sheet that has a product header; in this app's own export that is "All Products" (one plain row per product)
       let data: unknown[][] = []; let det: ReturnType<typeof detectColumns> = null;
-      for (const name of wb.SheetNames) {
+      for (const name of [...wb.SheetNames].sort((a, b) => Number(b === 'All Products') - Number(a === 'All Products'))) {
         const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, blankrows: false, defval: '' });
         const d = detectColumns(rows);
         if (d) { data = rows; det = d; break; }
