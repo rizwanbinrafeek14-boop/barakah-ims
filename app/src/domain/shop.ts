@@ -92,13 +92,18 @@ export function facetCounts(products: Product[], f: ShopFilter, facet: 'material
   return facet === 'sizes' ? rows.sort((a, b) => sizeRank(a[0]) - sizeRank(b[0]) || a[0].localeCompare(b[0])) : rows.sort((a, b) => a[0].localeCompare(b[0]));
 }
 
+/** The saved material; with none, a name starting with one ("CPVC TEE 1\"") still counts as that material. */
+export function materialOf(p: Pick<Product, 'name' | 'material'>): string {
+  const first = p.name.trim().split(/\s+/)[0]?.toLowerCase();
+  return p.material?.trim() || MATERIALS.find((m) => m.toLowerCase() === first) || '';
+}
+
 /** A family in the products list: material plus the item words before the first number, e.g. "BMI CAP". */
 export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'>): { key: string; title: string } {
   // the brand is not part of the item: "KITZ BRASS BALL VALVE" and "Crane BRASS BALL VALVE" are one family
   const name = p.brand?.trim() ? p.name.replace(new RegExp(`(^|\\s)${esc(p.brand.trim())}(?=\\s|$)`, 'gi'), ' ') : p.name;
   const words = name.trim().split(/\s+/);
-  // no material saved: a name starting with one ("CPVC TEE 1\"") still counts as that material
-  const mat = p.material?.trim() || MATERIALS.find((m) => m.toLowerCase() === words[0]?.toLowerCase()) || '';
+  const mat = materialOf(p);
   let i = 0;
   while (i < words.length && mat && words[i].toLowerCase() === mat.toLowerCase()) i++;
   const item: string[] = [];
