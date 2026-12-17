@@ -1,4 +1,5 @@
 import type { Product, ProductImage } from './types';
+import { SIZE_CODES } from './codes';
 
 /** Suggestions for Standard / Specification; any text is allowed. */
 export const STANDARDS = [
@@ -60,4 +61,42 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
 export function duplicateOf(p: Product): Partial<Product> {
   const { id: _i, created_at: _c, updated_at: _u, created_by: _b, archived_at: _a, ...rest } = p; void _i; void _c; void _u; void _b; void _a;
   return { ...rest, name: `${p.name} (copy)`, code: null, qty_bv: 0, qty_is: 0, qty_sw: 0 };
+}
+
+// 1½" / 1 1/2" / 1-1/2" all read as 1-1/2; quotes, inch marks and spaces dropped
+const normSize = (s: string) => s.toLowerCase().replace(/[”“″"']/g, '').replace(/inch|in\b/g, '')
+  .replace(/(\d)\s*([½¼¾])/g, '$1-$2').replace(/½/g, '1/2').replace(/¼/g, '1/4').replace(/¾/g, '3/4')
+  .replace(/(\d)\s+(\d+\/\d+)/g, '$1-$2').replace(/\s+/g, '');
+/** 3-digit size code of a size's first part, e.g. 1" x 1/2" → "006" (1"). */
+export function sizeCodeOf(size: string): string | null {
+  const first = normSize(size).split(/[x×*]/)[0];
+  return SIZE_CODES.find((c) => normSize(c.label) === first)?.code ?? null;
+}
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The same product in another size: name and size swapped, item code continues the
+ * product's own sequence with the new size code, e.g. CPVCRB006-005 → CPVCRB009-006 for 2".
+ */
+export function sizeVariantOf(p: Product, size: string, codes: Iterable<string | null | undefined>): Partial<Product> {
+  const d = duplicateOf(p);
+  const old = p.size?.trim() || '';
+  const quotes = (s: string) => s.replace(/[”“″]/g, '"');
+  let name = p.name;
+  if (old) {
+    const at = quotes(name).toLowerCase().lastIndexOf(quotes(old).toLowerCase());
+    if (at >= 0) name = name.slice(0, at) + size + name.slice(at + old.length);
+  }
+  let code: string | null = null;
+  const m = p.code?.trim().match(/^(.*?)-(\d+)$/);
+  if (m) {
+    let head = m[1], stem = head;
+    const oc = old && sizeCodeOf(old), nc = sizeCodeOf(size);
+    if (oc && head.endsWith(oc)) { stem = head.slice(0, -3); if (nc) head = stem + nc; }
+    const re = new RegExp(`^${escRe(stem)}[A-Z0-9]*-(\\d+)$`, 'i');
+    let max = 0;
+    for (const c of codes) { const x = c?.trim().match(re); if (x) max = Math.max(max, parseInt(x[1], 10)); }
+    code = `${head}-${String(max + 1).padStart(m[2].length, '0')}`;
+  }
+  return { ...d, name, size, code };
 }
