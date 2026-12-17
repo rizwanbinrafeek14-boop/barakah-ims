@@ -6,14 +6,21 @@ import { useInvalidate, useProducts, qk } from '@/data/queries';
 import { must, sb } from '@/lib/supabase';
 import { useAuth, logActivity } from '@/lib/auth';
 import { CATEGORIES, subtypesFor } from '@/domain/catalogue';
-import { COMPANIES, type CompanyCode } from '@/domain/types';
+import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { detectColumns, guessCategory, guessMaterial, guessSubtype, parseQty, splitThree } from '@/domain/importGuess';
+import { detectColumns, guessCategory, guessMaterial, guessSubtype, importChanges, parseQty, splitThree } from '@/domain/importGuess';
+import { setStock } from '@/data/mutations';
 import { movementColumns } from '@/domain/stock';
 import { sameItemKey } from '@/domain/duplicates';
 import { errMsg } from '@/lib/utils';
 
-interface Row { include: boolean; name: string; code: string; size: string; material: string | null; category: string; sub_type: string | null; unit: string; brand: string; price: number | null; qty: number; duplicate: boolean }
+interface Row {
+  include: boolean; name: string; code: string; size: string; material: string | null; category: string; sub_type: string | null; unit: string; brand: string; price: number | null; qty: number; duplicate: boolean;
+  /** the saved product with this code: the row updates it instead of adding a new one */
+  existing: Product | null;
+  /** cells exactly as in the file (empty = leave the product's value alone) and the per-company stock columns, if any */
+  file: { size: string; material: string; category: string; unit: string; brand: string; hasQty: boolean; cos: Record<CompanyCode, number> | null };
+}
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   const { data: products = [] } = useProducts({ withArchived: true });
@@ -28,9 +35,10 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
   const [progress, setProgress] = useState(0);
   const [err, setErr] = useState('');
 
-  const codes = useMemo(() => new Set(products.map((p) => (p.code || '').trim().toLowerCase()).filter(Boolean)), [products]);
+  const byCode = useMemo(() => new Map(products.filter((p) => !p.archived_at && p.code).map((p) => [p.code!.trim().toLowerCase(), p])), [products]);
+  const archivedCodes = useMemo(() => new Set(products.filter((p) => p.archived_at && p.code).map((p) => p.code!.trim().toLowerCase())), [products]);
   // the same item already saved under another code is a duplicate too (it made the double CPVC couplings)
-  const items = useMemo(() => new Set(products.map(sameItemKey)), [products]);
+  const items = useMemo(() => new Map(products.map((p) => [sameItemKey(p), p.id])), [products]);
 
   const reset = () => { setFile(null); setRows([]); setErr(''); setProgress(0); setCatOverride(''); setSubOverride(''); };
 
@@ -61,10 +69,21 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         const size = [get(r, 'size'), grade].filter(Boolean).join(' · ');
         const priceRaw = parseFloat(get(r, 'price').replace(/,/g, ''));
         const key = sameItemKey({ name, size });
+        const existing = (code && byCode.get(code.toLowerCase())) || null;
+        const sameItem = items.get(key);
+        const fileCat = get(r, 'category') && CATEGORIES.find((x) => x.toLowerCase() === get(r, 'category').toLowerCase());
+        const hasCos = c.bv !== undefined || c.is !== undefined || c.sw !== undefined;
         out.push({
           include: true, name, code, size, material: guessMaterial(text, get(r, 'material')), category, sub_type: guessSubtype(text, category),
           unit: (get(r, 'unit') || 'PCS').toUpperCase(), brand: get(r, 'brand'), price: Number.isFinite(priceRaw) ? priceRaw : null,
-          qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), duplicate: (!!code && codes.has(code.toLowerCase())) || items.has(key) || seen.has(key),
+          qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), existing,
+          // a different saved product is the same item, the code belongs to an archived product, or the item is twice in this file
+          duplicate: !existing && ((!!code && archivedCodes.has(code.toLowerCase())) || !!sameItem || seen.has(key)) || (!!existing && seen.has(key)),
+          file: {
+            size, material: get(r, 'material') ? guessMaterial(text, get(r, 'material')) ?? '' : '', category: fileCat || '', unit: get(r, 'unit').toUpperCase(), brand: get(r, 'brand'),
+            hasQty: c.qty !== undefined || hasCos,
+            cos: hasCos ? { bv: parseQty(c.bv === undefined ? 0 : r[c.bv]), is: parseQty(c.is === undefined ? 0 : r[c.is]), sw: parseQty(c.sw === undefined ? 0 : r[c.sw]) } : null,
+          },
         });
         seen.add(key);
       }
@@ -74,15 +93,36 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
     } catch (e) { setErr('Could not read this file: ' + errMsg(e)); }
   };
 
-  const chosen = rows.filter((r) => r.include);
+  // stock an import row sets on its company columns, or on the chosen company from a single Qty column
+  const stockFor = (r: Row): Record<CompanyCode, number> | null => {
+    if (r.file.cos) return r.file.cos;
+    if (!r.file.hasQty) return null;
+    if (target === 'all') { const q = splitThree(r.qty); return { bv: q[0], is: q[1], sw: q[2] }; }
+    return { bv: r.existing?.qty_bv ?? 0, is: r.existing?.qty_is ?? 0, sw: r.existing?.qty_sw ?? 0, [target]: r.qty };
+  };
+  const changesOf = (r: Row) => (r.existing ? importChanges(r.existing, { name: r.name, price: r.price, ...r.file }, stockFor(r)) : null);
+  const chosen = rows.filter((r) => r.include && (!r.existing || changesOf(r)!.changed.length > 0));
+  const counts = { add: rows.filter((r) => !r.existing && !r.duplicate).length, update: rows.filter((r) => r.existing && !r.duplicate && changesOf(r)!.changed.length).length };
+  const same = rows.filter((r) => r.existing && !r.duplicate && !changesOf(r)!.changed.length).length;
   const save = async () => {
     if (!chosen.length) return;
     setBusy(true); setProgress(0);
-    let done = 0;
+    let done = 0, updated = 0;
+    const adds = chosen.filter((r) => !r.existing), ups = chosen.filter((r) => r.existing);
     try {
-      for (let i = 0; i < chosen.length; i += 200) {
-        const batch = chosen.slice(i, i + 200).map((r) => {
-          const q = target === 'all' ? splitThree(r.qty) : COMPANIES.map((co) => (co === target ? r.qty : 0));
+      // updates, 8 at a time; stock goes through setStock so each change is a movement in the history
+      for (let i = 0; i < ups.length; i += 8) {
+        await Promise.all(ups.slice(i, i + 8).map(async (r) => {
+          const { patch, stock } = changesOf(r)!;
+          if (Object.keys(patch).length) must(await sb.from('products').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', r.existing!.id));
+          if (stock) await setStock(r.existing!, stock, { reference: 'Excel import', notes: file?.name || 'Excel import', userId: profile?.id ?? null });
+        }));
+        updated += ups.slice(i, i + 8).length; done = updated; setProgress(Math.round((done / chosen.length) * 100));
+      }
+      for (let i = 0; i < adds.length; i += 200) {
+        const batch = adds.slice(i, i + 200).map((r) => {
+          const s = stockFor(r) ?? { bv: 0, is: 0, sw: 0 };
+          const q = COMPANIES.map((co) => s[co]);
           return {
             name: r.name, code: r.code || null, size: r.size || null, material: r.material, unit: r.unit, brand: r.brand || null, price: r.price,
             category: catOverride || r.category, sub_type: subOverride || r.sub_type, description: null, min_qty: 10,
@@ -96,8 +136,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         if (mv.length) await sb.from('stock_movements').insert(mv);
         done += batch.length; setProgress(Math.round((done / chosen.length) * 100));
       }
-      logActivity('product_import', `Imported ${done} products from ${file?.name}`);
-      toast.success(`Imported ${done} products`);
+      const added = done - updated;
+      logActivity('product_import', `Imported ${file?.name}: ${added} added, ${updated} updated`);
+      toast.success([added && `Added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) + ' products');
       await invalidate(qk.products, qk.movements);
       reset(); onClose();
     } catch (e) {
@@ -110,10 +151,10 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v && !busy) { reset(); onClose(); } }} size="xl" title="Import products from Excel"
-      description="Reads the first sheet with a product header. Columns are detected from the header row (Description, Code, Size, Qty, Unit, Material, Brand, Price)."
+      description="Reads the first sheet with a product header (Description, Code, Size, Qty, Unit, Material, Brand, Price). A row whose code already exists updates that product; empty cells leave it as it is."
       footer={rows.length ? <>
         <Button onClick={reset} disabled={busy}>Choose another file</Button>
-        <Button variant="primary" loading={busy} disabled={!chosen.length} onClick={save}>{busy ? `Importing… ${progress}%` : `Import ${chosen.length} products`}</Button>
+        <Button variant="primary" loading={busy} disabled={!chosen.length} onClick={save}>{busy ? `Importing… ${progress}%` : `Import ${chosen.length} product${chosen.length === 1 ? '' : 's'}`}</Button>
       </> : undefined}>
       {!rows.length ? (
         <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-line-strong p-10 text-center hover:border-gold hover:bg-gold-soft/30"
@@ -129,12 +170,15 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         <div className="grid gap-4">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Put the quantities into"><Select value={target} onChange={(e) => setTarget(e.target.value as CompanyCode | 'all')}>{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}<option value="all">Split across all three</option></Select></Field>
-            <Field label="Category for all rows" hint="Leave empty to use the detected one"><Select value={catOverride} onChange={(e) => { setCatOverride(e.target.value); setSubOverride(''); }}><option value="">Auto-detect per row</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
-            <Field label="Sub-type for all rows"><Select value={subOverride} disabled={!catOverride} onChange={(e) => setSubOverride(e.target.value)}><option value="">Auto-detect per row</option>{subtypesFor(catOverride).map((s) => <option key={s}>{s}</option>)}</Select></Field>
+            <Field label="Category for new rows" hint="Leave empty to use the detected one"><Select value={catOverride} onChange={(e) => { setCatOverride(e.target.value); setSubOverride(''); }}><option value="">Auto-detect per row</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+            <Field label="Sub-type for new rows"><Select value={subOverride} disabled={!catOverride} onChange={(e) => setSubOverride(e.target.value)}><option value="">Auto-detect per row</option>{subtypesFor(catOverride).map((s) => <option key={s}>{s}</option>)}</Select></Field>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge tone="info">{rows.length} rows found</Badge>
-            {rows.some((r) => r.duplicate) && <Badge tone="warn">{rows.filter((r) => r.duplicate).length} already exist (unticked)</Badge>}
+            {counts.add > 0 && <Badge tone="ok">{counts.add} new</Badge>}
+            {counts.update > 0 && <Badge tone="info">{counts.update} will update</Badge>}
+            {same > 0 && <Badge>{same} unchanged</Badge>}
+            {rows.some((r) => r.duplicate) && <Badge tone="warn">{rows.filter((r) => r.duplicate).length} duplicates skipped</Badge>}
             <Button size="sm" variant="ghost" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, include: true })))}>Tick all</Button>
             <Button size="sm" variant="ghost" onClick={() => setRows((rs) => rs.map((r) => ({ ...r, include: false })))}>Untick all</Button>
           </div>
@@ -144,11 +188,13 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
                 <tr>{['', 'Name', 'Code', 'Size', 'Material', 'Category', 'Sub-type', 'Qty', 'Unit'].map((h) => <th key={h} className="px-2 py-2 text-start">{h}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.slice(0, 1000).map((r, i) => (
-                  <tr key={i} className={r.include ? '' : 'opacity-50'}>
-                    <td className="px-2 py-1"><Checkbox checked={r.include} onChange={(v) => setRow(i, { include: v })} /></td>
+                {rows.slice(0, 1000).map((r, i) => { const ch = changesOf(r); const on = chosen.includes(r); return (
+                  <tr key={i} className={on ? '' : 'opacity-50'}>
+                    <td className="px-2 py-1"><Checkbox checked={on} onChange={(v) => setRow(i, { include: v })} /></td>
                     <td className="px-2 py-1"><Input value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} className="h-8 min-w-[220px] text-[13px]" /></td>
-                    <td className="px-2 py-1 font-mono text-xs">{r.code || '—'}{r.duplicate && <Badge tone="warn" className="ms-1">exists</Badge>}</td>
+                    <td className="px-2 py-1 font-mono text-xs">{r.code || '—'}
+                      {r.duplicate ? <Badge tone="warn" className="ms-1">duplicate</Badge>
+                        : ch ? <Badge tone={ch.changed.length ? 'info' : undefined} className="ms-1">{ch.changed.length ? `update ${ch.changed.join(', ')}` : 'unchanged'}</Badge> : null}</td>
                     <td className="px-2 py-1">{r.size || '—'}</td>
                     <td className="px-2 py-1">{r.material || '—'}</td>
                     <td className="px-2 py-1">{catOverride || r.category}</td>
@@ -156,7 +202,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
                     <td className="px-2 py-1 font-semibold tabular">{r.qty}</td>
                     <td className="px-2 py-1">{r.unit}</td>
                   </tr>
-                ))}
+                ); })}
               </tbody>
             </table>
             {rows.length > 1000 && <p className="p-2 text-center text-xs text-muted">Showing the first 1000 rows for review — all {rows.length} ticked rows will be imported.</p>}

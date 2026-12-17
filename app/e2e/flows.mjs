@@ -620,7 +620,8 @@ await flow('duplicates: same item under two codes is found and the extra copy de
   await page.goto(BASE + '/products');
   await page.getByRole('button', { name: 'Import' }).click();
   await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(csv);
-  await page.getByText('1 already exist (unticked)').waitFor();
+  await page.getByText('1 duplicates skipped').waitFor();
+  await page.getByText('1 new', { exact: true }).waitFor();
 });
 
 await flow('duplicates: select extra copies and delete them in one go', async ({ page, db }) => {
@@ -655,9 +656,29 @@ await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, d
   assert.equal(wb.getWorksheet('All Products').rowCount, db.products.length + 1, 'one plain row per product');
   await page.getByRole('button', { name: 'Import' }).click();
   await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(file);
-  // Every exported code already exists, so all rows are detected as duplicates
+  // Every exported code already exists and nothing was edited, so every row is unchanged
   await page.getByText(`${db.products.length} rows found`).waitFor();
-  await page.getByText(`${db.products.length} already exist (unticked)`).waitFor();
+  await page.getByText(`${db.products.length} unchanged`).waitFor();
+  // edit one row's price and Barakah Valves stock in the file, import again: that product is updated, nothing is added
+  const flatWs = wb.getWorksheet('All Products'); const head = flatWs.getRow(1).values;
+  const row = flatWs.getRow(2); const code = String(row.getCell(head.indexOf('Code')).value);
+  const prod = db.products.find((p) => p.code === code);
+  row.getCell(head.indexOf('Unit Price (SAR)')).value = 123.5;
+  row.getCell(head.indexOf('Barakah Valves')).value = (prod.qty_bv ?? 0) + 7;
+  const edited = '/tmp/claude-0/s/032028405304/scratchpad/edited.xlsx'; await wb.xlsx.writeFile(edited);
+  const before = db.products.length, bv = prod.qty_bv ?? 0;
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Import' }).click();
+  await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(edited);
+  await page.getByText('1 will update').waitFor();
+  await page.getByText('update price, stock').waitFor();
+  await page.getByRole('button', { name: 'Import 1 product', exact: true }).click();
+  await page.getByText('Updated 1 products').waitFor();
+  const after = db.products.find((p) => p.id === prod.id);
+  assert.equal(Number(after.price), 123.5);
+  assert.equal(after.qty_bv, bv + 7);
+  assert.equal(db.products.length, before, 'nothing added');
+  assert.ok(db.stock_movements.some((m) => m.product_id === prod.id && m.reference === 'Excel import'), 'stock change is in the history');
 });
 
 await flow('enquiry → RFQ → supplier price → markup → quotation (exact wording kept)', async ({ page, writes }) => {
