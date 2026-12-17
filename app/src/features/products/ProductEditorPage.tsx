@@ -32,7 +32,7 @@ const empty: ProductInput = {
 };
 type Spec = { key: string; value: string };
 /** What "Duplicate" and "Add variant" hand to /products/new. */
-export type EditorState = { preset?: Partial<Product>; images?: ImageDraft[] };
+export type EditorState = { preset?: Partial<Product>; images?: ImageDraft[]; newSize?: boolean };
 
 const text = (v: string | null | undefined) => v?.trim() || null;
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
@@ -169,7 +169,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
   const [sizeAsk, setSizeAsk] = useState<string | null>(null);
   // same product, another size: name, size and next item code filled in
   const addSize = (size: string, from: Product, imgs: ImageDraft[]) =>
-    nav('/products/new', { state: { preset: sizeVariantOf(from, size, [...products.map((p) => p.code), from.code]), images: imgs } satisfies EditorState });
+    nav('/products/new', { state: { preset: sizeVariantOf(from, size, [...products.map((p) => p.code), from.code]), images: imgs, newSize: true } satisfies EditorState });
   const confirmSize = () => {
     const size = sizeAsk?.trim();
     if (!size) { toast.error('Type the new size'); return; }
@@ -180,7 +180,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
 
   return (
     <div className="grid gap-5">
-      <PageHeader title={product ? 'Edit product' : state.preset?.name ? 'Duplicate product' : 'New product'}
+      <PageHeader title={product ? 'Edit product' : state.newSize ? 'New size' : state.preset?.name ? 'Duplicate product' : 'New product'}
         subtitle={product ? <>{product.name}{product.code && <span className="ms-2 font-mono">{product.code}</span>}</> : 'Fill in the details; the preview card shows how it will look.'}
         actions={<>
           {product && <Button variant="ghost" onClick={duplicate}><Copy />Duplicate</Button>}
