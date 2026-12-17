@@ -1,10 +1,12 @@
 import { CATALOGUE_SUBTYPES, MATERIALS, normalizeCat } from './catalogue';
+import { COMPANIES, type CompanyCode, type Product } from './types';
+import { qtyOf } from './stock';
 
-export type ColKey = 'name' | 'code' | 'qty' | 'size' | 'material' | 'unit' | 'brand' | 'price' | 'category' | 'grade';
+export type ColKey = 'name' | 'code' | 'qty' | 'size' | 'material' | 'unit' | 'brand' | 'price' | 'category' | 'grade' | 'bv' | 'is' | 'sw';
 const HEADER_WORDS: Record<ColKey, RegExp> = {
   name: /^(item\s*)?(name|description|desc|product|item|particulars?|material description)$/i,
   code: /^(item\s*)?(code|sku|part\s*(no|number)?|ref(erence)?|item\s*no)$/i,
-  qty: /^(qty|quantity|stock|balance|on\s*hand|available|closing)(\s*qty)?$/i,
+  qty: /^(total\s*)?(qty|quantity|stock|balance|on\s*hand|available|closing)(\s*qty)?$/i,
   size: /^(size|dimension|dia(meter)?|nps|nb)$/i,
   material: /^(material|moc|matl)$/i,
   unit: /^(unit|uom|u\/m)$/i,
@@ -12,6 +14,10 @@ const HEADER_WORDS: Record<ColKey, RegExp> = {
   price: /^(price|rate|unit\s*price|cost)$/i,
   category: /^(category|type|group)$/i,
   grade: /^(grade|class|rating|schedule|sch)$/i,
+  // one stock column per company, as this app's own export writes them
+  bv: /^(bv|barakah\s*valves?)$/i,
+  is: /^(is|iron\s*spring)$/i,
+  sw: /^(sw|stable\s*way)$/i,
 };
 
 /** Find the header row (first 30 rows) and map columns. Returns null if no name column is found. */
@@ -20,7 +26,7 @@ export function detectColumns(rows: unknown[][]): { headerRow: number; cols: Par
   for (let r = 0; r < Math.min(rows.length, 30); r++) {
     const cols: Partial<Record<ColKey, number>> = {};
     (rows[r] || []).forEach((cell, c) => {
-      const s = String(cell ?? '').trim().replace(/[.:#]/g, '').replace(/\s+/g, ' ');
+      const s = String(cell ?? '').replace(/\(.*?\)/g, '').replace(/[.:#]/g, '').replace(/\s+/g, ' ').trim(); // "Unit Price (SAR)" → "Unit Price"
       if (!s) return;
       for (const k of Object.keys(HEADER_WORDS) as ColKey[]) {
         if (cols[k] === undefined && HEADER_WORDS[k].test(s)) { cols[k] = c; break; }
@@ -159,4 +165,20 @@ export function parseQty(v: unknown): number {
 export function splitThree(n: number): [number, number, number] {
   const b = Math.floor(n / 3); const r = n - b * 3;
   return [b + (r > 0 ? 1 : 0), b + (r > 1 ? 1 : 0), b];
+}
+
+/** What an import row changes on the product it matches by code. Empty cells change nothing; stock is set only when the file has quantities. */
+export function importChanges(
+  p: Product,
+  r: { name: string; size: string; material: string; category: string; unit: string; brand: string; price: number | null },
+  stock: Record<CompanyCode, number> | null,
+): { patch: Partial<Product>; stock: Record<CompanyCode, number> | null; changed: string[] } {
+  const patch: Partial<Product> = {};
+  const cur = { name: p.name, size: p.size, material: p.material, category: p.category, unit: p.unit, brand: p.brand } as Record<string, string | null | undefined>;
+  for (const k of ['name', 'size', 'material', 'category', 'unit', 'brand'] as const) {
+    if (r[k] && r[k] !== (cur[k] ?? '').trim()) (patch as Record<string, string>)[k] = r[k];
+  }
+  if (r.price != null && r.price !== (p.price == null ? null : Number(p.price))) patch.price = r.price;
+  const stockChanged = !!stock && COMPANIES.some((co) => stock[co] !== qtyOf(p, co));
+  return { patch, stock: stockChanged ? stock : null, changed: [...Object.keys(patch), ...(stockChanged ? ['stock'] : [])] };
 }
