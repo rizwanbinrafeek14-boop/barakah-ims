@@ -536,6 +536,16 @@ await flow('bulk edit opens with the selected products', async ({ page, db }) =>
   await page.getByRole('button', { name: 'Bulk edit' }).click();
   await page.waitForURL(/\/product-editor/);
   await page.getByText('2 selected').waitFor();
+  // delete from the bulk edit page too: products with history are archived, the rest removed
+  const [a, b] = db.products.slice(0, 2);
+  db.stock_movements = db.stock_movements.filter((m) => m.product_id !== b.id || ['Opening stock', 'Excel import'].includes(m.reference));
+  if (!db.stock_movements.some((m) => m.product_id === a.id && m.reference === 'Sale')) db.stock_movements.push({ id: 'mx', product_id: a.id, type: 'out', company: 'bv', qty: 1, qty_change: -1, reference: 'Sale', created_at: new Date().toISOString() });
+  await page.getByRole('button', { name: 'Delete 2' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete 2' }).click();
+  await page.getByText('Deleted 1, archived 1 with history').waitFor();
+  assert.ok(!db.products.some((p) => p.id === b.id), 'no history: removed');
+  assert.ok(db.products.find((p) => p.id === a.id)?.archived_at, 'with history: archived');
+  await page.getByText(/products · tap to select/).waitFor();
 });
 
 await flow('PO receipt records heat number + MTC; delivery note prints it', async ({ page, writes, db }) => {
