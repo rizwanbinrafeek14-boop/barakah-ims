@@ -1,6 +1,15 @@
 // Ported verbatim from the v1 app's index.html (removed from the repo; see git history before Dec 2026): CATALOGUE_*, SUBTYPES, normalizeCat, CAT_MATRIX_*.
 export const MATERIALS = ['SS', 'CS', 'GI', 'BMI', 'Brass', 'Bronze', 'Copper', 'PVC', 'CPVC', 'PPR', 'HDPE'];
 
+/** The materials admins added in Settings (saved as a JSON list), after the built-in ones, no repeats. */
+export function parseMaterials(raw: string | undefined): string[] {
+  let extra: unknown = [];
+  try { extra = JSON.parse(raw || '[]'); } catch { /* a broken value adds nothing */ }
+  const out = [...MATERIALS];
+  for (const m of Array.isArray(extra) ? extra : []) if (typeof m === 'string' && m.trim() && !out.some((x) => x.toLowerCase() === m.trim().toLowerCase())) out.push(m.trim());
+  return out;
+}
+
 export const CATEGORIES = [
   'Valves', 'Pipes & Tubes', 'Fittings', 'Forged Steel Fittings', 'Flanges',
   'Rods / Bars / Beams', 'Electrical', 'Safety Equipment', 'Instruments',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { BellRing, Building2, UserCheck, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
+import { BellRing, Building2, X, UserCheck, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
 import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
@@ -9,7 +9,7 @@ import { sb, SUPABASE_URL } from '@/lib/supabase';
 import { logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
-import { CATALOGUE_MATERIALS, CATEGORIES, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
+import { CATALOGUE_MATERIALS, CATEGORIES, MATERIALS, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { NAV } from '@/lib/nav';
@@ -54,7 +54,7 @@ export default function Settings() {
       ]} /></div>
       {tab === 'general' && <General />}
       {tab === 'companies' && <Companies />}
-      {tab === 'catalogue' && <Matrix />}
+      {tab === 'catalogue' && <div className="grid gap-5"><Materials /><Matrix /></div>}
       {tab === 'access' && <Access />}
       {tab === 'database' && <DatabaseSetup />}
       {tab === 'backup' && <Backup />}
@@ -168,6 +168,46 @@ function CompanyCard({ co, saved }: { co: CompanyCode; saved: CompanySettings })
         {fld('addr', 'Address', base.address)}
         <p className="text-xs text-muted">Empty fields use the built-in letterhead details shown as placeholders.</p>
         <Button variant="primary" loading={busy} onClick={() => save()} className="justify-self-start">Save</Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Materials offered in the product forms: the built-in ones plus those added here. */
+function Materials() {
+  const { data: s } = useSettings();
+  const invalidate = useInvalidate();
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const all = s?.materials ?? MATERIALS;
+  const extra = all.filter((m) => !MATERIALS.includes(m));
+  const store = async (list: string[], msg: string) => {
+    setBusy(true);
+    try { await saveSetting('materials', JSON.stringify(list)); logActivity('settings', msg); await invalidate(qk.settings); toast.success(msg); setName(''); }
+    catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
+  };
+  const add = () => {
+    const m = name.trim();
+    if (!m) return;
+    if (all.some((x) => x.toLowerCase() === m.toLowerCase())) { toast.error(`${m} is already in the list`); return; }
+    void store([...extra, m], `Material added: ${m}`);
+  };
+  return (
+    <Card>
+      <CardHeader title="Materials" subtitle="Offered in Add products and the product form. Removing one here leaves products that use it unchanged." />
+      <div className="grid gap-4 p-5">
+        <div className="flex flex-wrap gap-1.5">
+          {MATERIALS.map((m) => <Badge key={m}>{m}</Badge>)}
+          {extra.map((m) => (
+            <span key={m} className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-gold-soft py-0.5 ps-2.5 pe-1 text-xs font-medium text-gold-ink">
+              {m}<button type="button" aria-label={`Remove ${m}`} disabled={busy} onClick={() => void store(extra.filter((x) => x !== m), `Material removed: ${m}`)} className="grid size-4 place-items-center rounded-full hover:bg-gold/20"><X className="size-3" /></button>
+            </span>
+          ))}
+        </div>
+        <form className="flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
+          <Input aria-label="New material" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Duplex 2205" />
+          <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>Add material</Button>
+        </form>
       </div>
     </Card>
   );

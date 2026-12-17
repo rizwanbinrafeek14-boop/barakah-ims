@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, typeCode, materialCode } from './codes';
 import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
 import { totals, lineTotal } from './money';
-import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
+import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, productsForCatalogue } from './catalogue';
 import { normalizeQuotStatus } from './status';
 import { companyInfo } from './companies';
 import type { Product, Quotation, StockMovement } from './types';
@@ -261,5 +261,14 @@ describe('store stock', () => {
     expect(stockElsewhere(s.per, 'is')).toEqual({ co: 'bv', qty: 120 });
     expect(stockElsewhere(s.per, 'bv')).toBeNull();
     expect(stockElsewhere(storeStock([]).per, 'bv')).toBeNull();
+  });
+});
+
+describe('materials list', () => {
+  it('adds the saved ones after the built-in, without repeats or junk', () => {
+    const m = parseMaterials('["Duplex 2205", " cs ", "", 5, "Inconel", "duplex 2205"]');
+    expect(m.slice(-2)).toEqual(['Duplex 2205', 'Inconel']);
+    expect(m.filter((x) => x.toLowerCase() === 'cs')).toEqual(['CS']);
+    expect(parseMaterials('not json')).toEqual(parseMaterials(undefined));
   });
 });

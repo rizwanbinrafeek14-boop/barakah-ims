@@ -105,6 +105,23 @@ await flow('a card slides through its products\' pictures and shows stock per st
   assert.equal(await dlg.getByRole('row').count(), 3, 'header + both variants');
 });
 
+await flow('admin adds materials: in Settings, and from Add products with "Add to list"', async ({ page, db }) => {
+  await page.goto(BASE + '/settings?tab=catalogue');
+  await page.getByLabel('New material').fill('Duplex 2205');
+  await page.getByRole('button', { name: 'Add material' }).click();
+  await page.getByText('Material added: Duplex 2205').waitFor();
+  assert.deepEqual(JSON.parse(db.settings.find((r) => r.key === 'materials').value), ['Duplex 2205']);
+  await page.goto(BASE + '/products/new');
+  const mat = page.locator('select').filter({ has: page.locator('option[value="__other"]') });
+  await mat.selectOption('Duplex 2205');
+  await mat.selectOption('__other');
+  await page.getByPlaceholder('Type the material, e.g. Duplex').fill('Inconel');
+  await page.getByRole('button', { name: 'Add to list' }).click();
+  await page.getByText('Inconel added to the materials').waitFor();
+  assert.equal(await mat.inputValue(), 'Inconel', 'back to the list with the new material picked');
+  assert.deepEqual(JSON.parse(db.settings.find((r) => r.key === 'materials').value), ['Duplex 2205', 'Inconel']);
+});
+
 await flow('Add sizes from a card opens the line page filled in; new lines join the card', async ({ page, writes, db }) => {
   const [a, b] = db.products.filter((x) => x.unit === 'PCS');
   for (const [p, n, c] of [[a, 'ZETA Coupling 1"', 'BIZC150-007'], [b, 'ZETA Coupling 2"', 'BIZC150-004']]) Object.assign(p, { name: n, code: c, sub_type: 'ZETA Coupling', category: 'Fittings', material: 'BMI', card_id: a.id });
