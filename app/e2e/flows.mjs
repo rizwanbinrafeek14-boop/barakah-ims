@@ -107,7 +107,7 @@ await flow('a card slides through its products\' pictures and shows stock per st
 
 await flow('Add sizes from a card opens the line page filled in; new lines join the card', async ({ page, writes, db }) => {
   const [a, b] = db.products.filter((x) => x.unit === 'PCS');
-  for (const [p, n] of [[a, 'ZETA Coupling 1"'], [b, 'ZETA Coupling 2"']]) Object.assign(p, { name: n, sub_type: 'ZETA Coupling', category: 'Fittings', material: 'BMI', card_id: a.id });
+  for (const [p, n, c] of [[a, 'ZETA Coupling 1"', 'BIZC150-007'], [b, 'ZETA Coupling 2"', 'BIZC150-004']]) Object.assign(p, { name: n, code: c, sub_type: 'ZETA Coupling', category: 'Fittings', material: 'BMI', card_id: a.id });
   await page.goto(BASE + '/products?q=zeta');
   await page.getByRole('button', { name: 'ZETA Coupling', exact: true }).click();
   await page.getByRole('dialog', { name: 'ZETA Coupling' }).getByRole('button', { name: 'Add sizes' }).click();
@@ -118,9 +118,14 @@ await flow('Add sizes from a card opens the line page filled in; new lines join 
   assert.equal(await mat.inputValue(), 'BMI');
   assert.ok(await mat.locator('option').count() >= 12, 'every material offered, not only the typed one');
   await page.getByLabel('Size, line 1').fill('3"');
+  assert.equal(await page.getByLabel('Item code, line 1').inputValue(), 'BIZC150-008', 'continues the family code sequence');
+  await page.getByLabel('Opening stock at').selectOption('is');
+  await page.getByLabel('Stock at Iron Spring, line 1').fill('5');
   await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
   await page.getByText('1 product(s) added').waitFor();
   const ins = w(writes, 'products', 'POST')[0].body;
+  assert.deepEqual([ins.code, ins.qty_bv, ins.qty_is, ins.qty_sw].map(String), ['BIZC150-008', '0', '5', '0'], 'opening stock at the picked company');
+  assert.equal(w(writes, 'stock_movements', 'POST')[0].body[0].company, 'is');
   assert.equal(ins.name, 'BMI ZETA Coupling 3"'); assert.equal(ins.sub_type, 'ZETA Coupling'); assert.equal(ins.card_id, a.id); assert.equal(ins.material, 'BMI');
 });
 

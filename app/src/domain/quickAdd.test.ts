@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { familyLink, familyStart, lineProblems, newLine, pastedLines, resolveLines, type QuickShared } from './quickAdd';
+import { familyLink, familyStart, lineProblems, newLine, nextFamilyCode, pastedLines, resolveLines, type QuickShared } from './quickAdd';
 
 const s: QuickShared = { category: 'Valves', family: 'Gate Valve', material: 'CS', unit: 'PCS' };
 const line = (k: number, o: Partial<ReturnType<typeof newLine>>) => ({ ...newLine(k), ...o });
@@ -13,7 +13,7 @@ describe('add products line by line', () => {
   });
 
   it('stops duplicates and bad numbers, skips blank lines', () => {
-    const lines = [line(1, { size: '2"' }), line(2, { size: '2"' }), line(3, {}), line(4, { size: '6"', bv: '-1' }), line(5, { size: '8"', code: 'OLD-1' }), line(6, { name: 'Existing one' })];
+    const lines = [line(1, { size: '2"' }), line(2, { size: '2"' }), line(3, {}), line(4, { size: '6"', qty: '-1' }), line(5, { size: '8"', code: 'OLD-1' }), line(6, { name: 'Existing one' })];
     const r = resolveLines(s, lines, []);
     expect(lineProblems(lines, r, [{ name: 'existing ONE', code: 'old-1' }])).toEqual([
       '', 'Same name as a line above', '', 'Price and stock must be 0 or more', 'Another product already uses this code', 'A product with this name already exists',
@@ -22,17 +22,26 @@ describe('add products line by line', () => {
 
   it('reads rows pasted from Excel', () => {
     const got = pastedLines('1/2"\t1,250.50\t10\n\n3/4"\n', 7);
-    expect(got.map(({ key, size, price, bv }) => ({ key, size, price, bv }))).toEqual([
-      { key: 7, size: '1/2"', price: '1250.50', bv: '10' },
-      { key: 8, size: '3/4"', price: '', bv: '' },
+    expect(got.map(({ key, size, price, qty }) => ({ key, size, price, qty }))).toEqual([
+      { key: 7, size: '1/2"', price: '1250.50', qty: '10' },
+      { key: 8, size: '3/4"', price: '', qty: '' },
     ]);
+  });
+
+  it('codes continue the sequence the family already uses', () => {
+    const fam = ['BICT150-004', 'bict150-002', 'OLD1', null];
+    expect(nextFamilyCode(fam, [...fam, 'BICT150-009', 'BICT1500-050'])).toBe('BICT150-010');
+    expect(nextFamilyCode(['CSCRXXS-014-013'], ['CSCRXXS-014-013'])).toBe('CSCRXXS-014-014');
+    expect(nextFamilyCode(['', 'ABC'], [])).toBeNull();
+    const lines = [line(1, { size: '1"' }), line(2, {}), line(3, { size: '2"' })];
+    expect(resolveLines(s, lines, fam, fam).map((x) => x.code)).toEqual(['BICT150-005', '', 'BICT150-006']);
   });
 
   it('joins the existing family: its spelling and its card', () => {
     const p = (sub_type: string, card_id: string | null, category = 'Fittings', archived_at: string | null = null) => ({ category, sub_type, card_id, archived_at });
     const all = [p('BMI Coupling 150', 'c1'), p('bmi coupling 150 ', 'c1'), p('BMI Coupling 150', null), p('BMI Coupling 150', 'c9', 'Fittings', 'x'), p('BMI Coupling 150', 'c2', 'Valves')];
-    expect(familyLink(all, { category: 'Fittings', family: 'BMI COUPLING 150' })).toEqual({ count: 3, subType: 'BMI Coupling 150', cardId: 'c1' });
-    expect(familyLink(all, { category: 'Fittings', family: 'New one' })).toEqual({ count: 0, subType: 'New one', cardId: null });
+    expect(familyLink(all, { category: 'Fittings', family: 'BMI COUPLING 150' })).toMatchObject({ count: 3, subType: 'BMI Coupling 150', cardId: 'c1' });
+    expect(familyLink(all, { category: 'Fittings', family: 'New one' })).toMatchObject({ count: 0, subType: 'New one', cardId: null });
   });
 
   it('starts from a family of the products list', () => {
