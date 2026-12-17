@@ -7,7 +7,7 @@ import { ChevronRight, Layers, PackageSearch } from 'lucide-react';
 import { Badge, Card, EmptyState, PageHeader, SearchInput, Skeleton } from '@/components/ui';
 import { ProductThumb, StockBadge } from '@/components/shared';
 import { useProducts, useSettings } from '@/data/queries';
-import { CATALOGUE_MATERIALS, CATEGORIES, CATALOGUE_SUBTYPES, isCatEnabled, normalizeCat, productsForCatalogue } from '@/domain/catalogue';
+import { CATALOGUE_MATERIALS, CATEGORIES, MATERIALS, catalogueMaterials, CATALOGUE_SUBTYPES, isCatEnabled, normalizeCat, productsForCatalogue } from '@/domain/catalogue';
 import { isLowStock, totalQty } from '@/domain/stock';
 import { useUI } from '@/lib/ui-store';
 import { cn } from '@/lib/utils';
@@ -34,10 +34,10 @@ function Home() {
   const nav = useNavigate();
   const { data: settings } = useSettings();
   const threshold = settings?.lowStockThreshold ?? 10;
-  const tiles = useMemo(() => Object.entries(CATALOGUE_MATERIALS).map(([key, m]) => {
+  const tiles = useMemo(() => catalogueMaterials(settings?.materials ?? MATERIALS).map(([key, m]) => {
     const ps = productsForCatalogue(products, key);
     return { key, ...m, count: ps.length, low: ps.filter((p) => isLowStock(p, threshold)).length };
-  }), [products, threshold]);
+  }), [products, threshold, settings?.materials]);
   const materials = tiles.filter((t) => !t.categoryPage);
   const pages = tiles.filter((t) => t.categoryPage);
   const Tile = ({ t }: { t: (typeof tiles)[number] }) => (

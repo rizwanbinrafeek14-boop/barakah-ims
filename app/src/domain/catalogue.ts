@@ -39,6 +39,13 @@ export const CATALOGUE_MATERIALS: Record<string, CatalogueMaterial> = {
   Gaskets: { label: 'Gaskets', color: '#be185d', categoryPage: true },
 };
 
+/** The catalogue's materials with those admins added (Settings → Materials) after the built-in ones, before the product groups. */
+export function catalogueMaterials(materials: string[]): [string, CatalogueMaterial][] {
+  const all = Object.entries(CATALOGUE_MATERIALS);
+  const added = materials.filter((m) => !CATALOGUE_MATERIALS[m]).map((m): [string, CatalogueMaterial] => [m, { label: m, color: '#64748b' }]);
+  return [...all.filter(([, m]) => !m.categoryPage), ...added, ...all.filter(([, m]) => m.categoryPage)];
+}
+
 // Catalogue order: the main butt-weld range first (elbow, equal tee, con/ecc reducer, reducer tee, cap, swage), then the rest.
 const FITTING_SUBTYPES = ['Elbow', 'Tee', 'Con Red', 'Ecc Red', 'Reducer Tee', 'End Cap', 'Swage Nipple', 'Coupling', 'Bush', 'Sockolet', 'Weld Olet', 'Pipe Nipple', 'Hex Nipple', 'King Nipple', 'Union', 'Plug', 'Female Adapter', 'Male Adapter', 'Welding Boss'];
 

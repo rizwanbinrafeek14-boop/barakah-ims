@@ -9,7 +9,7 @@ import { sb, SUPABASE_URL } from '@/lib/supabase';
 import { logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
-import { CATALOGUE_MATERIALS, CATEGORIES, MATERIALS, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
+import { CATEGORIES, MATERIALS, catalogueMaterials, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { NAV } from '@/lib/nav';
@@ -220,7 +220,7 @@ function Matrix() {
   const [m, setM] = useState<CatMatrix>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (s) setM(JSON.parse(JSON.stringify(s.catMatrix || {}))); }, [s]);
-  const mats = Object.keys(CATALOGUE_MATERIALS);
+  const mats = catalogueMaterials(s?.materials ?? MATERIALS);
   const toggle = (mat: string, cat: string) => setM((x) => ({ ...x, [mat]: { ...(x[mat] || {}), [cat]: !isCatEnabled(x, mat, cat) } }));
   const save = async () => {
     setBusy(true);
@@ -236,9 +236,9 @@ function Matrix() {
             <tr><th className="sticky start-0 bg-surface-2 px-3 py-2 text-start font-semibold">Material</th>{CATEGORIES.map((c) => <th key={c} className="px-2 py-2 text-center font-semibold whitespace-nowrap text-muted">{c}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {mats.map((mat) => (
+            {mats.map(([mat, { label }]) => (
               <tr key={mat}>
-                <td className="sticky start-0 bg-surface px-3 py-2 font-semibold whitespace-nowrap">{CATALOGUE_MATERIALS[mat].label}</td>
+                <td className="sticky start-0 bg-surface px-3 py-2 font-semibold whitespace-nowrap">{label}</td>
                 {CATEGORIES.map((c) => <td key={c} className="px-2 py-1.5 text-center"><input type="checkbox" checked={isCatEnabled(m, mat, c)} onChange={() => toggle(mat, c)} className="size-4 cursor-pointer accent-[var(--gold)]" aria-label={`${mat} ${c}`} /></td>)}
               </tr>
             ))}
