@@ -14,7 +14,7 @@ import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
-import { groupFamilies, sizeBuckets, type Family } from '@/domain/shop';
+import { groupFamilies, materialOf, sizeBuckets, type Family } from '@/domain/shop';
 import { useAuth, usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
@@ -161,7 +161,7 @@ function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.Rea
   return <span className={cn('inline-flex items-center gap-1.5 text-xs whitespace-nowrap', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-muted')}>{tone && <span className="size-1.5 rounded-full bg-current" />}{children}</span>;
 }
 
-type ListRow = { kind: 'family'; f: Family; open: boolean; sub?: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
+type ListRow = { kind: 'material'; name: string; count: number } | { kind: 'family'; f: Family; open: boolean; sub?: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll, onPhoto }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean; onPhoto?(ids: string[], title: string): void }) {
   const { open } = useUI();
@@ -174,27 +174,33 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
   const rows = useMemo<ListRow[]>(() => {
     if (!grouped) return items.map((p) => ({ kind: 'product', p, nested: false }));
     const out: ListRow[] = [];
-    for (const f of groupFamilies(items)) {
-      if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
-      const isOpen = openAll || expanded.has(f.key);
-      out.push({ kind: 'family', f, open: isOpen });
-      if (!isOpen) continue;
-      // cards inside a family ("CS CON RED S/40 BW" under "CS CON RED") open on their own; products on no card list directly
-      if (f.subs) for (const s of f.subs) {
-        if (s.key === f.key || s.items.length === 1) { for (const p of s.items) out.push({ kind: 'product', p, nested: true }); continue; }
-        const subOpen = openAll || expanded.has(s.key);
-        out.push({ kind: 'family', f: s, open: subOpen, sub: true });
-        if (subOpen) for (const p of s.items) out.push({ kind: 'product', p, nested: true, deep: true });
-      }
-      // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
-      else for (const b of sizeBuckets(f.items)) {
-        if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
-        for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
+    // families under a heading per material (BMI, CS, CPVC…), materials in the order they first appear
+    const byMat = new Map<string, Family[]>();
+    for (const f of groupFamilies(items)) { const m = materialOf(f.items[0]).toUpperCase(); byMat.set(m, [...(byMat.get(m) ?? []), f]); }
+    for (const [name, fams] of byMat) {
+      out.push({ kind: 'material', name: name || 'No material', count: fams.reduce((a, f) => a + f.items.length, 0) });
+      for (const f of fams) {
+        if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
+        const isOpen = openAll || expanded.has(f.key);
+        out.push({ kind: 'family', f, open: isOpen });
+        if (!isOpen) continue;
+        // cards inside a family ("CS CON RED S/40 BW" under "CS CON RED") open on their own; products on no card list directly
+        if (f.subs) for (const s of f.subs) {
+          if (s.key === f.key || s.items.length === 1) { for (const p of s.items) out.push({ kind: 'product', p, nested: true }); continue; }
+          const subOpen = openAll || expanded.has(s.key);
+          out.push({ kind: 'family', f: s, open: subOpen, sub: true });
+          if (subOpen) for (const p of s.items) out.push({ kind: 'product', p, nested: true, deep: true });
+        }
+        // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
+        else for (const b of sizeBuckets(f.items)) {
+          if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
+          for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
+        }
       }
     }
     return out;
   }, [items, grouped, expanded, openAll]);
-  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => { const r = rows[i]; return r.kind === 'family' ? `f:${r.f.key}` : r.kind === 'size' ? `s:${r.key}` : r.p.id; } });
+  const v = useWindowVirtualizer({ count: rows.length, estimateSize: () => 64, overscan: 12, scrollMargin: listRef.current?.offsetTop ?? 0, getItemKey: (i) => { const r = rows[i]; return r.kind === 'material' ? `m:${r.name}` : r.kind === 'family' ? `f:${r.f.key}` : r.kind === 'size' ? `s:${r.key}` : r.p.id; } });
   const cols = 'grid-cols-[auto_minmax(0,1fr)_auto] md:grid-cols-[auto_minmax(0,2.4fr)_110px_repeat(3,72px)_110px_84px_auto]';
   const flip = (key: string) => setExpanded((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const selectFamily = (f: Family) => {
@@ -236,6 +242,13 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
       </div>
     );
   };
+
+  const materialRow = (name: string, count: number, first: boolean) => (
+    <div className={cn('flex items-baseline gap-2 border-b border-line bg-surface-2/70 px-4 pb-2', first ? 'pt-3' : 'border-t-4 border-t-line pt-5')}>
+      <h3 className="text-base font-bold tracking-wide text-gold">{name}</h3>
+      <span className="text-xs text-muted">{formatNum(count)} {count === 1 ? 'product' : 'products'}</span>
+    </div>
+  );
 
   const sizeRow = (title: string, items: Product[]) => (
     <div className="flex items-center gap-3 border-b border-line bg-surface-2/20 py-1.5 ps-14 pe-4 md:ps-16">
@@ -284,7 +297,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           return (
             <div key={vr.key} data-index={vr.index} ref={v.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
-              {r.kind === 'family' ? familyRow(r.f, r.open, r.sub) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
+              {r.kind === 'material' ? materialRow(r.name, r.count, vr.index === 0) : r.kind === 'family' ? familyRow(r.f, r.open, r.sub) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
             </div>
           );
         })}

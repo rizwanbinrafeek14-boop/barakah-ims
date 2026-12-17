@@ -146,11 +146,13 @@ await flow('list: schedule cards sit inside one family (CS CON RED → S/40, S/8
   set(a, 'CS CON RED S/40 BW 2"X1"', 'c40'); set(b, 'CS CON RED S/40 BW 3"X2"', 'c40'); set(c, 'CS CON RED S/80 BW 2"X1"', 'c80'); set(d, 'CS CON RED S/XXS BW 6"X5"', null);
   await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
   await page.goto(BASE + '/products');
+  await page.getByRole('heading', { name: 'CS', exact: true }).waitFor(); // a heading per material
   await page.getByText('3 groups · 4 variants').or(page.getByText('2 groups · 4 variants')).click();
   await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
   await page.getByText(b.name).waitFor();
   await page.getByText(d.name).waitFor();
   await page.getByText(c.name).waitFor(); // a card with one product shows that product
+  await page.getByRole('heading', { name: 'CS', exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: '/tmp/claude-0/s/032028405304/scratchpad/groups.png' });
   await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
   await page.getByText(b.name).waitFor({ state: 'detached' });
