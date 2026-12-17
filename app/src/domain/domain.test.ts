@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSequenceCode, assembleCode, typeCode, materialCode } from './codes';
+import { nextSequenceCode, typeCode, materialCode } from './codes';
 import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
 import { totals, lineTotal } from './money';
 import { normalizeCat, isCatEnabled, parseCatMatrix, productsForCatalogue } from './catalogue';
@@ -29,10 +29,6 @@ describe('product codes', () => {
     expect(nextSequenceCode({ material: '', category: '', subtype: '', size: '' }, [])).toBeNull();
   });
   it('unknown material uses first 3 letters', () => { expect(materialCode('Aluminium')).toBe('ALU'); });
-  it('assembles builder codes', () => {
-    expect(assembleCode({ material: 'SS', category: 'Flanges', subtype: 'Blind', schedule: '150', size: '013', suffix: 'rf' })).toBe('SSFLBL150-013-RF');
-    expect(assembleCode({ material: 'SS', category: 'Flanges', subtype: '', schedule: '150', size: '', suffix: '' })).toBe('');
-  });
 });
 
 describe('stock rules', () => {

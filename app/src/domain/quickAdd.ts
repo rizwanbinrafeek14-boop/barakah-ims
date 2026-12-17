@@ -1,22 +1,20 @@
-// Add products line by line: the shared details are typed once, each line is one size/variant of the same family.
+// Add products line by line: the shared details are typed once, each line is one size of the same family.
 import { nextSequenceCode } from './codes';
 
-export interface QuickShared { category: string; family: string; material: string; brand: string; unit: string }
-/** name / code null = filled in automatically */
-export interface QuickLine { key: number; size: string; details: string; name: string | null; code: string | null; price: string; bv: string; is: string; sw: string }
+export interface QuickShared { category: string; family: string; material: string; unit: string }
+/** name / code null = filled in automatically; bv = opening stock at Barakah Valves */
+export interface QuickLine { key: number; size: string; name: string | null; code: string | null; price: string; bv: string }
 
-export const newLine = (key: number): QuickLine => ({ key, size: '', details: '', name: null, code: null, price: '', bv: '', is: '', sw: '' });
-export const isBlank = (l: QuickLine) => !l.size.trim() && !l.details.trim() && !l.name?.trim() && !l.code?.trim() && !l.price && !l.bv && !l.is && !l.sw;
+export const newLine = (key: number): QuickLine => ({ key, size: '', name: null, code: null, price: '', bv: '' });
+export const isBlank = (l: QuickLine) => !l.size.trim() && !l.name?.trim() && !l.code?.trim() && !l.price && !l.bv;
 
-export function autoName(s: QuickShared, l: Pick<QuickLine, 'size' | 'details'>): string {
-  return [s.brand, s.material, s.family, l.size, l.details].map((x) => x.trim()).filter(Boolean).join(' ');
-}
+export const autoName = (s: QuickShared, size: string) => [s.material, s.family, size].map((x) => x.trim()).filter(Boolean).join(' ');
 
 /** Each line's name and code: typed ones kept, the rest filled in, codes continuing the sequence line after line. */
 export function resolveLines(s: QuickShared, lines: QuickLine[], existingCodes: (string | null | undefined)[]) {
   const used = [...existingCodes];
   return lines.map((l) => {
-    const name = l.name ?? autoName(s, l);
+    const name = l.name ?? (isBlank(l) ? '' : autoName(s, l.size));
     const code = l.code ?? (isBlank(l) ? '' : nextSequenceCode({ material: s.material, category: s.category, subtype: s.family, size: l.size }, used)?.code ?? '');
     if (code) used.push(code);
     return { name, code };
@@ -36,16 +34,15 @@ export function lineProblems(lines: QuickLine[], resolved: { name: string; code:
     if (resolved.some((r, j) => j < i && !isBlank(lines[j]) && low(r.name) === low(name))) return 'Same name as a line above';
     if (code && codes.has(low(code))) return 'Another product already uses this code';
     if (code && resolved.some((r, j) => j < i && !isBlank(lines[j]) && low(r.code) === low(code))) return 'Same code as a line above';
-    if ([l.price, l.bv, l.is, l.sw].some((v) => v !== '' && !(Number(v) >= 0))) return 'Price and stock must be 0 or more';
+    if ([l.price, l.bv].some((v) => v !== '' && !(Number(v) >= 0))) return 'Price and stock must be 0 or more';
     return '';
   });
 }
 
-/** Rows pasted from Excel: size, details, price, then stock at BV, IS, SW, in that order (tab separated). */
+/** Rows pasted from Excel: size, price, stock (tab separated). */
 export function pastedLines(text: string, firstKey: number): QuickLine[] {
   return text.split(/\r?\n/).filter((r) => r.trim()).map((r, i) => {
-    const [size = '', details = '', price = '', bv = '', is = '', sw = ''] = r.split('\t').map((c) => c.trim());
-    const n = (v: string) => v.replace(/,/g, '');
-    return { ...newLine(firstKey + i), size, details, price: n(price), bv: n(bv), is: n(is), sw: n(sw) };
+    const [size = '', price = '', bv = ''] = r.split('\t').map((c) => c.trim().replace(/,/g, ''));
+    return { ...newLine(firstKey + i), size, price, bv };
   });
 }

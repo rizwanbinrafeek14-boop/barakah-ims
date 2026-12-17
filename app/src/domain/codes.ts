@@ -1,4 +1,4 @@
-// Product code rules — ported from legacy CB_TYPE_CODES / CB_MAT_CODES / generateCodeFromSequence / assembleCode.
+// Product code rules — ported from legacy CB_TYPE_CODES / CB_MAT_CODES / generateCodeFromSequence.
 export const CB_TYPE_CODES: Record<string, Record<string, string>> = {
   Valves: { 'Gate Valve': 'GV', 'Ball Valve': 'BV', 'Check Valve': 'CVT', 'Globe Valve': 'GLV', 'Butterfly Valve': 'BFV', 'Y Stainer': 'YS', 'Air Vents': 'AV', 'Storm Valve': 'STV', 'Angle Valve': 'ANV', 'Hose Valve': 'HV' },
   'Pipes & Tubes': { 'Seamless Pipe (SMLS)': 'PS', 'ERW Pipe': 'PERW', 'Welded Pipe': 'PWLD', 'Square Tube': 'TSQ', 'Rectangular Tube': 'TRC', 'Round Tube': 'TRD', 'Line Pipe': 'PL' },
@@ -14,14 +14,6 @@ export const CB_TYPE_CODES: Record<string, Record<string, string>> = {
 export const CB_MAT_CODES: Record<string, string> = {
   CS: 'CS', SS: 'SS', GI: 'GI', BMI: 'BMI', Brass: 'BRS', Bronze: 'BRZ', Copper: 'COP', PVC: 'PVC', CPVC: 'CP', PPR: 'PPR', HDPE: 'HDP',
 };
-
-export const SCHEDULES = ['40', '80', '160', '20', '10S', 'STD', 'XS', 'XXS', '150', '300', '600', '900', '1500', 'P10', 'P16', 'P25', 'P40', 'NPT', 'BSP'];
-
-export const SIZE_CODES: { code: string; label: string }[] = [
-  ['001', '1/8"'], ['002', '1/4"'], ['003', '3/8"'], ['004', '1/2"'], ['005', '3/4"'], ['006', '1"'], ['007', '1¼"'], ['008', '1½"'],
-  ['009', '2"'], ['010', '2½"'], ['011', '3"'], ['012', '3½"'], ['013', '4"'], ['014', '5"'], ['015', '6"'], ['016', '8"'], ['017', '10"'],
-  ['018', '12"'], ['019', '14"'], ['020', '16"'], ['021', '18"'], ['022', '20"'], ['023', '22"'], ['024', '24"'], ['025', '26"'], ['026', '28"'], ['027', '30"'],
-].map(([code, label]) => ({ code, label }));
 
 export function materialCode(mat: string): string {
   return CB_MAT_CODES[mat] || mat.substring(0, 3).toUpperCase();
@@ -63,14 +55,3 @@ export function nextSequenceCode(input: SequenceInput, existingCodes: Iterable<s
   return { code: `${typePrefix}${sizeNum}-${String(max + 1).padStart(3, '0')}`, previous: max };
 }
 
-export interface BuilderInput { material: string; category: string; subtype: string; schedule: string; size: string; suffix: string }
-/** Code builder: MAT+TYPE+SCHEDULE-SIZECODE-SUFFIX. Empty string when no type code. */
-export function assembleCode(i: BuilderInput): string {
-  const tc = typeCode(i.category, i.subtype);
-  if (!tc) return '';
-  const parts = [materialCode(i.material) + tc + (i.schedule || '')];
-  if (i.size) parts.push(i.size);
-  const suffix = i.suffix.trim().toUpperCase();
-  if (suffix) parts.push(suffix);
-  return parts.join('-');
-}
