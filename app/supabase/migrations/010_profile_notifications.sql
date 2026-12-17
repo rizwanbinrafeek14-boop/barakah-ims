@@ -129,7 +129,7 @@ BEGIN
   IF length(coalesce(p_public, '')) < 80 OR length(coalesce(p_private, '')) < 40 THEN RAISE EXCEPTION 'Bad key'; END IF;
   INSERT INTO push_config (id, public_key, private_key, created_at) VALUES (1, p_public, p_private, NOW())
   ON CONFLICT (id) DO UPDATE SET public_key = EXCLUDED.public_key, private_key = EXCLUDED.private_key, created_at = NOW();
-  DELETE FROM push_subscriptions;
+  DELETE FROM push_subscriptions WHERE true; -- Supabase refuses a DELETE with no WHERE
 END $$;
 -- Turn notifications on for this device (a shared device moves to whoever signed in last).
 CREATE OR REPLACE FUNCTION public.push_subscribe(p_endpoint TEXT, p_p256dh TEXT, p_auth TEXT, p_device TEXT) RETURNS void

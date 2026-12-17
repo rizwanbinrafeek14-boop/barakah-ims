@@ -333,4 +333,17 @@ BEGIN
   SELECT count(*) INTO n FROM products WHERE qty_bv <> 0 OR qty_is <> 0 OR qty_sw <> 0; ASSERT n = 0, 'all zero, left ' || n;
   SELECT count(*) INTO n FROM stock_movements WHERE reference = 'Stock take test'; ASSERT n > 0 AND n = (SELECT count(*) FROM stock_movements) - before_moves, 'one movement per non-zero quantity';
   RAISE NOTICE 'stock take reset checks passed';
+
+END $$;
+
+DO $$
+DECLARE v text;
+BEGIN
+  -- Supabase refuses an UPDATE or DELETE with no WHERE (safeupdate), so no function of ours may have one
+  SELECT string_agg(DISTINCT proname, ', ') INTO v
+  FROM pg_proc, regexp_split_to_table(regexp_replace(prosrc, '--[^\n]*', '', 'g'), ';') AS stmt
+  WHERE pronamespace = 'public'::regnamespace
+    AND stmt ~* '\m(delete\s+from|update\s+[a-z_.]+\s+([a-z_]+\s+)?set)\M' AND stmt !~* '\mwhere\M';
+  ASSERT v IS NULL, 'UPDATE/DELETE without WHERE in: ' || v;
+  RAISE NOTICE 'no UPDATE/DELETE without WHERE';
 END $$;
