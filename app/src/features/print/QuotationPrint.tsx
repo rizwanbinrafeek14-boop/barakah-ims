@@ -100,7 +100,7 @@ export default function QuotationPrint() {
                   <p>Issued by:</p>
                   <p>Name : <span className="uppercase">{issuer?.full_name || ''}</span></p>
                   <p>Mobile : {info.phone}</p>
-                  <p>Email : {issuer?.email || info.email}</p>
+                  <p>Email : {info.email}</p>
                 </div>
                 <div className="p-1.5 font-semibold">Accepted By</div>
               </div>
