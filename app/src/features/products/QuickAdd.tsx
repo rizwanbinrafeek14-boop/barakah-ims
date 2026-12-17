@@ -1,25 +1,26 @@
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { FileText, Plus, Trash2 } from 'lucide-react';
+import { FileText, Plus, Trash2, X } from 'lucide-react';
 import { Button, Card, CardHeader, Field, Input, PageHeader, Select } from '@/components/ui';
 import { qk, useInvalidate, useProducts } from '@/data/queries';
 import { saveProduct, type ProductInput } from '@/data/mutations';
 import { CATEGORIES, MATERIALS, UNITS, subtypesFor } from '@/domain/catalogue';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { isBlank, lineProblems, newLine, pastedLines, resolveLines, type QuickLine, type QuickShared } from '@/domain/quickAdd';
+import { familyLink, isBlank, lineProblems, newLine, pastedLines, resolveLines, type QuickLine, type QuickShared } from '@/domain/quickAdd';
 import { useAuth } from '@/lib/auth';
 import { errMsg } from '@/lib/utils';
 
 const COLS = 'grid grid-cols-[2rem_7rem_minmax(12rem,1fr)_9rem_7rem_6rem_2.25rem] items-start gap-2';
 
 /** Add many products of one family (one sub-category) at once: shared details once, then one line per size. */
-export function QuickAdd() {
+export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const nav = useNavigate();
   const { profile } = useAuth();
   const invalidate = useInvalidate();
   const { data: products = [] } = useProducts({ withArchived: true });
-  const [s, setS] = useState<QuickShared>({ category: 'Valves', family: '', material: 'CS', unit: 'PCS' });
+  const [s, setS] = useState<QuickShared>({ category: 'Valves', family: '', material: 'CS', unit: 'PCS', ...start });
+  const [otherMat, setOtherMat] = useState(false);
   const [lines, setLines] = useState<QuickLine[]>(() => [1, 2, 3].map(newLine));
   const [nextKey, setNextKey] = useState(4);
   const [focus, setFocus] = useState<number | null>(null);
@@ -36,6 +37,8 @@ export function QuickAdd() {
   const resolved = useMemo(() => resolveLines(s, lines, products.map((p) => p.code)), [s, lines, products]);
   const problems = useMemo(() => lineProblems(lines, resolved, products), [lines, resolved, products]);
   const ready = lines.filter((l) => !isBlank(l));
+  const materials = useMemo(() => [...new Set([...MATERIALS, ...products.map((p) => p.material?.trim()).filter((m): m is string => !!m), s.material].filter(Boolean))], [products, s.material]);
+  const link = useMemo(() => familyLink(products, s), [products, s]);
   const blocked = !s.family.trim() || ready.length === 0 || problems.some(Boolean);
 
   const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}) }));
@@ -74,7 +77,7 @@ export function QuickAdd() {
         const { name, code } = resolved[i];
         // only the columns every database version has, so this works before the optional updates too
         const input = {
-          name: name.trim(), code: code.trim() || null, category: s.category, sub_type: s.family.trim(), material: s.material.trim() || null,
+          name: name.trim(), code: code.trim() || null, category: s.category, sub_type: link.subType, ...(link.cardId && { card_id: link.cardId }), material: s.material.trim() || null,
           unit: s.unit, size: l.size.trim() || null, price: l.price === '' ? null : Number(l.price), qty_bv: n(l.bv), qty_is: 0, qty_sw: 0, min_qty: 10, photo_url: null,
         } as ProductInput;
         await saveProduct(input, { userId: profile?.id });
@@ -104,13 +107,21 @@ export function QuickAdd() {
         <CardHeader title="1. Product family" subtitle="Same for every line below" />
         <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Category"><Select value={s.category} onChange={(e) => setShared('category', e.target.value)}>{categories.map((c) => <option key={c}>{c}</option>)}</Select></Field>
-          <Field label="Sub-category (family)" required hint="Pick or type, e.g. Gate Valve">
+          <Field label="Sub-category (family)" required hint={link.count ? `Adds to the existing ${link.subType} (${link.count} product${link.count === 1 ? '' : 's'})` : 'Pick an existing one or type a new one'}>
             <Input value={s.family} onChange={(e) => setShared('family', e.target.value)} list="qa-families" placeholder="e.g. Gate Valve" autoFocus />
             <datalist id="qa-families">{families.map((f) => <option key={f} value={f} />)}</datalist>
           </Field>
           <Field label="Material">
-            <Input value={s.material} onChange={(e) => setShared('material', e.target.value)} list="qa-materials" placeholder="e.g. CS" />
-            <datalist id="qa-materials">{MATERIALS.map((m) => <option key={m} value={m} />)}</datalist>
+            {otherMat ? (
+              <div className="flex gap-1.5">
+                <Input value={s.material} onChange={(e) => setShared('material', e.target.value)} placeholder="Type the material, e.g. Duplex" autoFocus />
+                <Button size="icon" variant="ghost" aria-label="Pick from the list" onClick={() => { setOtherMat(false); setShared('material', 'CS'); }}><X /></Button>
+              </div>
+            ) : (
+              <Select value={s.material} onChange={(e) => (e.target.value === '__other' ? (setOtherMat(true), setShared('material', '')) : setShared('material', e.target.value))}>
+                <option value="">— None —</option>{materials.map((m) => <option key={m}>{m}</option>)}<option value="__other">Other (type it)…</option>
+              </Select>
+            )}
           </Field>
           <Field label="Unit"><Select value={s.unit} onChange={(e) => setShared('unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</Select></Field>
         </div>

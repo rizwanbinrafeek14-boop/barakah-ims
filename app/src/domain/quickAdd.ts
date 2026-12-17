@@ -1,4 +1,5 @@
 // Add products line by line: the shared details are typed once, each line is one size of the same family.
+import { normalizeCat } from './catalogue';
 import { nextSequenceCode } from './codes';
 
 export interface QuickShared { category: string; family: string; material: string; unit: string }
@@ -45,4 +46,17 @@ export function pastedLines(text: string, firstKey: number): QuickLine[] {
     const [size = '', price = '', bv = ''] = r.split('\t').map((c) => c.trim().replace(/,/g, ''));
     return { ...newLine(firstKey + i), size, price, bv };
   });
+}
+
+/**
+ * The existing family new lines join: its exact sub-category spelling and, when its products are linked on one card
+ * (Make product card, update 017), that card, so the new products show on the same card.
+ */
+export function familyLink<P extends { category: string | null; sub_type: string | null; card_id?: string | null; archived_at?: string | null }>(products: P[], s: Pick<QuickShared, 'category' | 'family'>) {
+  const fam = s.family.trim().toLowerCase();
+  const same = fam ? products.filter((p) => !p.archived_at && normalizeCat(p.category) === normalizeCat(s.category) && (p.sub_type || '').trim().toLowerCase() === fam) : [];
+  const votes = new Map<string, number>();
+  for (const p of same) if (p.card_id) votes.set(p.card_id, (votes.get(p.card_id) || 0) + 1);
+  const cardId = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  return { count: same.length, subType: same[0]?.sub_type?.trim() || s.family.trim(), cardId };
 }

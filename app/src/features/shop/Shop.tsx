@@ -8,6 +8,7 @@ import { qk, useGalleryImages, useInvalidate, usePhotoLibrary, useProducts } fro
 import { assignPhoto, makeCard, moveToCard, setCardMembers } from '@/data/mutations';
 import { ProductSearchList } from '@/features/products/SimilarProducts';
 import { MakeCardDialog } from './MakeCardDialog';
+import type { EditorState } from '@/features/products/ProductEditorPage';
 import { CATALOGUE_MATERIALS, normalizeCat } from '@/domain/catalogue';
 import { cardSlides, facetCounts, galleryByProduct, groupKey, groupProducts, sizeBuckets, variantMatches, type ShopFilter, type ShopGroup, type Slide } from '@/domain/shop';
 import { CardSlides, StockSummary } from '@/components/ProductCardParts';
@@ -180,7 +181,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
               <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
                 {manage && isAdmin && (
                   <div className="grid min-h-40 grid-rows-2 overflow-hidden rounded-2xl border-2 border-dashed border-line text-sm font-medium text-ink-2">
-                    <button onClick={() => openPanel({ kind: 'product-form', preset: category ? { category } : undefined })}
+                    <button onClick={() => nav('/products/new', { state: { family: category ? { category } : undefined } satisfies EditorState })}
                       className="flex items-center justify-center gap-1.5 transition-colors hover:bg-surface-2 hover:text-ink"><Plus className="size-5" />Add product</button>
                     <button onClick={() => setMaking(true)}
                       className="flex items-center justify-center gap-1.5 border-t-2 border-dashed border-line transition-colors hover:bg-surface-2 hover:text-ink"><LayoutGrid className="size-5" />Make product card</button>
@@ -197,7 +198,7 @@ export function ShopBrowser({ items, categories, category, onCategory, isLoading
 
       {making && <MakeCardDialog onClose={() => setMaking(false)} onMade={(key) => { setMaking(false); setOpen({ key, g: { key, title: '', category: '', variants: [], brands: [], materials: [], photo: null, minPrice: null, newest: '' } }); }} />}
       {openG && <VariantsDialog g={openG} onClose={() => setOpen(null)} onAdd={added} onShow={manage ? (p) => { setOpen(null); showProduct(p); } : undefined}
-        onAddVariant={manage && isAdmin ? (preset) => { setOpen(null); openPanel({ kind: 'product-form', preset }); } : undefined} admin={manage && isAdmin}
+        onAddVariant={manage && isAdmin ? (p) => nav('/products/new', { state: { family: { category: p.category || undefined, family: p.sub_type || '', unit: p.unit || 'PCS', ...(p.material && { material: p.material }) } } satisfies EditorState }) : undefined} admin={manage && isAdmin}
         onEditCard={manage && isAdmin ? (add, remove) => editCard(openG, add, remove) : undefined}
         onRename={manage && isAdmin ? (name) => renameCard(openG, name) : undefined}
         onMove={manage && isAdmin ? (to, ids) => moveCards(openG, to, ids) : undefined}
@@ -317,7 +318,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
         {admin && <Button className="me-auto" onClick={() => nav('/product-editor', { state: { ids: rows.map((v) => v.id) } })} disabled={!rows.length}><Pencil />Edit {rows.length === g.variants.length ? `all ${rows.length}` : `these ${rows.length}`}</Button>}
         {onEditCard && cardsReady && <Button onClick={() => (sel ? done() : setSel(new Set()))} aria-pressed={!!sel}>{sel ? <X /> : <CheckSquare />}{sel ? 'Done selecting' : 'Select'}</Button>}
         {onEditCard && <Button onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? <X /> : <Plus />}{adding ? 'Done adding' : 'Add products'}</Button>}
-        {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add variant</Button>}
+        {onAddVariant && <Button onClick={() => { const v = g.variants[0]; onAddVariant({ category: v.category, sub_type: v.sub_type, unit: v.unit, ...(g.materials.length === 1 && MATERIALS.includes(g.materials[0]) && { material: g.materials[0] }) }); }}><Plus />Add sizes</Button>}
         <Button onClick={onClose}>Close</Button>
         {!onShow && <Link to="/cart"><Button variant="primary"><ShoppingCart />Go to quote cart</Button></Link>}
       </>}>
