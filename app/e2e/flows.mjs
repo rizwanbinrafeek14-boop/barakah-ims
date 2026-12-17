@@ -111,6 +111,9 @@ await flow('admin adds materials: in Settings, and from Add products with "Add t
   await page.getByRole('button', { name: 'Add material' }).click();
   await page.getByText('Material added: Duplex 2205').waitFor();
   assert.deepEqual(JSON.parse(db.settings.find((r) => r.key === 'materials').value), ['Duplex 2205']);
+  await page.getByRole('checkbox', { name: 'Duplex 2205 Valves' }).waitFor(); // a row in the category table too
+  await page.goto(BASE + '/catalogue');
+  await page.getByRole('link', { name: /Duplex 2205/ }).waitFor();
   await page.goto(BASE + '/products/new');
   const mat = page.locator('select').filter({ has: page.locator('option[value="__other"]') });
   await mat.selectOption('Duplex 2205');

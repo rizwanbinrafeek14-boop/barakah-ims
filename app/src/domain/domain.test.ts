@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, typeCode, materialCode } from './codes';
 import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
 import { totals, lineTotal } from './money';
-import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, productsForCatalogue } from './catalogue';
+import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, catalogueMaterials, productsForCatalogue } from './catalogue';
 import { normalizeQuotStatus } from './status';
 import { companyInfo } from './companies';
 import type { Product, Quotation, StockMovement } from './types';
@@ -270,5 +270,12 @@ describe('materials list', () => {
     expect(m.slice(-2)).toEqual(['Duplex 2205', 'Inconel']);
     expect(m.filter((x) => x.toLowerCase() === 'cs')).toEqual(['CS']);
     expect(parseMaterials('not json')).toEqual(parseMaterials(undefined));
+  });
+
+  it('the catalogue lists added materials after the built-in ones, before the product groups', () => {
+    const keys = catalogueMaterials(parseMaterials('["Duplex 2205"]')).map(([k]) => k);
+    expect(keys.indexOf('Duplex 2205')).toBe(keys.indexOf('HDPE') + 1);
+    expect(keys.at(-1)).toBe('Gaskets');
+    expect(keys.filter((k) => k === 'CS')).toHaveLength(1);
   });
 });
