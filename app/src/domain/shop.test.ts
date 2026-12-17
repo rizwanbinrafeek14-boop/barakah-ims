@@ -50,7 +50,18 @@ describe('shop grouping', () => {
     expect(k('CPVC MALE ADAPTOR S/80 1 1/4"', null)).toBe(k('CPVC MALE ADAPTOR 1"'));
     expect(k('CPVC TEE 1"')).not.toBe(k('CPVC MALE ADAPTOR 1"'));
     const fs = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('b', { name: 'CPVC COUPLER 2"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('c', { name: 'CPVC SOCKET 2"', material: 'CPVC' })]);
-    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['b', 'a']], ['CPVC SOCKET', ['c']]]);
+    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC SOCKET', ['b', 'a', 'c']]]);
+    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['b', 'a']], ['CPVC SOCKET', ['c']]]);
+    const one = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' })]);
+    expect([one[0].key, one[0].title, one[0].subs]).toEqual(['card:a', 'CPVC Coupling', undefined]);
+  });
+
+  it('schedule cards sit under one family: CS CON RED holds S/40, S/80 and S/XXS', () => {
+    const r = (id: string, name: string, card: string | null) => p(id, { name, material: 'CS', size: null, card_id: card, sub_type: card && name.replace(/ \d.*$/, '') });
+    const fs = groupFamilies([r('a', 'CS CON RED S/80 BW 2"X1"', 'c80'), r('b', 'CS CON RED S/40 BW 2"X1"', 'c40'), r('c', 'CS CON RED S/XXS BW ASTM A234 WPB 6"X5"', null), r('d', 'CS ECC RED S/160 BW 3"X2"', null), r('e', 'CS CON RED S/40 BW 3"X2"', 'c40')]);
+    expect(fs.map((f) => [f.title, f.items.length])).toEqual([['CS CON RED', 4], ['CS ECC RED', 1]]);
+    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CS CON RED S/40 BW', ['b', 'e']], ['CS CON RED S/80 BW', ['a']], ['CS CON RED', ['c']]]);
+    expect(familyOf({ name: 'CPVC MALE ADAPTER SCH 80 1"', material: 'CPVC', brand: null, size: null }).title).toBe('CPVC MALE ADAPTER');
   });
 
   it('one family and one size bucket per item, size and specs, whatever the brand', () => {

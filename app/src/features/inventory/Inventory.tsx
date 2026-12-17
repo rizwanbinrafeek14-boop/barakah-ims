@@ -161,7 +161,7 @@ function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.Rea
   return <span className={cn('inline-flex items-center gap-1.5 text-xs whitespace-nowrap', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-muted')}>{tone && <span className="size-1.5 rounded-full bg-current" />}{children}</span>;
 }
 
-type ListRow = { kind: 'family'; f: Family; open: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
+type ListRow = { kind: 'family'; f: Family; open: boolean; sub?: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll, onPhoto }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean; onPhoto?(ids: string[], title: string): void }) {
   const { open } = useUI();
@@ -178,8 +178,16 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
       if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
       const isOpen = openAll || expanded.has(f.key);
       out.push({ kind: 'family', f, open: isOpen });
+      if (!isOpen) continue;
+      // cards inside a family ("CS CON RED S/40 BW" under "CS CON RED") open on their own; products on no card list directly
+      if (f.subs) for (const s of f.subs) {
+        if (s.key === f.key || s.items.length === 1) { for (const p of s.items) out.push({ kind: 'product', p, nested: true }); continue; }
+        const subOpen = openAll || expanded.has(s.key);
+        out.push({ kind: 'family', f: s, open: subOpen, sub: true });
+        if (subOpen) for (const p of s.items) out.push({ kind: 'product', p, nested: true, deep: true });
+      }
       // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
-      if (isOpen) for (const b of sizeBuckets(f.items)) {
+      else for (const b of sizeBuckets(f.items)) {
         if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
         for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
       }
@@ -194,7 +202,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     const n = new Set(sel); f.items.forEach((p) => (all ? n.delete(p.id) : n.add(p.id))); setSel(n);
   };
 
-  const familyRow = (f: Family, isOpen: boolean) => {
+  const familyRow = (f: Family, isOpen: boolean, sub = false) => {
     const low = f.items.filter((p) => isLowStock(p, threshold)).length;
     const crit = f.items.filter((p) => isCritical(p)).length;
     const prices = f.items.map((p) => Number(p.price)).filter((x) => x > 0);
@@ -203,7 +211,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     const allSel = f.items.every((p) => sel.has(p.id)), someSel = f.items.some((p) => sel.has(p.id));
     return (
       <div onClick={() => (selecting ? selectFamily(f) : flip(f.key))} aria-expanded={isOpen}
-        className={cn('grid cursor-pointer items-center gap-3 border-b border-line bg-surface-2/40 px-4 py-2.5 transition-colors hover:bg-surface-2', cols, selecting && allSel && 'bg-gold-soft/60')}>
+        className={cn('grid cursor-pointer items-center gap-3 border-b border-line px-4 py-2.5 transition-colors hover:bg-surface-2', sub ? 'bg-surface-2/20 ps-8 md:ps-10' : 'bg-surface-2/40', cols, selecting && allSel && 'bg-gold-soft/60')}>
         <div className="flex items-center gap-2">
           {selecting && <input type="checkbox" checked={allSel} ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
           <ChevronRight className={cn('size-4 shrink-0 text-muted transition-transform rtl:rotate-180', isOpen && 'rotate-90 rtl:rotate-90')} />
@@ -211,7 +219,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink">{f.title}</p>
-          <p className="truncate text-xs text-muted">{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
+          <p className="truncate text-xs text-muted">{f.subs && <>{f.subs.filter((x) => x.key !== f.key).length} groups · </>}{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
         </div>
         <span className="hidden truncate text-[13px] text-ink-2 md:block">{f.items[0].material || '—'}</span>
         {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={f.items.reduce((a, p) => a + qtyOf(p, c), 0)} /></span>)}
@@ -276,7 +284,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           return (
             <div key={vr.key} data-index={vr.index} ref={v.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
-              {r.kind === 'family' ? familyRow(r.f, r.open) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
+              {r.kind === 'family' ? familyRow(r.f, r.open, r.sub) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
             </div>
           );
         })}

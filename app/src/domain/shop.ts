@@ -102,27 +102,44 @@ export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'
   let i = 0;
   while (i < words.length && mat && words[i].toLowerCase() === mat.toLowerCase()) i++;
   const item: string[] = [];
-  for (; i < words.length && !/[\d"'″]/.test(words[i]); i++) item.push(words[i]);
+  // a schedule (S/40, SCH80, S/XXS) is a sub-family, not part of the item: "CS CON RED S/40" sits under "CS CON RED"
+  for (; i < words.length && !/[\d"'″]/.test(words[i]) && !/^(s|sch)(\/|\.)?(std|xs|xxs)?$/i.test(words[i]); i++) item.push(words[i]);
   const body = item.join(' ') || baseName(p);
   const title = [body === body.toUpperCase() ? mat.toUpperCase() : mat, body].filter(Boolean).join(' ');
   // the same item spelt two ways is one family
   return { key: `${mat}|${body}`.toLowerCase().replace(/\badapter(s?)\b/g, 'adaptor$1'), title };
 }
 
-export interface Family { key: string; title: string; items: Product[] }
+export interface Family { key: string; title: string; items: Product[]; subs?: Family[] }
 
-/** Families in the order they first appear; variants inside sorted by size, then name. */
+/**
+ * Families in the order they first appear; variants inside sorted by size, then name.
+ * Product cards (Make product card / Move to card) are sub-families: "CS CON RED S/40 BW" and "… S/80 BW"
+ * sit under "CS CON RED". A family holding one card only is that card, under its own name.
+ */
 export function groupFamilies(products: Product[]): Family[] {
-  const map = new Map<string, Family>();
+  const map = new Map<string, Family & { by: Map<string, Family> }>();
+  const cardTop = new Map<string, { key: string; title: string }>(); // a card stays whole, under its first product's family
   for (const p of products) {
-    // products put on one card (Make product card / Move to card) are one family here too
-    const { key, title } = p.card_id ? { key: `card:${p.card_id}`, title: p.sub_type?.trim() || familyOf(p).title } : familyOf(p);
-    let f = map.get(key);
-    if (!f) map.set(key, (f = { key, title, items: [] }));
+    let top = familyOf(p);
+    if (p.card_id) { const t = cardTop.get(p.card_id); if (t) top = t; else cardTop.set(p.card_id, top); }
+    let f = map.get(top.key);
+    if (!f) map.set(top.key, (f = { ...top, items: [], by: new Map() }));
     f.items.push(p);
+    const subKey = p.card_id ? `card:${p.card_id}` : top.key;
+    let sub = f.by.get(subKey);
+    if (!sub) f.by.set(subKey, (sub = { key: subKey, title: p.card_id ? p.sub_type?.trim() || top.title : top.title, items: [] }));
+    sub.items.push(p);
   }
-  for (const f of map.values()) f.items.sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name));
-  return [...map.values()];
+  const bySize = (a: Product, b: Product) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name);
+  return [...map.values()].map(({ by, ...f }) => {
+    f.items.sort(bySize);
+    const subs = [...by.values()];
+    if (subs.length === 1) return { ...f, key: subs[0].key, title: subs[0].title };
+    subs.forEach((x) => x.items.sort(bySize));
+    // cards first, by name; the products on no card last
+    return { ...f, subs: subs.sort((a, b) => Number(a.key === f.key) - Number(b.key === f.key) || a.title.localeCompare(b.title, undefined, { numeric: true })) };
+  });
 }
 
 /** The same item, specs and size across brands, e.g. "BRASS BALL VALVE 1\"" holding the KITZ and Crane ones. */
