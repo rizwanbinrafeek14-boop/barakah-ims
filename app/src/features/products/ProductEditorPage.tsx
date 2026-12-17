@@ -16,6 +16,7 @@ import { useUI } from '@/lib/ui-store';
 import { errMsg } from '@/lib/utils';
 import { ImageManager } from './ImageManager';
 import { QuickAdd } from './QuickAdd';
+import type { QuickShared } from '@/domain/quickAdd';
 
 const empty: ProductInput = {
   name: '', code: '', material: 'CS', category: 'Valves', sub_type: '', unit: 'PCS', size: '', brand: '', description: '',
@@ -23,8 +24,8 @@ const empty: ProductInput = {
   model_number: '', short_description: '', pressure_rating: '', connection_type: '', end_connection: '', standard: '', coating: '', origin: '',
   specs: {}, show_price: true,
 };
-/** What other pages hand to /products/new (e.g. a product made from an enquiry line). */
-export type EditorState = { preset?: Partial<Product> };
+/** What other pages hand to /products/new: `preset` opens the full form (e.g. from an enquiry line), `family` the line page filled in. */
+export type EditorState = { preset?: Partial<Product>; family?: Partial<QuickShared> };
 
 const text = (v: string | null | undefined) => v?.trim() || null;
 const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
@@ -37,7 +38,7 @@ export default function ProductEditorPage() {
   const { data: products = [], isLoading } = useProducts({ withArchived: true });
   const product = id ? products.find((p) => p.id === id) : undefined;
   if (id && isLoading) return <div className="grid gap-4"><Skeleton className="h-40" /><Skeleton className="h-96" /></div>;
-  if (!id && !state.preset && !params.has('full')) return <QuickAdd />; // a new product starts line by line; ?full=1 is the full form
+  if (!id && !state.preset && !params.has('full')) return <QuickAdd start={state.family} />; // a new product starts line by line; ?full=1 is the full form
   if (id && !product) return <EmptyState icon={PackageX} title="Product not found" description="It may have been deleted." action={<Button onClick={() => nav('/products')}>Back to products</Button>} />;
   return <Editor key={id || `new-${state.preset?.name || ''}`} product={product} state={state} />;
 }

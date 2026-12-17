@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lineProblems, newLine, pastedLines, resolveLines, type QuickShared } from './quickAdd';
+import { familyLink, lineProblems, newLine, pastedLines, resolveLines, type QuickShared } from './quickAdd';
 
 const s: QuickShared = { category: 'Valves', family: 'Gate Valve', material: 'CS', unit: 'PCS' };
 const line = (k: number, o: Partial<ReturnType<typeof newLine>>) => ({ ...newLine(k), ...o });
@@ -26,5 +26,12 @@ describe('add products line by line', () => {
       { key: 7, size: '1/2"', price: '1250.50', bv: '10' },
       { key: 8, size: '3/4"', price: '', bv: '' },
     ]);
+  });
+
+  it('joins the existing family: its spelling and its card', () => {
+    const p = (sub_type: string, card_id: string | null, category = 'Fittings', archived_at: string | null = null) => ({ category, sub_type, card_id, archived_at });
+    const all = [p('BMI Coupling 150', 'c1'), p('bmi coupling 150 ', 'c1'), p('BMI Coupling 150', null), p('BMI Coupling 150', 'c9', 'Fittings', 'x'), p('BMI Coupling 150', 'c2', 'Valves')];
+    expect(familyLink(all, { category: 'Fittings', family: 'BMI COUPLING 150' })).toEqual({ count: 3, subType: 'BMI Coupling 150', cardId: 'c1' });
+    expect(familyLink(all, { category: 'Fittings', family: 'New one' })).toEqual({ count: 0, subType: 'New one', cardId: null });
   });
 });

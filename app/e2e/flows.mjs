@@ -105,6 +105,25 @@ await flow('a card slides through its products\' pictures and shows stock per st
   assert.equal(await dlg.getByRole('row').count(), 3, 'header + both variants');
 });
 
+await flow('Add sizes from a card opens the line page filled in; new lines join the card', async ({ page, writes, db }) => {
+  const [a, b] = db.products.filter((x) => x.unit === 'PCS');
+  for (const [p, n] of [[a, 'ZETA Coupling 1"'], [b, 'ZETA Coupling 2"']]) Object.assign(p, { name: n, sub_type: 'ZETA Coupling', category: 'Fittings', material: 'BMI', card_id: a.id });
+  await page.goto(BASE + '/products?q=zeta');
+  await page.getByRole('button', { name: 'ZETA Coupling', exact: true }).click();
+  await page.getByRole('dialog', { name: 'ZETA Coupling' }).getByRole('button', { name: 'Add sizes' }).click();
+  await page.waitForURL(/\/products\/new$/);
+  assert.equal(await page.getByLabel('Sub-category (family)').inputValue(), 'ZETA Coupling');
+  await page.getByText('Adds to the existing ZETA Coupling (2 products)').waitFor();
+  const mat = page.locator('select').filter({ has: page.locator('option[value="__other"]') });
+  assert.equal(await mat.inputValue(), 'BMI');
+  assert.ok(await mat.locator('option').count() >= 12, 'every material offered, not only the typed one');
+  await page.getByLabel('Size, line 1').fill('3"');
+  await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
+  await page.getByText('1 product(s) added').waitFor();
+  const ins = w(writes, 'products', 'POST')[0].body;
+  assert.equal(ins.name, 'BMI ZETA Coupling 3"'); assert.equal(ins.sub_type, 'ZETA Coupling'); assert.equal(ins.card_id, a.id); assert.equal(ins.material, 'BMI');
+});
+
 await flow('admin adds and removes products on a card from its variants window', async ({ page, db }) => {
   const [a, b, c] = db.products.filter((x) => x.unit === 'PCS');
   Object.assign(a, { name: 'ZETA 45 Elbow BMI', sub_type: '45° Elbow', category: 'Fittings', brand: 'BMI' });
