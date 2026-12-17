@@ -53,6 +53,7 @@ const CataloguePrint = lazy(() => import('@/features/print/CataloguePrint'));
 const StatementPrint = lazy(() => import('@/features/print/StatementPrint'));
 const ProductSheet = lazy(() => import('@/features/sheet/ProductSheet'));
 const ProductEditorPage = lazy(() => import('@/features/products/ProductEditorPage'));
+const AddSeveral = lazy(() => import('@/features/products/AddSeveral'));
 
 const qc = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1 } },
@@ -103,6 +104,7 @@ function Gate() {
             <Route index element={<Dashboard />} />
             <Route path="products" element={<Inventory />} />
             <Route path="products/new" element={<Guard role="manager"><ProductEditorPage /></Guard>} />
+            <Route path="products/new/several" element={<Guard role="manager"><AddSeveral /></Guard>} />
             <Route path="products/:id/edit" element={<Guard role="manager"><ProductEditorPage /></Guard>} />
             <Route path="catalogue/:mat?/:cat?" element={<Catalogue />} />
             <Route path="movements" element={<Movements />} />

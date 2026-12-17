@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Archive, ArchiveRestore, Boxes, Copy, Ruler, Eye, Hash, PackageX, Plus, Trash2, Wand2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Boxes, ChevronDown, Copy, Ruler, Eye, Hash, PackageX, Plus, Rows3, Trash2, Wand2, X } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Checkbox, Dialog, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea } from '@/components/ui';
 import { StockBadge } from '@/components/shared';
 import { NotSetUpError, qk, useDocuments, useGalleryImages, useInvalidate, useProductImages, useProducts, useReserved, useSettings, useSupplierProducts, useSuppliers } from '@/data/queries';
@@ -76,6 +76,8 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
   const [builder, setBuilder] = useState(false);
   const [cb, setCb] = useState({ schedule: '', size: '', suffix: '' });
   const [saving, setSaving] = useState(false);
+  // a new product starts with the everyday fields only; nothing is lost, the rest are one click away
+  const [more, setMore] = useState(!!product || !!state.preset);
   // products on the same card (017): every product pointing at this one's lead, except itself
   const cardsReady = products.length === 0 || products.some((p) => 'card_id' in p);
   const [initialPicks] = useState(() => (product?.card_id ? products.filter((p) => p.card_id === product.card_id && p.id !== product.id).map((p) => p.id) : []));
@@ -183,6 +185,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
       <PageHeader title={product ? 'Edit product' : state.newSize ? 'New size' : state.preset?.name ? 'Duplicate product' : 'New product'}
         subtitle={product ? <>{product.name}{product.code && <span className="ms-2 font-mono">{product.code}</span>}</> : 'Fill in the details; the preview card shows how it will look.'}
         actions={<>
+          {!product && !state.preset && <Button variant="ghost" onClick={() => nav('/products/new/several', { replace: true })} title="Several products of one family, one line each"><Rows3 />Add several</Button>}
           {product && <Button variant="ghost" onClick={duplicate}><Copy />Duplicate</Button>}
           <Button variant="ghost" onClick={() => setSizeAsk('')} title="The same product in another size"><Ruler />{product ? 'Add size' : 'Save & add size'}</Button>
           {product && ready && (product.archived_at
@@ -238,29 +241,33 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
                   )}
                 </Field>
                 <Field label="Brand / manufacturer"><Input value={f.brand || ''} onChange={(e) => set('brand', e.target.value)} placeholder="e.g. Velan" /></Field>
-                <Field label="Model number"><Input value={f.model_number || ''} onChange={(e) => set('model_number', e.target.value)} disabled={!ready} /></Field>
+                {more && <Field label="Model number"><Input value={f.model_number || ''} onChange={(e) => set('model_number', e.target.value)} disabled={!ready} /></Field>}
               </div>
-              <Field label="Short description" hint="One line, shown on the product card"><Input value={f.short_description || ''} onChange={(e) => set('short_description', e.target.value)} maxLength={160} disabled={!ready} /></Field>
-              <Field label="Product description"><Textarea value={f.description || ''} onChange={(e) => set('description', e.target.value)} rows={4} /></Field>
+              {more && <>
+                <Field label="Short description" hint="One line, shown on the product card"><Input value={f.short_description || ''} onChange={(e) => set('short_description', e.target.value)} maxLength={160} disabled={!ready} /></Field>
+                <Field label="Product description"><Textarea value={f.description || ''} onChange={(e) => set('description', e.target.value)} rows={4} /></Field>
+              </>}
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="Specification" subtitle="ASTM, ASME, API, ANSI, AWWA, DIN, ISO and Saudi Aramco standards are suggested as you type" />
+            <CardHeader title="Specification" subtitle={more && "ASTM, ASME, API, ANSI, AWWA, DIN, ISO and Saudi Aramco standards are suggested as you type"} />
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               <Field label="Material">
                 <Select value={matChoice} onChange={(e) => setMatChoice(e.target.value)}>{MATERIALS.map((m) => <option key={m}>{m}</option>)}<option value="Other">Other…</option></Select>
               </Field>
               {matChoice === 'Other' && <Field label="Material name" required><Input value={otherMat} onChange={(e) => setOtherMat(e.target.value)} placeholder="e.g. Duplex 2205" /></Field>}
               <Field label="Size / diameter"><Input value={f.size || ''} onChange={(e) => set('size', e.target.value)} placeholder='e.g. 2" or DN50' /></Field>
+              {more && <>
               <Suggest label="Pressure rating" value={f.pressure_rating} onChange={(v) => set('pressure_rating', v)} list={PRESSURE_RATINGS} disabled={!ready} />
               <Suggest label="Connection type" value={f.connection_type} onChange={(v) => set('connection_type', v)} list={CONNECTION_TYPES} disabled={!ready} />
               <Suggest label="End connection" value={f.end_connection} onChange={(v) => set('end_connection', v)} list={END_CONNECTIONS} disabled={!ready} />
               <Suggest label="Standard / specification" value={f.standard} onChange={(v) => set('standard', v)} list={STANDARDS} disabled={!ready} />
               <Suggest label="Coating / finish" value={f.coating} onChange={(v) => set('coating', v)} list={COATINGS} disabled={!ready} />
               <Suggest label="Country of origin" value={f.origin} onChange={(v) => set('origin', v)} list={ORIGINS} disabled={!ready} />
+              </>}
             </div>
-            <div className="border-t border-line p-5">
+            {more && <div className="border-t border-line p-5">
               <div className="mb-2 flex items-center gap-2">
                 <h4 className="text-sm font-semibold text-ink">More specifications</h4>
                 <span className="text-xs text-muted">Any field this category needs</span>
@@ -278,7 +285,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
           </Card>
 
           <Card>
@@ -288,7 +295,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
               <Field label="Unit of measurement"><Select value={f.unit || 'PCS'} onChange={(e) => set('unit', e.target.value)}>{[...new Set([...UNITS, f.unit || 'PCS'])].map((u) => <option key={u}>{u}</option>)}</Select></Field>
               <Field label="Min. qty" hint="Shows it under Low stock"><Input type="number" min="0" value={f.min_qty ?? ''} onChange={(e) => set('min_qty', e.target.value as unknown as number)} /></Field>
               {ready && <Checkbox className="sm:col-span-3" checked={f.show_price !== false} onChange={(v) => set('show_price', v)} label="Show the price on the product card" />}
-              {perms.isAdmin && (links.isError || suppliers.isError ? <p className="text-xs text-muted sm:col-span-3">Supplier and purchase price need the suppliers database update (Settings → Database setup).</p> : <>
+              {more && perms.isAdmin && (links.isError || suppliers.isError ? <p className="text-xs text-muted sm:col-span-3">Supplier and purchase price need the suppliers database update (Settings → Database setup).</p> : <>
                 <Field label="Supplier" hint="Admins only">
                   <Select value={sup.supplierId} onChange={(e) => setSupplier({ ...sup, supplierId: e.target.value })}>
                     <option value="">— None —</option>{(suppliers.data || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -333,7 +340,8 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
             <CardHeader title="Images & documents" subtitle={ready ? 'Library photos are linked, not uploaded again' : 'Only the main image is saved until database update 012'} />
             <div className="p-5"><ImageManager images={images} onChange={setImages} docs={docs} onDocs={setDocs} savedDocs={savedDocs} /></div>
           </Card>
-          <SimilarProducts self={product} draft={draft} products={products} picks={picks} onChange={setPicks} co={co} onCo={setCo} ready={cardsReady} />
+          {!more && <Button variant="outline" className="justify-self-start" onClick={() => setMore(true)}><ChevronDown />More fields: specifications, descriptions, supplier, similar products</Button>}
+          {more && <SimilarProducts self={product} draft={draft} products={products} picks={picks} onChange={setPicks} co={co} onCo={setCo} ready={cardsReady} />}
           <div className="flex justify-end gap-2">
             <Button onClick={leave}>Cancel</Button>
             <Button variant="primary" loading={saving} onClick={() => void submit()}>{product ? 'Save changes' : 'Add product'}</Button>

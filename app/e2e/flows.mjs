@@ -47,6 +47,25 @@ await flow('add product with opening stock', async ({ page, writes }) => {
   assert.ok(mv, 'opening stock movement'); assert.equal(mv.body[0].qty, 12); assert.equal(mv.body[0].qty_change, 12);
 });
 
+await flow('add several: one family, two sizes, line by line', async ({ page, writes }) => {
+  await page.goto(BASE + '/products/new');
+  await page.getByRole('button', { name: 'Add several' }).click();
+  await page.getByText('1. Shared by every row').waitFor();
+  await page.getByLabel('Product family').selectOption('Gate Valve');
+  await page.getByLabel('Size, line 1').fill('2"');
+  await page.getByLabel('Opening stock at Iron Spring, line 1').fill('5');
+  await page.getByLabel('Size, line 2').fill('4"');
+  await page.getByLabel('Product name, line 2').fill('Special gate valve');
+  await page.getByRole('button', { name: 'Add 2 products' }).click();
+  await page.getByText('2 products added').waitFor();
+  const ins = w(writes, 'products', 'POST').map((x) => x.body);
+  assert.equal(ins.length, 2);
+  assert.equal(ins[0].name, 'CS Gate Valve 2"'); assert.equal(ins[1].name, 'Special gate valve');
+  assert.equal(ins[0].sub_type, 'Gate Valve'); assert.equal(Number(ins[0].qty_is), 5);
+  assert.ok(ins[0].code && ins[1].code && ins[0].code !== ins[1].code, 'two different codes');
+  assert.equal(w(writes, 'stock_movements', 'POST').length, 1);
+});
+
 await flow('edit product keeps category & unit; images added before old ones go', async ({ page, writes, db }) => {
   const p = db.products.find((x) => x.category === 'Pipes & Tubes');
   db.product_images = [{ id: 'old1', product_id: p.id, file_url: 'https://x/old.jpg', kind: 'gallery', sort: 0 }];
