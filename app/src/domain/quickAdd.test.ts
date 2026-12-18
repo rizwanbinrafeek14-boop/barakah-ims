@@ -29,6 +29,10 @@ describe('add products line by line', () => {
     ]);
   });
 
+  it('does not repeat the material when the family starts with it', () => {
+    expect(resolveLines({ ...s, material: 'BMI', family: 'BMI CAP', rating: '150', brand: 'HITACHI' }, [line(1, { size: '1/2"' })], [])[0].name).toBe('BMI CAP 150 HITACHI 1/2"');
+  });
+
   it('gives each brand its own card under the same sub-category', () => {
     const ps = [
       { id: 'a', category: 'Fittings', sub_type: 'BMI CAP', brand: 'BIS', card_id: 'm' }, { id: 'b', category: 'Fittings', sub_type: 'BMI CAP', brand: 'CH', card_id: 'm' },

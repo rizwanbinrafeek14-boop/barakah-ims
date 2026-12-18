@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, typeCode, materialCode } from './codes';
 import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
 import { totals, lineTotal } from './money';
-import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, catalogueMaterials, productsForCatalogue } from './catalogue';
+import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, catalogueMaterials, productsForCatalogue, parseBrands, brandsFor } from './catalogue';
 import { normalizeQuotStatus } from './status';
 import { companyInfo } from './companies';
 import type { Product, Quotation, StockMovement } from './types';
@@ -29,6 +29,15 @@ describe('product codes', () => {
     expect(nextSequenceCode({ material: '', category: '', subtype: '', size: '' }, [])).toBeNull();
   });
   it('unknown material uses first 3 letters', () => { expect(materialCode('Aluminium')).toBe('ALU'); });
+});
+
+describe('brands', () => {
+  it('reads the saved list and offers each brand for its materials', () => {
+    const b = parseBrands(JSON.stringify([{ name: 'HITACHI', logo: 'h.png', materials: ['BMI'] }, { name: ' BIS ', materials: [] }, { name: '' }, 'junk', { name: 'KITZ', materials: ['Brass'] }]));
+    expect(b.map((x) => x.name)).toEqual(['HITACHI', 'BIS', 'KITZ']);
+    expect(brandsFor(b, 'bmi').map((x) => x.name)).toEqual(['BIS', 'HITACHI']);
+    expect(parseBrands('not json')).toEqual([]);
+  });
 });
 
 describe('stock rules', () => {

@@ -9,7 +9,7 @@ import { sb, SUPABASE_URL } from '@/lib/supabase';
 import { logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
-import { CATEGORIES, MATERIALS, catalogueMaterials, isCatEnabled, type CatMatrix } from '@/domain/catalogue';
+import { CATEGORIES, MATERIALS, catalogueMaterials, isCatEnabled, type Brand, type CatMatrix } from '@/domain/catalogue';
 import { cn, errMsg } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { NAV } from '@/lib/nav';
@@ -55,7 +55,7 @@ export default function Settings() {
       ]} /></div>
       {tab === 'general' && <General />}
       {tab === 'companies' && <Companies />}
-      {tab === 'catalogue' && <div className="grid gap-5"><Materials /><Matrix /></div>}
+      {tab === 'catalogue' && <div className="grid gap-5"><Materials /><Brands /><Matrix /></div>}
       {tab === 'access' && <Access />}
       {tab === 'database' && <DatabaseSetup />}
       {tab === 'backup' && <Backup />}
@@ -209,6 +209,64 @@ function Materials() {
           <Input aria-label="New material" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Duplex 2205" />
           <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>Add material</Button>
         </form>
+      </div>
+    </Card>
+  );
+}
+
+/** Brands offered in Add products, with a logo, and the materials each is sold in (a brand × material matrix). Admin only: the database refuses others. */
+function Brands() {
+  const { data: s } = useSettings();
+  const invalidate = useInvalidate();
+  const [name, setName] = useState('');
+  const [logo, setLogo] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const brands = s?.brands ?? [];
+  const mats = s?.materials ?? MATERIALS;
+  const store = async (list: Brand[], msg: string) => {
+    setBusy(true);
+    try { await saveSetting('brands', JSON.stringify(list)); logActivity('settings', msg); await invalidate(qk.settings); toast.success(msg); return true; }
+    catch (e) { toast.error('Save failed', { description: errMsg(e) }); return false; } finally { setBusy(false); }
+  };
+  const add = async () => {
+    const n = name.trim();
+    if (!n) return;
+    if (brands.some((b) => b.name.toLowerCase() === n.toLowerCase())) { toast.error(`${n} is already in the list`); return; }
+    setBusy(true);
+    let url: string | null = null;
+    try { if (logo) url = await uploadPublic('letterheads', `brands/${Date.now()}.${logo.name.split('.').pop()}`, logo); }
+    catch (e) { toast.error('Logo upload failed', { description: errMsg(e) }); setBusy(false); return; }
+    if (await store([...brands, { name: n, logo: url, materials: [] }], `Brand added: ${n}`)) { setName(''); setLogo(null); }
+  };
+  const tick = (b: Brand, m: string) => void store(brands.map((x) => x === b ? { ...x, materials: x.materials.includes(m) ? x.materials.filter((y) => y !== m) : [...x.materials, m] } : x), `Brand ${b.name}: materials updated`);
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader title="Brands" subtitle="Offered when adding products. Tick the materials each brand is sold in; a brand with none ticked shows for every material." />
+      <div className="grid gap-4 p-5">
+        <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+          <Input aria-label="New brand" value={name} onChange={(e) => setName(e.target.value.toUpperCase())} placeholder="e.g. BIS" className="max-w-56" />
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-sm text-ink-2 hover:bg-surface-2">
+            <ImageUp className="size-4" />{logo ? logo.name : 'Logo (optional)'}
+            <input type="file" accept="image/*" className="sr-only" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
+          </label>
+          <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>Add brand</Button>
+        </form>
+        {brands.length > 0 && (
+          <div className="overflow-auto">
+            <table className="text-[12.5px]">
+              <thead><tr><th className="px-3 py-2 text-start font-semibold">Brand</th>{mats.map((m) => <th key={m} className="px-2 py-2 text-center font-semibold whitespace-nowrap text-muted">{m}</th>)}<th /></tr></thead>
+              <tbody className="divide-y divide-line">
+                {brands.map((b) => (
+                  <tr key={b.name}>
+                    <td className="px-3 py-1.5"><span className="flex items-center gap-2 font-semibold whitespace-nowrap">{b.logo ? <img src={b.logo} alt="" className="size-7 rounded-md border border-line bg-white object-contain" /> : <span className="grid size-7 place-items-center rounded-md border border-dashed border-line-strong text-[10px] text-muted">{b.name.slice(0, 2)}</span>}{b.name}</span></td>
+                    {mats.map((m) => <td key={m} className="px-2 py-1.5 text-center"><input type="checkbox" checked={b.materials.includes(m)} disabled={busy} onChange={() => tick(b, m)} className="size-4 cursor-pointer accent-[var(--gold)]" aria-label={`${b.name} ${m}`} /></td>)}
+                    <td className="px-2"><Button size="icon-sm" variant="ghost" aria-label={`Remove ${b.name}`} disabled={busy} onClick={() => void store(brands.filter((x) => x !== b), `Brand removed: ${b.name}`)}><X /></Button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Card>
   );

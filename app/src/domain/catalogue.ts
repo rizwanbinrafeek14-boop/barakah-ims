@@ -2,6 +2,18 @@
 export const MATERIALS = ['SS', 'CS', 'GI', 'BMI', 'Brass', 'Bronze', 'Copper', 'PVC', 'CPVC', 'PPR', 'HDPE'];
 
 /** The materials admins added in Settings (saved as a JSON list), after the built-in ones, no repeats. */
+/** A brand admins keep in Settings → Catalogue: its logo, and the materials it is offered for (none ticked = every material). */
+export interface Brand { name: string; logo: string | null; materials: string[] }
+export function parseBrands(raw: string | undefined): Brand[] {
+  let v: unknown = [];
+  try { v = JSON.parse(raw || '[]'); } catch { /* a broken value adds nothing */ }
+  return (Array.isArray(v) ? v : []).filter((b) => typeof b?.name === 'string' && b.name.trim())
+    .map((b) => ({ name: b.name.trim(), logo: typeof b.logo === 'string' ? b.logo : null, materials: Array.isArray(b.materials) ? b.materials.filter((m: unknown) => typeof m === 'string') : [] }));
+}
+/** The brands offered for a material, by name. */
+export const brandsFor = (brands: Brand[], material: string) =>
+  brands.filter((b) => !b.materials.length || b.materials.some((m) => m.toLowerCase() === material.trim().toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+
 export function parseMaterials(raw: string | undefined): string[] {
   let extra: unknown = [];
   try { extra = JSON.parse(raw || '[]'); } catch { /* a broken value adds nothing */ }

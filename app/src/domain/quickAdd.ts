@@ -22,7 +22,11 @@ export const newLine = (key: number): QuickLine => ({ key, size: '', name: null,
 export const isBlank = (l: QuickLine) => !l.size.trim() && !l.name?.trim() && !l.code?.trim() && !l.price && !l.qty;
 
 /** The name before the size: typed, or material, family, class, schedule and brand, e.g. "CS FLANGE WNRF 600 S/80 BIS". */
-export const namePrefix = (s: QuickShared) => s.prefix ?? [s.material, s.family, s.rating, s.schedule, s.brand].map((x) => x?.trim()).filter(Boolean).join(' ');
+export const namePrefix = (s: QuickShared) => {
+  // a family already starting with its material ("BMI CAP") doesn't repeat it
+  const mat = s.material.trim() && !s.family.trim().toLowerCase().startsWith(`${s.material.trim().toLowerCase()} `) ? s.material : '';
+  return s.prefix ?? [mat, s.family, s.rating, s.schedule, s.brand].map((x) => x?.trim()).filter(Boolean).join(' ');
+};
 export const autoName = (s: QuickShared, size: string) => [namePrefix(s), size.trim()].filter(Boolean).join(' ');
 
 /** A typed code start, ready to number: "BICAP150" → "BICAP150-" (a stem ending in a digit needs the dash). */

@@ -5,7 +5,7 @@ import { FileText, ListPlus, Plus, Trash2, X } from 'lucide-react';
 import { Button, Card, CardHeader, Field, Input, PageHeader, Select } from '@/components/ui';
 import { qk, saveSetting, useInvalidate, useProducts, useSettings } from '@/data/queries';
 import { moveToCard, saveProduct, type ProductInput } from '@/data/mutations';
-import { CATEGORIES, MATERIALS, UNITS, subtypesFor } from '@/domain/catalogue';
+import { CATEGORIES, MATERIALS, UNITS, brandsFor, subtypesFor } from '@/domain/catalogue';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { STD_SIZES, autoName, familyLink, isBlank, lineProblems, namePrefix, newLine, pastedLines, resolveLines, type QuickLine, type QuickShared } from '@/domain/quickAdd';
@@ -45,7 +45,8 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
   const ready = lines.filter((l) => !isBlank(l));
   const listed = settings?.materials ?? MATERIALS;
   const materials = useMemo(() => [...new Set([...listed, ...products.map((p) => p.material?.trim()).filter((m): m is string => !!m), s.material].filter(Boolean))], [listed, products, s.material]);
-  const brands = useMemo(() => [...new Set(products.filter((p) => (p.sub_type || '').trim().toLowerCase() === s.family.trim().toLowerCase()).map((p) => p.brand?.trim()).filter((b): b is string => !!b))].sort(), [products, s.family]);
+  const listedBrands = useMemo(() => brandsFor(settings?.brands ?? [], s.material), [settings, s.material]);
+  const brands = useMemo(() => [...new Set([...listedBrands.map((b) => b.name), ...products.filter((p) => (p.sub_type || '').trim().toLowerCase() === s.family.trim().toLowerCase()).map((p) => p.brand?.trim()).filter((b): b is string => !!b)])].sort(), [listedBrands, products, s.family]);
   const blocked = !s.family.trim() || ready.length === 0 || problems.some(Boolean);
 
   const setShared = <K extends keyof QuickShared>(k: K, v: QuickShared[K]) => setS((x) => ({ ...x, [k]: v, ...(k === 'category' ? { family: '' } : {}), ...(k !== 'unit' && k !== 'codeStem' && k !== 'prefix' ? { prefix: undefined } : {}) }));
@@ -167,6 +168,20 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
             <Input value={s.brand ?? ''} onChange={(e) => setShared('brand', e.target.value)} list="qa-brands" placeholder="e.g. BIS, CHINA" />
             <datalist id="qa-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist></Field>
           <Field label="Item code start" hint='Each size gets its chart number: 1/2" = 004, 2" = 009'><Input value={s.codeStem ?? ''} onChange={(e) => setShared('codeStem', e.target.value.toUpperCase())} placeholder="e.g. CSFLWN60080-" className="font-mono" /></Field>
+          {listedBrands.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 sm:col-span-2 xl:col-span-4" role="group" aria-label="Brands">
+              <span className="me-1 text-xs font-medium text-muted">{s.material ? `${s.material} brands` : 'Brands'}</span>
+              {listedBrands.map((b) => {
+                const on = s.brand?.trim().toLowerCase() === b.name.toLowerCase();
+                return (
+                  <button key={b.name} type="button" aria-pressed={on} onClick={() => setShared('brand', on ? '' : b.name)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-2 py-1 text-xs font-semibold transition-colors ${on ? 'border-gold bg-gold-soft text-gold-ink' : 'border-line bg-surface text-ink-2 hover:bg-surface-2'}`}>
+                    {b.logo && <img src={b.logo} alt="" className="size-6 rounded bg-white object-contain" />}{b.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <Field label="Name before the size" className="sm:col-span-2 xl:col-span-3" hint="Built from the details above; type over it to add more, e.g. NPT or ASTM A105">
             <Input value={namePrefix(s)} onChange={(e) => setShared('prefix', e.target.value)} /></Field>
         </div>
