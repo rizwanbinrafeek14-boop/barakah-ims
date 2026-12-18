@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, lineOf, sizeBuckets, sizeRank, type ShopFilter } from './shop';
+import { angleOf, baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, lineOf, sizeBuckets, sizeRank, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -48,6 +48,15 @@ describe('shop grouping', () => {
     expect(familyOf({ name: 'GI ELBOW 1"', material: 'GI', brand: null, size: '1"' }).key).not.toBe(familyOf({ name: 'BMI ELBOW 1"', material: 'BMI', brand: null, size: '1"' }).key);
     const fs = groupFamilies([p('a', { name: 'BMI CAP 150 NPT 1"', material: 'BMI', size: '1"' }), p('b', { name: 'BMI CAP 150 BIS NPT 1/8"', material: 'BMI', size: '1/8"' }), p('c', { name: 'BMI TEE 1"', material: 'BMI', size: '1"' })]);
     expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['BMI CAP', ['b', 'a']], ['BMI TEE', ['c']]]);
+  });
+
+  it('elbows: one heading per angle, 45° before 90°, each by size', () => {
+    const e = (id: string, name: string, size: string | null) => p(id, { name, material: 'CPVC', size });
+    const [f] = groupFamilies([e('a', 'CPVC ELBOW 90° S/80 1/2"', '1/2"'), e('b', 'CPVC ELBOW S/80 90° BRASS THRD 3/4"', '3/4"'), e('c', 'CPVC ELBOW 45° S/80 3/4"', null), e('d', 'CPVC ELBOW 45° S/80 1/2"', '1/2"'), e('x', 'CPVC ELBOW S/80 1"', '1"')]);
+    expect(f.subs!.map((s) => [s.title, s.items.map((x) => x.id)])).toEqual([['CPVC ELBOW 45°', ['d', 'c']], ['CPVC ELBOW 90°', ['a', 'b']], ['CPVC ELBOW', ['x']]]);
+    // one angle only: no headings
+    expect(groupFamilies([e('a', 'CPVC ELBOW 90° 1"', '1"'), e('b', 'CPVC ELBOW 90° 2"', '2"')])[0].subs).toBeUndefined();
+    expect([angleOf('ELBOW 45 DEG 1"'), angleOf('22.5° BEND'), angleOf('CPVC TEE 1"')]).toEqual([45, 22.5, null]);
   });
 
   it('families: spelling, missing material and cards', () => {
