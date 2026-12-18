@@ -141,6 +141,11 @@ export function lineOf(p: Pick<Product, 'name' | 'brand' | 'size'>): { key: stri
   const title = n.replace(/\s+/g, ' ').trim().replace(TRAILING_SIZE, '').trim() || p.name.trim();
   return { title, key: title.toLowerCase().replace(/\b(astm|ansi)\b/g, ' ').replace(/\s+/g, ' ').trim() };
 }
+/** The bend angle in a name: 45 for "ELBOW 45° S/80", "ELBOW 45 DEG" or "45 DEGREE ELBOW"; null when it has none. */
+export function angleOf(name: string): number | null {
+  const m = /(?:^|\s)(\d{2,3}(?:\.\d+)?)\s*(?:°|º|deg(?:ree)?s?\b)/i.exec(name);
+  return m ? Number(m[1]) : null;
+}
 /** Is one line the other plus more words ("CS CON RED S/80 BW" and "CS CON RED S/80 BW A234 WPB")? */
 const sameLine = (a: string, b: string) => a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ');
 
@@ -184,11 +189,21 @@ export function groupFamilies(products: Product[]): Family[] {
       for (const g of lines.values()) if (g.items.length > 1) by.set(g.key, g); else rest.push(...g.items);
       if (rest.length) by.set(f.key, { key: f.key, title: f.title, items: rest });
     }
+    // Elbows and bends: one heading per angle (45° before 90°) when the plain products span two angles or more
+    const plain = by.get(f.key), angles = new Map<number, Product[]>();
+    for (const p of plain?.items ?? []) { const a = angleOf(p.name); if (a != null) (angles.get(a) ?? angles.set(a, []).get(a)!).push(p); }
+    if (plain && angles.size > 1) {
+      by.delete(f.key);
+      for (const [a, items] of [...angles].sort((x, y) => x[0] - y[0])) by.set(`angle:${f.key}|${a}`, { key: `angle:${f.key}|${a}`, title: `${f.title} ${a}°`, items });
+      const rest = plain.items.filter((p) => angleOf(p.name) == null);
+      if (rest.length) by.set(f.key, { key: f.key, title: f.title, items: rest });
+    }
     const subs = [...by.values()];
     if (subs.length === 1) return { ...f, key: subs[0].key, title: subs[0].title };
     subs.forEach((x) => { x.items.sort(bySize); if (x.key.startsWith('card:')) x.title = withBrand(x.title, x.items); });
-    // cards first, by name; the products on no card last
-    return { ...f, subs: subs.sort((a, b) => Number(a.key === f.key) - Number(b.key === f.key) || a.title.localeCompare(b.title, undefined, { numeric: true })) };
+    // cards first, by name, then the angles smallest first; the products on no card last
+    const order = (x: Family) => (x.key === f.key ? 2 : x.key.startsWith('angle:') ? 1 : 0);
+    return { ...f, subs: subs.sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, undefined, { numeric: true })) };
   });
 }
 
