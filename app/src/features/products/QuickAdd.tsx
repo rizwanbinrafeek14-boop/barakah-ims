@@ -102,6 +102,7 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
     // a brand with no card yet: the new products, and that brand's products on no card, become one card (update 017)
     const brandCard = () => (link.newCard && ids.length ? moveToCard(link.subType, [...ids, ...link.loose], ids[0]) : Promise.resolve());
     const n = (v: string) => (v === '' ? 0 : Number(v));
+    const lost: string[] = [];
     try {
       for (const [i, l] of lines.entries()) {
         if (isBlank(l)) continue;
@@ -111,11 +112,13 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
           name: name.trim(), code: code.trim() || null, category: s.category, sub_type: link.subType, brand: s.brand?.trim() || null, ...(link.cardId && { card_id: link.cardId }), material: s.material.trim() || null,
           unit: s.unit, size: l.size.trim() || null, price: l.price === '' ? null : Number(l.price), qty_bv: 0, qty_is: 0, qty_sw: 0, [`qty_${stockAt}`]: n(l.qty), min_qty: 10, photo_url: null,
         } as ProductInput;
-        ids.push((await saveProduct(input, { userId: profile?.id })).id);
-        done.push(l.key);
+        const saved = await saveProduct(input, { userId: profile?.id });
+        ids.push(saved.id); done.push(l.key);
+        if (saved.warning) lost.push(saved.name);
       }
       await brandCard();
       toast.success(`${done.length} product(s) added`, { description: `${s.family.trim()} · ${s.category}` });
+      if (lost.length) toast.warning(`Opening stock not recorded for ${lost.length} product(s), so it was left at 0`, { description: `${lost.join(', ')}. Add it with Update stock.`, duration: 15000 });
       await invalidate(qk.products, qk.movements);
       nav('/products');
     } catch (e) {

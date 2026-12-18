@@ -732,6 +732,43 @@ await flow('over 1000 products sharing one name all load once (no repeats, none 
   assert.equal(new Set(codes).size, 2500, `every product once, got ${new Set(codes).size} different`);
 });
 
+await flow('opening stock that cannot be recorded is put back to 0 and reported; importing again adds it', async ({ page, db }) => {
+  const failMoves = (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { message: 'connection lost' } }) : route.fallback());
+  await page.route(/rest\/v1\/stock_movements/, failMoves);
+  // Add products: the product is kept, its stock left at 0, and the user is told
+  await page.goto(BASE + '/products/new');
+  await page.getByLabel('Sub-category (family)').fill('Omega Valve');
+  await page.getByLabel('Size, line 1').fill('2"');
+  await page.getByLabel('Stock at Barakah Valves, line 1').fill('7');
+  await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
+  await page.getByText('1 product(s) added').waitFor();
+  await page.getByText(/Opening stock not recorded for 1 product/).waitFor();
+  const added = db.products.find((p) => p.sub_type === 'Omega Valve');
+  assert.equal(added.qty_bv, 0, 'no stock without history');
+  // Import: the batch stays, at 0 stock, and the import says so
+  const fs = await import('node:fs'); const csv = '/tmp/claude-0/s/032028405304/scratchpad/opening.csv';
+  fs.writeFileSync(csv, 'Code,Name,Size,Qty\nOPN-1,Opening test valve 1,1",5\nOPN-2,Opening test valve 2,2",8\n');
+  const importFile = async () => {
+    await page.goto(BASE + '/products');
+    await page.getByRole('button', { name: 'Import' }).click();
+    await page.locator('input[type=file][accept=".xlsx,.xls,.csv"]').setInputFiles(csv);
+  };
+  await importFile();
+  await page.getByRole('button', { name: 'Import 2 products' }).click();
+  await page.getByText('Import stopped after 2 products').waitFor();
+  await page.getByText(/added with stock 0/).waitFor();
+  const opn = () => db.products.filter((p) => p.code?.startsWith('OPN-'));
+  assert.equal(opn().length, 2); assert.ok(opn().every((p) => p.qty_bv === 0), 'stock back to 0');
+  // once the connection is back, importing the same file sets the stock, with history
+  await page.unroute(/rest\/v1\/stock_movements/, failMoves);
+  await importFile();
+  await page.getByText('2 will update').waitFor();
+  await page.getByRole('button', { name: 'Import 2 products' }).click();
+  await page.getByText('Updated 2 products').waitFor();
+  assert.deepEqual(opn().map((p) => p.qty_bv).sort(), [5, 8]);
+  assert.equal(db.stock_movements.filter((m) => opn().some((p) => p.id === m.product_id)).length, 2, 'each stock change is in the history');
+});
+
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);

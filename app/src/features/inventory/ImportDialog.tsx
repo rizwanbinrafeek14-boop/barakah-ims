@@ -9,8 +9,7 @@ import { CATEGORIES, subtypesFor } from '@/domain/catalogue';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { detectColumns, guessCategory, guessMaterial, guessSubtype, importChanges, parseQty, splitThree } from '@/domain/importGuess';
-import { setStock } from '@/data/mutations';
-import { movementColumns } from '@/domain/stock';
+import { recordOpeningStock, setStock } from '@/data/mutations';
 import { sameItemKey } from '@/domain/duplicates';
 import { errMsg } from '@/lib/utils';
 
@@ -130,11 +129,10 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
           };
         });
         const inserted = must(await sb.from('products').insert(batch).select('id,qty_bv,qty_is,qty_sw')) as { id: string; qty_bv: number; qty_is: number; qty_sw: number }[];
-        const mv = inserted.flatMap((p) => COMPANIES.filter((co) => p[`qty_${co}`] > 0).map((co) => ({
-          product_id: p.id, type: 'in', company: co, ...movementColumns(p[`qty_${co}`]), reference: 'Excel import', notes: file?.name || null, created_by: profile?.id ?? null,
-        })));
-        if (mv.length) await sb.from('stock_movements').insert(mv);
         done += batch.length; setProgress(Math.round((done / chosen.length) * 100));
+        const lost = await recordOpeningStock(inserted, 'Excel import', file?.name || null, profile?.id);
+        // their codes now exist, so importing the same file again sets the stock through the history
+        if (lost) throw new Error(`The last ${inserted.length} products were added with stock 0: their opening stock could not be recorded (${lost}). Import the file again to add it.`);
       }
       const added = done - updated;
       logActivity('product_import', `Imported ${file?.name}: ${added} added, ${updated} updated`);

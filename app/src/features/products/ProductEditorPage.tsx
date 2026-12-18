@@ -110,6 +110,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
       });
       await invalidate(qk.products, qk.movements, qk.documents, qk.productImages, qk.photos);
       toast.success(product ? 'Product saved' : 'Product added', { description: saved.name });
+      if (saved.warning) toast.warning('Opening stock not recorded, so it was left at 0', { description: saved.warning, duration: 15000 });
       leave();
     } catch (e) {
       toast.error('Could not save product', { description: errMsg(e) });
