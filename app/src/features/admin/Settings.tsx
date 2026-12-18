@@ -34,6 +34,7 @@ import sql016 from '../../../supabase/migrations/016_heat_numbers.sql?raw';
 import sql017 from '../../../supabase/migrations/017_product_cards.sql?raw';
 import sql018 from '../../../supabase/migrations/018_stock_take_reset.sql?raw';
 import sql019 from '../../../supabase/migrations/019_push_keys_fix.sql?raw';
+import sql020 from '../../../supabase/migrations/020_activity_log_invoices.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -397,6 +398,9 @@ const MIGRATIONS = [
     // check mode only counts; it never resets
     check: async () => (await sb.rpc('zero_all_stock', { p_check: true })).error?.code !== 'PGRST202' },
   { id: '019', title: 'Notifications fix', why: 'Fixes “Could not turn on notifications: DELETE requires a WHERE clause” in Settings → General. Run 010 first.', sql: sql019, check: null },
+  { id: '020', title: 'Private activity log & safe invoices', why: 'Closes the activity log to anyone not signed in (today the website’s public key can read it). Issuing an invoice saves it and takes its stock in one step, so a line that sold out meanwhile can’t leave a half-deducted invoice. Run 006 and 013 first.', sql: sql020,
+    // a made-up company is refused before anything is saved
+    check: async () => (await sb.rpc('issue_invoice', { p_invoice: {}, p_deduct: 'x' })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

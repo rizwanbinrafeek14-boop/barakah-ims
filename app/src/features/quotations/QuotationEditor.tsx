@@ -119,17 +119,22 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
       let id = quotation?.id; let no = quotation?.quot_no;
       if (quotation) {
         await write((row) => sb.from('quotations').update({ ...row, status: quotation.status === 'draft' ? status : quotation.status }).eq('id', quotation.id));
-        must(await sb.from('quotation_lines').delete().eq('quotation_id', quotation.id));
       } else {
         no = await nextDocNo('QT', h.company);
         const row = (await write((r) => sb.from('quotations').insert({ ...r, quot_no: no, status, created_by: profile?.id ?? null }).select().single())) as Quotation;
         id = row.id;
         if (prefill?.enquiryId) { must(await sb.from('enquiries').update({ quotation_id: row.id, status: 'quoted', updated_at: new Date().toISOString() }).eq('id', prefill.enquiryId)); await invalidate(qk.enquiries); }
       }
-      must(await sb.from('quotation_lines').insert(valid.map((l, i) => {
+      // New lines first, then the old ones go: a dropped connection never leaves the quotation with no lines.
+      const added = must(await sb.from('quotation_lines').insert(valid.map((l, i) => {
         const p = l.product_id ? products.find((x) => x.id === l.product_id) : null;
         return { quotation_id: id, product_id: l.product_id, custom_desc: l.product_id ? null : l.custom_desc.trim() || p?.name || null, qty: Number(l.qty), unit: l.unit, unit_price: Number(l.unit_price) || 0, total: lineTotal(l), sort_order: i };
-      })));
+      })).select('id')) as { id: string }[];
+      if (quotation) {
+        let old = sb.from('quotation_lines').delete().eq('quotation_id', quotation.id);
+        if (added.length) old = old.not('id', 'in', `(${added.map((x) => x.id).join(',')})`);
+        must(await old);
+      }
       logActivity(quotation ? 'quotation_edit' : 'quotation_create', `${quotation ? 'Edited' : 'Created'} quotation ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.quotations);
       toast.success(quotation ? 'Quotation updated' : `Quotation ${no} created`);
