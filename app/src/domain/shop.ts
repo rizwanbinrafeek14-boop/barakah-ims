@@ -47,7 +47,7 @@ export function groupProducts(products: Product[]): ShopGroup[] {
     g.variants.push(p);
   }
   for (const g of map.values()) {
-    if (!g.title) g.title = autoKey(g.variants.find((v) => v.id === v.card_id) ?? g.variants[0]).title;
+    if (!g.title) g.title = withBrand(autoKey(g.variants.find((v) => v.id === v.card_id) ?? g.variants[0]).title, g.variants);
     g.brands = uniq(g.variants.map((v) => v.brand));
     g.materials = uniq(g.variants.map((v) => v.material));
     g.photo = g.variants.find((v) => v.photo_url)?.photo_url ?? null;
@@ -57,6 +57,12 @@ export function groupProducts(products: Product[]): ShopGroup[] {
     g.variants.sort((a, b) => (a.material || '').localeCompare(b.material || '') || (a.brand || '').localeCompare(b.brand || '') || sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name));
   }
   return [...map.values()];
+}
+
+/** A card of one brand is named after it, so two brands of one sub-category tell apart: "BMI CAP · BIS". */
+function withBrand(title: string, items: Pick<Product, 'brand'>[]): string {
+  const b = uniq(items.map((p) => p.brand));
+  return b.length === 1 && !title.toLowerCase().includes(b[0].toLowerCase()) ? `${title} · ${b[0]}` : title;
 }
 
 /** Inch sizes like 1/2", 1-1/2", 3/8x1/4" sort by their first number; anything else after them. */
@@ -145,7 +151,7 @@ export function groupFamilies(products: Product[]): Family[] {
     f.items.sort(bySize);
     const subs = [...by.values()];
     if (subs.length === 1) return { ...f, key: subs[0].key, title: subs[0].title };
-    subs.forEach((x) => x.items.sort(bySize));
+    subs.forEach((x) => { x.items.sort(bySize); if (x.key.startsWith('card:')) x.title = withBrand(x.title, x.items); });
     // cards first, by name; the products on no card last
     return { ...f, subs: subs.sort((a, b) => Number(a.key === f.key) - Number(b.key === f.key) || a.title.localeCompare(b.title, undefined, { numeric: true })) };
   });

@@ -1,16 +1,32 @@
 // Add products line by line: the shared details are typed once, each line is one size of the same family.
 import { normalizeCat } from './catalogue';
 import { nextSequenceCode } from './codes';
+import { sizeOf } from './find';
 
-/** prefix: the name start when opened from a family in the products list, e.g. "CPVC REDUCER BUSH"; dropped once family or material change */
-export interface QuickShared { category: string; family: string; material: string; unit: string; prefix?: string }
+/**
+ * prefix: the name before the size, typed or from a family of the products list ("CPVC REDUCER BUSH"); dropped once a detail it is built from changes.
+ * rating (class, e.g. 150 or 600), schedule (S/80), brand: optional, written into the name; a brand makes its own group (card) under the sub-category.
+ * codeStem: "BICAP150-" gives each line its size's number from the size chart: 1/2" → BICAP150-004.
+ */
+export interface QuickShared { category: string; family: string; material: string; unit: string; prefix?: string; rating?: string; schedule?: string; brand?: string; codeStem?: string }
+
+/** The company size chart, smallest first: a size's place is its code number (001 = 1/8", 004 = 1/2", 027 = 30"). */
+export const STD_SIZES = ['1/8"', '1/4"', '3/8"', '1/2"', '3/4"', '1"', '1 1/4"', '1 1/2"', '2"', '2 1/2"', '3"', '3 1/2"', '4"', '5"', '6"', '8"', '10"', '12"',
+  '14"', '16"', '18"', '20"', '22"', '24"', '26"', '28"', '30"'];
+/** "BICAP150-" + 1/2" → "BICAP150-004"; null for a size not on the chart. */
+export const chartCode = (stem: string, size: string) => { const i = STD_SIZES.indexOf(sizeOf({ name: '', size: size.replace(/(\d)-(\d)/, '$1 $2') }) ?? ''); return i < 0 ? null : stem + String(i + 1).padStart(3, '0'); };
 /** name / code null = filled in automatically; qty = opening stock at the company picked above the column */
 export interface QuickLine { key: number; size: string; name: string | null; code: string | null; price: string; qty: string }
 
 export const newLine = (key: number): QuickLine => ({ key, size: '', name: null, code: null, price: '', qty: '' });
 export const isBlank = (l: QuickLine) => !l.size.trim() && !l.name?.trim() && !l.code?.trim() && !l.price && !l.qty;
 
-export const autoName = (s: QuickShared, size: string) => (s.prefix ? [s.prefix, size] : [s.material, s.family, size]).map((x) => x.trim()).filter(Boolean).join(' ');
+/** The name before the size: typed, or material, family, class, schedule and brand, e.g. "CS FLANGE WNRF 600 S/80 BIS". */
+export const namePrefix = (s: QuickShared) => s.prefix ?? [s.material, s.family, s.rating, s.schedule, s.brand].map((x) => x?.trim()).filter(Boolean).join(' ');
+export const autoName = (s: QuickShared, size: string) => [namePrefix(s), size.trim()].filter(Boolean).join(' ');
+
+/** A typed code start, ready to number: "BICAP150" → "BICAP150-" (a stem ending in a digit needs the dash). */
+const stemOf = (s: QuickShared) => { const t = s.codeStem?.trim().toUpperCase() || ''; return /\d$/.test(t) ? `${t}-` : t; };
 
 /**
  * The next code in the sequence a family already uses: "BICT150-004" → "BICT150-005", "CSCRXXS-014-013" → "CSCRXXS-014-014".
@@ -33,7 +49,8 @@ export function resolveLines(s: QuickShared, lines: QuickLine[], existingCodes: 
   const used = [...existingCodes];
   return lines.map((l) => {
     const name = l.name ?? (isBlank(l) ? '' : autoName(s, l.size));
-    const code = l.code ?? (isBlank(l) ? '' : nextFamilyCode(familyCodes, used) ?? nextSequenceCode({ material: s.material, category: s.category, subtype: s.family, size: l.size }, used)?.code ?? '');
+    const stem = stemOf(s);
+    const code = l.code ?? (isBlank(l) ? '' : (stem ? chartCode(stem, l.size) : null) ?? nextFamilyCode(stem ? [`${stem}0`] : familyCodes, used) ?? nextSequenceCode({ material: s.material, category: s.category, subtype: s.family, size: l.size }, used)?.code ?? '');
     if (code) used.push(code);
     return { name, code };
   });
@@ -69,13 +86,18 @@ export function pastedLines(text: string, firstKey: number): QuickLine[] {
  * The existing family new lines join: its exact sub-category spelling and, when its products are linked on one card
  * (Make product card, update 017), that card, so the new products show on the same card.
  */
-export function familyLink<P extends { category: string | null; sub_type: string | null; card_id?: string | null; archived_at?: string | null; code?: string | null }>(products: P[], s: Pick<QuickShared, 'category' | 'family'>) {
-  const fam = s.family.trim().toLowerCase();
-  const same = fam ? products.filter((p) => !p.archived_at && normalizeCat(p.category) === normalizeCat(s.category) && (p.sub_type || '').trim().toLowerCase() === fam) : [];
+export function familyLink<P extends { id?: string; category: string | null; sub_type: string | null; brand?: string | null; card_id?: string | null; archived_at?: string | null; code?: string | null }>(products: P[], s: Pick<QuickShared, 'category' | 'family' | 'brand'>) {
+  const fam = s.family.trim().toLowerCase(), brand = s.brand?.trim().toLowerCase() || '';
+  const low = (x: string | null | undefined) => (x || '').trim().toLowerCase();
+  const all = fam ? products.filter((p) => !p.archived_at && normalizeCat(p.category) === normalizeCat(s.category) && low(p.sub_type) === fam) : [];
+  // with a brand, only that brand's products count, and only a card holding nothing but that brand
+  const same = brand ? all.filter((p) => low(p.brand) === brand) : all;
   const votes = new Map<string, number>();
-  for (const p of same) if (p.card_id) votes.set(p.card_id, (votes.get(p.card_id) || 0) + 1);
+  for (const p of same) if (p.card_id && (!brand || all.every((q) => q.card_id !== p.card_id || low(q.brand) === brand))) votes.set(p.card_id, (votes.get(p.card_id) || 0) + 1);
   const cardId = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-  return { count: same.length, subType: same[0]?.sub_type?.trim() || s.family.trim(), cardId, codes: same.map((p) => p.code) };
+  // a brand with no card yet starts one; its products on no card join it
+  const loose = brand && !cardId ? same.filter((p) => !p.card_id && p.id).map((p) => p.id!) : [];
+  return { count: same.length, subType: all[0]?.sub_type?.trim() || s.family.trim(), cardId, newCard: !!brand && !cardId, loose, codes: same.map((p) => p.code) };
 }
 
 /** The line page filled in from a family of the products list: its most common category, sub-category, material and unit. */
