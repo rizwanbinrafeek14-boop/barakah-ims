@@ -22,8 +22,11 @@ describe('add products line by line', () => {
 
   it('writes class, schedule and brand into the name and numbers codes from the typed start', () => {
     const f = { ...s, material: 'CS', family: 'FLANGE WNRF', rating: '600', schedule: 'S/80', brand: 'BIS', codeStem: 'CSFLWN60080' };
-    const r = resolveLines(f, [line(1, { size: '1/2"' }), line(2, { size: '3/4"' })], ['CSFLWN60080-001']);
-    expect(r).toEqual([{ name: 'CS FLANGE WNRF 600 S/80 BIS 1/2"', code: 'CSFLWN60080-002' }, { name: 'CS FLANGE WNRF 600 S/80 BIS 3/4"', code: 'CSFLWN60080-003' }]);
+    const r = resolveLines(f, [line(1, { size: '1/2"' }), line(2, { size: '1-1/2' }), line(3, { size: '30"' }), line(4, { size: '7"' })], ['CSFLWN60080-027']);
+    expect(r).toEqual([
+      { name: 'CS FLANGE WNRF 600 S/80 BIS 1/2"', code: 'CSFLWN60080-004' }, { name: 'CS FLANGE WNRF 600 S/80 BIS 1-1/2', code: 'CSFLWN60080-008' },
+      { name: 'CS FLANGE WNRF 600 S/80 BIS 30"', code: 'CSFLWN60080-027' }, { name: 'CS FLANGE WNRF 600 S/80 BIS 7"', code: 'CSFLWN60080-028' }, // 7" is not on the chart: next free number
+    ]);
   });
 
   it('gives each brand its own card under the same sub-category', () => {

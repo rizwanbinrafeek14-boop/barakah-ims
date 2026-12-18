@@ -1,16 +1,20 @@
 // Add products line by line: the shared details are typed once, each line is one size of the same family.
 import { normalizeCat } from './catalogue';
 import { nextSequenceCode } from './codes';
+import { sizeOf } from './find';
 
 /**
  * prefix: the name before the size, typed or from a family of the products list ("CPVC REDUCER BUSH"); dropped once a detail it is built from changes.
  * rating (class, e.g. 150 or 600), schedule (S/80), brand: optional, written into the name; a brand makes its own group (card) under the sub-category.
- * codeStem: "BICAP150-" numbers the lines BICAP150-001, -002… in line order.
+ * codeStem: "BICAP150-" gives each line its size's number from the size chart: 1/2" → BICAP150-004.
  */
 export interface QuickShared { category: string; family: string; material: string; unit: string; prefix?: string; rating?: string; schedule?: string; brand?: string; codeStem?: string }
 
-/** Sizes offered by "Suggest sizes", smallest first. */
-export const STD_SIZES = ['1/8"', '1/4"', '3/8"', '1/2"', '3/4"', '1"', '1 1/4"', '1 1/2"', '2"', '2 1/2"', '3"', '4"', '5"', '6"', '8"', '10"', '12"'];
+/** The company size chart, smallest first: a size's place is its code number (001 = 1/8", 004 = 1/2", 027 = 30"). */
+export const STD_SIZES = ['1/8"', '1/4"', '3/8"', '1/2"', '3/4"', '1"', '1 1/4"', '1 1/2"', '2"', '2 1/2"', '3"', '3 1/2"', '4"', '5"', '6"', '8"', '10"', '12"',
+  '14"', '16"', '18"', '20"', '22"', '24"', '26"', '28"', '30"'];
+/** "BICAP150-" + 1/2" → "BICAP150-004"; null for a size not on the chart. */
+export const chartCode = (stem: string, size: string) => { const i = STD_SIZES.indexOf(sizeOf({ name: '', size: size.replace(/(\d)-(\d)/, '$1 $2') }) ?? ''); return i < 0 ? null : stem + String(i + 1).padStart(3, '0'); };
 /** name / code null = filled in automatically; qty = opening stock at the company picked above the column */
 export interface QuickLine { key: number; size: string; name: string | null; code: string | null; price: string; qty: string }
 
@@ -46,7 +50,7 @@ export function resolveLines(s: QuickShared, lines: QuickLine[], existingCodes: 
   return lines.map((l) => {
     const name = l.name ?? (isBlank(l) ? '' : autoName(s, l.size));
     const stem = stemOf(s);
-    const code = l.code ?? (isBlank(l) ? '' : nextFamilyCode(stem ? [`${stem}0`] : familyCodes, used) ?? nextSequenceCode({ material: s.material, category: s.category, subtype: s.family, size: l.size }, used)?.code ?? '');
+    const code = l.code ?? (isBlank(l) ? '' : (stem ? chartCode(stem, l.size) : null) ?? nextFamilyCode(stem ? [`${stem}0`] : familyCodes, used) ?? nextSequenceCode({ material: s.material, category: s.category, subtype: s.family, size: l.size }, used)?.code ?? '');
     if (code) used.push(code);
     return { name, code };
   });

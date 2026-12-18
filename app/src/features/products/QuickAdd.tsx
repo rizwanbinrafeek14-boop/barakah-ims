@@ -160,13 +160,13 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
           </Field>
           <Field label="Unit"><Select value={s.unit} onChange={(e) => setShared('unit', e.target.value)}>{UNITS.map((u) => <option key={u}>{u}</option>)}</Select></Field>
           <Field label="Class / rating"><Input value={s.rating ?? ''} onChange={(e) => setShared('rating', e.target.value)} list="qa-ratings" placeholder="e.g. 150, 600, 3000" />
-            <datalist id="qa-ratings">{['150', '300', '600', '900', '1500', '2500', '2000', '3000', '6000', '9000'].map((x) => <option key={x} value={x} />)}</datalist></Field>
+            <datalist id="qa-ratings">{['150', '300', '600', '900', '1500', '2500', '2000', '3000', '6000', '9000', 'PN10', 'PN16', 'PN25', 'PN40'].map((x) => <option key={x} value={x} />)}</datalist></Field>
           <Field label="Schedule"><Input value={s.schedule ?? ''} onChange={(e) => setShared('schedule', e.target.value)} list="qa-schedules" placeholder="e.g. S/80" />
             <datalist id="qa-schedules">{['S/10', 'S/40', 'S/80', 'S/160', 'S/STD', 'S/XS', 'S/XXS'].map((x) => <option key={x} value={x} />)}</datalist></Field>
           <Field label="Brand" hint={s.brand?.trim() ? (link.cardId ? `Adds to the ${s.brand.trim()} group` : `Starts a ${s.brand.trim()} group`) : 'Each brand gets its own group'}>
             <Input value={s.brand ?? ''} onChange={(e) => setShared('brand', e.target.value)} list="qa-brands" placeholder="e.g. BIS, CHINA" />
             <datalist id="qa-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist></Field>
-          <Field label="Item code start" hint="Lines are numbered 001, 002… smallest size first"><Input value={s.codeStem ?? ''} onChange={(e) => setShared('codeStem', e.target.value.toUpperCase())} placeholder="e.g. CSFLWN60080-" className="font-mono" /></Field>
+          <Field label="Item code start" hint='Each size gets its chart number: 1/2" = 004, 2" = 009'><Input value={s.codeStem ?? ''} onChange={(e) => setShared('codeStem', e.target.value.toUpperCase())} placeholder="e.g. CSFLWN60080-" className="font-mono" /></Field>
           <Field label="Name before the size" className="sm:col-span-2 xl:col-span-3" hint="Built from the details above; type over it to add more, e.g. NPT or ASTM A105">
             <Input value={namePrefix(s)} onChange={(e) => setShared('prefix', e.target.value)} /></Field>
         </div>
