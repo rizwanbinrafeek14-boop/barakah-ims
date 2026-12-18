@@ -1,7 +1,8 @@
 import { isSchemaError, must, sb } from '@/lib/supabase';
 import { fetchAll } from './queries';
 import { logActivity } from '@/lib/auth';
-import type { CompanyCode, MovementType, Product } from '@/domain/types';
+import type { CompanyCode, Invoice, MovementType, Product } from '@/domain/types';
+import { nextDocNo } from './docNumbers';
 import { COMPANIES } from '@/domain/types';
 import { movementColumns, qtyOf } from '@/domain/stock';
 import { COMPANY_NAMES } from '@/domain/companies';
@@ -46,7 +47,10 @@ export async function saveProduct(input: ProductInput, opts: {
   const row = { ...input, photo_url, updated_at: new Date().toISOString() };
   let saved: Product;
   if (opts.id) {
-    saved = must(await sb.from('products').update(row).eq('id', opts.id).select().single()) as Product;
+    // Stock is never written here: the screen's copy can be out of date, and stock only changes through adjust_stock.
+    const edit: Partial<typeof row> = { ...row };
+    delete edit.qty_bv; delete edit.qty_is; delete edit.qty_sw;
+    saved = must(await sb.from('products').update(edit).eq('id', opts.id).select().single()) as Product;
     logActivity('product_edit', `Edited ${saved.name}`, { product_id: saved.id });
   } else {
     saved = must(await sb.from('products').insert({ ...row, created_by: opts.userId ?? null }).select().single()) as Product;
@@ -176,6 +180,27 @@ export async function adjustStock(productId: string, company: CompanyCode, chang
   const notes = 'set' in change ? [meta.notes, `Set to ${next} (was ${cur})`].filter(Boolean).join(' · ') : meta.notes;
   await insertMovement({ product_id: productId, type: type ?? (delta > 0 ? 'in' : 'out'), company, delta, reference: meta.reference, notes, userId: meta.userId });
   return next;
+}
+
+/**
+ * Issues a tax invoice and, with `deductFrom`, takes its lines' stock out of that company: all in one step with
+ * database update 020, so a line that is short refuses the whole invoice and nothing is taken twice on a retry.
+ */
+export async function issueInvoice(fields: Omit<Invoice, 'id' | 'inv_no' | 'status' | 'stock_deducted' | 'created_at'>, deductFrom: CompanyCode | null, products: Product[]): Promise<Invoice> {
+  const res = await sb.rpc('issue_invoice', { p_invoice: fields, p_deduct: deductFrom });
+  if (!missingFn(res.error)) return must(res) as Invoice;
+  // shortcut: until update 020 is run, save then deduct line by line (a line that fails leaves the invoice part-deducted).
+  const inv_no = await nextDocNo('INV', fields.company);
+  const row = must(await sb.from('invoices').insert({ ...fields, inv_no, status: 'issued', stock_deducted: false }).select().single()) as Invoice;
+  if (deductFrom) {
+    for (const l of fields.lines) {
+      const p = products.find((x) => x.id === l.product_id);
+      if (p && l.qty > 0) await recordMovement(p, 'out', deductFrom, Math.round(l.qty), { reference: inv_no, notes: `Invoice to ${fields.client}`, userId: fields.created_by });
+    }
+    must(await sb.from('invoices').update({ stock_deducted: true }).eq('id', row.id));
+  }
+  if (fields.quotation_id) await sb.from('quotations').update({ status: 'accepted' }).eq('id', fields.quotation_id).neq('status', 'accepted');
+  return { ...row, stock_deducted: !!deductFrom };
 }
 
 /**

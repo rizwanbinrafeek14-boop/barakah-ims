@@ -102,7 +102,6 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
         description: text(f.description), price: num(f.price), min_qty: Number(f.min_qty) || 0,
         qty_bv: Number(f.qty_bv) || 0, qty_is: Number(f.qty_is) || 0, qty_sw: Number(f.qty_sw) || 0,
       };
-      if (product) { input.qty_bv = product.qty_bv; input.qty_is = product.qty_is; input.qty_sw = product.qty_sw; } // stock changes go through Update stock
       if (!ready) input = withoutFields012(input);
       const firstNew = images.find((i) => i.kind === 'gallery')?.file;
       const saved = await saveProduct(ready ? input : { ...input, photo_url: firstNew ? null : mainImage(images) }, {

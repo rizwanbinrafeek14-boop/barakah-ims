@@ -4,11 +4,10 @@ import { toast } from 'sonner';
 import { TriangleAlert } from 'lucide-react';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { useCustomers, useInvalidate, useInvoicePayments, useProducts, useSettings, qk } from '@/data/queries';
-import { must, sb, isSchemaError } from '@/lib/supabase';
-import { nextDocNo } from '@/data/docNumbers';
-import { recordMovement } from '@/data/mutations';
+import { isSchemaError } from '@/lib/supabase';
+import { issueInvoice } from '@/data/mutations';
 import { useAuth, usePerms, logActivity } from '@/lib/auth';
-import { COMPANIES, type CompanyCode, type Invoice, type InvoiceLine, type Quotation } from '@/domain/types';
+import { COMPANIES, type CompanyCode, type InvoiceLine, type Quotation } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { formatSAR, lineTotal, totals } from '@/domain/money';
 import { qtyOf } from '@/domain/stock';
@@ -47,21 +46,13 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
     if (shortages.length) { toast.error('Not enough stock for some lines — untick “deduct stock” or pick another company'); return; }
     setBusy(true);
     try {
-      const inv_no = await nextDocNo('INV', quotation.company);
-      const row = must(await sb.from('invoices').insert({
-        inv_no, quotation_id: quotation.id, company: quotation.company, client: quotation.client, client_vat: clientVat.trim() || null,
+      const row = await issueInvoice({
+        quotation_id: quotation.id, company: quotation.company, client: quotation.client, client_vat: clientVat.trim() || null,
         client_address: addr.trim() || null, customer_id: quotation.customer_id, issued_at: new Date().toISOString(), lines,
-        subtotal: t.subtotal, vat: t.vat, total: t.total, vat_rate: vatRate, status: 'issued', stock_deducted: false, notes: notes.trim() || null, created_by: profile?.id ?? null,
+        subtotal: t.subtotal, vat: t.vat, total: t.total, vat_rate: vatRate, notes: notes.trim() || null, created_by: profile?.id ?? null,
         ...(tracked && due ? { due_date: due } : {}),
-      }).select().single()) as Invoice;
-      if (deduct) {
-        for (const l of lines) {
-          const p = products.find((x) => x.id === l.product_id);
-          if (p && l.qty > 0) await recordMovement(p, 'out', co, Math.round(l.qty), { reference: inv_no, notes: `Invoice to ${quotation.client}`, userId: profile?.id });
-        }
-        must(await sb.from('invoices').update({ stock_deducted: true }).eq('id', row.id));
-      }
-      if (quotation.status !== 'accepted') await sb.from('quotations').update({ status: 'accepted' }).eq('id', quotation.id);
+      }, deduct ? co : null, products);
+      const inv_no = row.inv_no;
       logActivity('invoice_issue', `Invoice ${inv_no} for ${quotation.client} — ${formatSAR(t.total)}${deduct ? ' (stock deducted)' : ''}`, { company: quotation.company, ref_id: inv_no });
       await invalidate(qk.invoices, qk.quotations, qk.products, qk.movements);
       toast.success(`Invoice ${inv_no} issued`);

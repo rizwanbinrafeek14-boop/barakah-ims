@@ -319,6 +319,45 @@ BEGIN
   RAISE NOTICE 'product card checks passed';
 END $$;
 
+-- 020: the activity log is closed to visitors who are not signed in; people log only as themselves
+CREATE OR REPLACE FUNCTION pg_temp.as_anon(q text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE n int;
+BEGIN
+  EXECUTE 'SET LOCAL ROLE anon';
+  BEGIN EXECUTE q INTO n; EXCEPTION WHEN others THEN RESET ROLE; RETURN 'denied: ' || SQLERRM; END;
+  RESET ROLE; RETURN 'ok ' || coalesce(n::text, '');
+END $$;
+
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b'; viewer text := '00000000-0000-0000-0000-00000000000c';
+  r text; n int; pid uuid; counter int; inv_count int;
+BEGIN
+  r := pg_temp.as_anon($q$SELECT count(*) FROM activity_log$q$); ASSERT r LIKE 'denied%', 'visitor cannot read the log: ' || r;
+  r := pg_temp.as_anon($q$INSERT INTO activity_log (type, details) VALUES ('x','forged')$q$); ASSERT r LIKE 'denied%', 'visitor cannot write the log: ' || r;
+  r := pg_temp.as_user(viewer, $q$INSERT INTO activity_log (type, details, user_id) VALUES ('x','as someone else','00000000-0000-0000-0000-00000000000a')$q$); ASSERT r LIKE 'denied%', 'no logging as someone else: ' || r;
+  r := pg_temp.as_user(viewer, $q$INSERT INTO activity_log (type, details, user_id) VALUES ('x','as me','00000000-0000-0000-0000-00000000000c')$q$); ASSERT r = 'ok', 'logs as self: ' || r;
+  r := pg_temp.as_user(viewer, $q$DELETE FROM activity_log$q$);
+  SELECT count(*) INTO n FROM activity_log; ASSERT n > 0, 'viewer delete removed nothing';
+  r := pg_temp.as_user(mgr, $q$UPDATE activity_log SET details = 'changed'$q$);
+  SELECT count(*) INTO n FROM activity_log WHERE details = 'changed'; ASSERT n = 0, 'nobody edits an entry';
+
+  -- 020: an invoice and its stock change together, or not at all
+  UPDATE products SET qty_bv = 10 WHERE code = 'CSGV-001' RETURNING id INTO pid;
+  SELECT count(*) INTO inv_count FROM invoices;
+  SELECT coalesce(max(last_value), 0) INTO counter FROM doc_counters WHERE prefix = 'INV-BV-' || to_char(now(), 'YYYY');
+  r := pg_temp.as_user(mgr, format($q$SELECT public.issue_invoice('{"company":"bv","client":"A","total":10,"lines":[{"product_id":"%s","qty":3},{"product_id":"%s","qty":50}]}', 'bv')$q$, pid, pid));
+  ASSERT r LIKE 'denied%Only 7 in stock%', 'short line refuses the whole invoice: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 10, 'first line not taken, stock ' || n;
+  SELECT count(*) INTO n FROM invoices; ASSERT n = inv_count, 'no invoice saved';
+  SELECT coalesce(max(last_value), 0) INTO n FROM doc_counters WHERE prefix = 'INV-BV-' || to_char(now(), 'YYYY'); ASSERT n = counter, 'invoice number not used up';
+  r := pg_temp.as_user(viewer, format($q$SELECT public.issue_invoice('{"company":"bv","client":"A","lines":[]}', NULL)$q$)); ASSERT r LIKE 'denied%', 'viewer cannot invoice: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.issue_invoice('{"company":"bv","client":"A","total":10,"lines":[{"product_id":"%s","qty":3},{"desc":"labour","qty":1}]}', 'bv')$q$, pid));
+  ASSERT r = 'ok', 'manager invoices: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 7, 'stock taken once, left ' || n;
+  SELECT count(*) INTO n FROM invoices i JOIN stock_movements m ON m.reference = i.inv_no WHERE i.stock_deducted AND i.status = 'issued' AND m.qty_change = -3; ASSERT n = 1, 'invoice marked deducted, movement under its number';
+  RAISE NOTICE 'activity log and invoice checks passed';
+END $$;
+
 -- 018: only an admin resets all stock; every non-zero quantity is logged first
 DO $$
 DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b';

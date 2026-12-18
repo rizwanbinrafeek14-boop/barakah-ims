@@ -80,10 +80,14 @@ await flow('edit product keeps category & unit; images added before old ones go'
   const p = db.products.find((x) => x.category === 'Pipes & Tubes');
   db.product_images = [{ id: 'old1', product_id: p.id, file_url: 'https://x/old.jpg', kind: 'gallery', sort: 0 }];
   await page.goto(BASE + `/products/${p.id}/edit`);
+  await page.getByRole('button', { name: 'Save changes' }).last().waitFor();
+  p.qty_bv = 3; // sold by someone else while the page was open
   await page.getByRole('button', { name: 'Save changes' }).last().click();
   await page.getByText('Product saved').waitFor();
   const up = w(writes, 'products', 'PATCH')[0];
-  assert.equal(up.body.category, 'Pipes & Tubes'); assert.equal(up.body.unit, 'MTR'); assert.equal(up.body.qty_bv, p.qty_bv);
+  assert.equal(up.body.category, 'Pipes & Tubes'); assert.equal(up.body.unit, 'MTR');
+  assert.ok(!('qty_bv' in up.body) && !('qty_is' in up.body) && !('qty_sw' in up.body), 'an edit never writes stock');
+  assert.equal(p.qty_bv, 3, 'the sale is kept');
   const img = writes.filter((x) => x.table === 'product_images').map((x) => x.method);
   assert.deepEqual(img, ['POST', 'DELETE'], 'insert first, then delete');
   assert.deepEqual(db.product_images.map((x) => x.file_url), ['https://x/old.jpg'], 'one row left, same image');
@@ -325,6 +329,34 @@ await flow('quotation editor totals and save', async ({ page, writes }) => {
   assert.equal(l.custom_desc, 'Custom fabricated spool'); assert.equal(l.total, 1000);
 });
 
+await flow('quotation edit: new lines saved before old ones go; a failed save keeps the old lines', async ({ page, writes, db }) => {
+  const q = db.quotations.find((x) => x.status === 'draft' || x.status === 'sent');
+  db.quotation_lines = q.quotation_lines.map((l) => ({ ...l }));
+  const openEditor = async () => {
+    await page.goto(BASE + '/quotations?open=' + q.id);
+    await page.getByRole('dialog').getByRole('button', { name: 'Actions' }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.getByLabel('Qty').first().fill('9');
+  };
+  // 1) the connection drops while the new lines are sent: the old lines stay
+  await page.route(/rest\/v1\/quotation_lines/, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { message: 'network lost' } }) : route.fallback()));
+  await openEditor();
+  await page.getByRole('button', { name: /Save/ }).last().click();
+  await page.getByText(/network lost/).waitFor();
+  assert.equal(w(writes, 'quotation_lines', 'DELETE').length, 0, 'old lines not deleted');
+  assert.equal(db.quotation_lines.length, 3);
+  await page.unroute(/rest\/v1\/quotation_lines/);
+  // 2) a normal save: new lines in, then only the old ones out
+  await openEditor();
+  await page.getByRole('button', { name: /Save/ }).last().click();
+  await page.getByText('Quotation updated').waitFor();
+  const kinds = writes.filter((x) => x.table === 'quotation_lines').map((x) => x.method);
+  assert.deepEqual(kinds.slice(-2), ['POST', 'DELETE']);
+  assert.match(w(writes, 'quotation_lines', 'DELETE')[0].query, /id=not\.in/);
+  assert.equal(db.quotation_lines.length, 3, 'only the new lines remain');
+  assert.equal(Number(db.quotation_lines[0].qty), 9);
+});
+
 await flow('PO receive adds stock and marks received', async ({ page, writes, db }) => {
   db.products[0].qty_bv = 7;
   await page.goto(BASE + '/purchase-orders');
@@ -457,7 +489,25 @@ await flow('issue tax invoice from quotation with stock deduction', async ({ pag
   const inv = w(writes, 'invoices', 'POST')[0].body;
   assert.match(inv.inv_no, /^INV-[A-Z]{2}-\d{4}-\d{4}$/); assert.equal(inv.lines.length, 3); assert.equal(inv.client_vat, '300000000000003');
   assert.equal(w(writes, 'stock_movements', 'POST').length, 3);
-  assert.equal(w(writes, 'invoices', 'PATCH')[0].body.stock_deducted, true);
+  assert.equal(inv.stock_deducted, true);
+  assert.ok(w(writes, 'stock_movements', 'POST').every((m) => m.body.reference === inv.inv_no));
+});
+
+await flow('invoice: a line sold out meanwhile refuses the whole invoice, nothing is taken', async ({ page, writes, db }) => {
+  const q = db.quotations.find((x) => x.status === 'accepted');
+  const ps = q.quotation_lines.map((l) => db.products.find((p) => p.id === l.product_id));
+  ps.forEach((p) => { p[`qty_${q.company}`] = 100; });
+  await page.goto(BASE + '/quotations?open=' + q.id);
+  await page.getByRole('dialog').getByRole('button', { name: 'Actions' }).click();
+  await page.getByRole('menuitem', { name: 'Issue tax invoice' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Issue tax invoice' });
+  await dlg.getByRole('button', { name: 'Issue invoice' }).waitFor();
+  ps.at(-1)[`qty_${q.company}`] = 0; // someone else sold the last line's stock; the screen still shows 100
+  await dlg.getByRole('button', { name: 'Issue invoice' }).click();
+  await page.getByText('Could not issue invoice').waitFor();
+  assert.equal(w(writes, 'invoices', 'POST').length, 0, 'no invoice saved');
+  assert.equal(w(writes, 'stock_movements', 'POST').length, 0, 'no stock taken');
+  assert.ok(ps.slice(0, -1).every((p) => p[`qty_${q.company}`] === 100), 'earlier lines untouched');
 });
 
 await flow('shared product sheet opens without signing in', async ({ page, db }) => {

@@ -155,6 +155,17 @@ export async function installMock(page, db, opts = {}) {
           (db.stock_movements ||= []).push(m); writes.push({ method: 'POST', table: 'stock_movements', body: m, query: '' }); p[`qty_${c}`] = 0; }
         return route.fulfill({ json: held.length });
       }
+      if (fn.startsWith('issue_invoice')) { // migration 020: number, invoice and stock together, or nothing
+        const inv = { ...b.p_invoice }, lines = inv.lines || [], co = b.p_deduct;
+        if (co) for (const l of lines) { const p = (db.products || []).find((x) => x.id === l.product_id), q = Math.round(Number(l.qty) || 0);
+          if (p && q > 0 && Number(p[`qty_${co}`] || 0) < q) throw new Error(`Only ${Number(p[`qty_${co}`] || 0)} in stock`); }
+        db._seq = (db._seq || 0) + 1;
+        Object.assign(inv, { id: `inv_${Math.random().toString(36).slice(2, 9)}`, inv_no: `INV-${inv.company.toUpperCase()}-${new Date().getFullYear()}-${String(db._seq).padStart(4, '0')}`, status: 'issued', stock_deducted: !!co, created_at: new Date().toISOString() });
+        (db.invoices ||= []).push(inv); writes.push({ method: 'POST', table: 'invoices', body: inv, query: '' });
+        if (co) for (const l of lines) { const q = Math.round(Number(l.qty) || 0); if (l.product_id && q > 0) { b.p_product = l.product_id; b.p_reference = inv.inv_no; adjust(co, -q, null, 'out', `Invoice to ${inv.client ?? ''}`); } }
+        const qt = (db.quotations || []).find((x) => x.id === inv.quotation_id); if (qt) qt.status = 'accepted';
+        return route.fulfill({ json: inv });
+      }
       if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
     } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
     if (fn.startsWith('product_sheet')) { // same whitelist as migration 015
