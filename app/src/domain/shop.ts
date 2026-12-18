@@ -1,5 +1,6 @@
 import type { Product, ProductImage } from './types';
 import { MATERIALS, normalizeCat } from './catalogue';
+import { sizeOf } from './find';
 
 /** One card in the shop: the same item across brands, materials and sizes. */
 export interface ShopGroup {
@@ -53,7 +54,7 @@ export function groupProducts(products: Product[]): ShopGroup[] {
     const prices = g.variants.map((v) => Number(v.price)).filter((x) => x > 0);
     g.minPrice = prices.length ? Math.min(...prices) : null;
     g.newest = g.variants.reduce((a, v) => ((v.created_at || '') > a ? v.created_at || '' : a), '');
-    g.variants.sort((a, b) => (a.material || '').localeCompare(b.material || '') || (a.brand || '').localeCompare(b.brand || '') || sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name));
+    g.variants.sort((a, b) => (a.material || '').localeCompare(b.material || '') || (a.brand || '').localeCompare(b.brand || '') || sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name));
   }
   return [...map.values()];
 }
@@ -66,6 +67,9 @@ export function sizeRank(s: string | null | undefined): number {
   if (m[4]) return whole / Number(m[4]);
   return whole + (m[2] ? Number(m[2]) / Number(m[3]) : 0);
 }
+
+/** A product's size rank, read from its name when the Size field is empty or written oddly ("11/2"" is 1 1/2"). */
+export const sizeRankOf = (p: Pick<Product, 'name' | 'size'>) => sizeRank(sizeOf(p) ?? p.size);
 
 export interface ShopFilter { q: string; category: string; materials: string[]; brands: string[]; sizes: string[] }
 
@@ -136,7 +140,7 @@ export function groupFamilies(products: Product[]): Family[] {
     if (!sub) f.by.set(subKey, (sub = { key: subKey, title: p.card_id ? p.sub_type?.trim() || top.title : top.title, items: [] }));
     sub.items.push(p);
   }
-  const bySize = (a: Product, b: Product) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name);
+  const bySize = (a: Product, b: Product) => sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name);
   return [...map.values()].map(({ by, ...f }) => {
     f.items.sort(bySize);
     const subs = [...by.values()];
@@ -161,7 +165,7 @@ export function sizeBuckets<T extends Pick<Product, 'name' | 'brand' | 'material
     b.items.push(p);
   }
   for (const b of map.values()) b.items.sort((a, c) => (a.brand || '').localeCompare(c.brand || '') || a.name.localeCompare(c.name));
-  return [...map.values()].sort((a, b) => sizeRank(a.items[0].size) - sizeRank(b.items[0].size) || a.title.localeCompare(b.title));
+  return [...map.values()].sort((a, b) => sizeRankOf(a.items[0]) - sizeRankOf(b.items[0]) || a.title.localeCompare(b.title));
 }
 
 export interface Slide { url: string; label?: string }

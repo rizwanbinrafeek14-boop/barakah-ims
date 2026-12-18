@@ -29,6 +29,12 @@ describe('shop grouping', () => {
     expect(['1"', '1/8"', '1-1/2"', '3/8x1/4"', 'M12'].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(['1/8"', '3/8x1/4"', '1"', '1-1/2"', 'M12']);
   });
 
+  it('sorts by the size in the name when the Size field is empty', () => {
+    const names = ['BMI CAP 150 BIS NPT 1 1/2"', 'BMI CAP 150 BIS NPT 1/2"', 'BMI CAP 150 CH NPT 2"', 'BMI CAP 150 CH NPT 1"', 'BMI CAP 150 BIS NPT 3/4"', 'BMI CAP 150 BIS NPT 11/4"'];
+    const [f] = groupFamilies(names.map((name, i) => p(String(i), { name, material: 'BMI', size: null })));
+    expect(f.items.map((x) => x.name)).toEqual(['BMI CAP 150 BIS NPT 1/2"', 'BMI CAP 150 BIS NPT 3/4"', 'BMI CAP 150 CH NPT 1"', 'BMI CAP 150 BIS NPT 11/4"', 'BMI CAP 150 BIS NPT 1 1/2"', 'BMI CAP 150 CH NPT 2"']);
+  });
+
   it('counts a facet without filtering on itself', () => {
     const ps = [p('a', { material: 'CS', brand: 'X' }), p('b', { material: 'SS', brand: 'X' }), p('c', { material: 'SS', brand: 'Y' })];
     expect(facetCounts(ps, { ...none, materials: ['CS'] }, 'materials')).toEqual([['CS', 1], ['SS', 2]]);
@@ -50,8 +56,8 @@ describe('shop grouping', () => {
     expect(k('CPVC MALE ADAPTOR S/80 1 1/4"', null)).toBe(k('CPVC MALE ADAPTOR 1"'));
     expect(k('CPVC TEE 1"')).not.toBe(k('CPVC MALE ADAPTOR 1"'));
     const fs = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('b', { name: 'CPVC COUPLER 2"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('c', { name: 'CPVC SOCKET 2"', material: 'CPVC' })]);
-    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC SOCKET', ['b', 'a', 'c']]]);
-    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['b', 'a']], ['CPVC SOCKET', ['c']]]);
+    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC SOCKET', ['a', 'b', 'c']]]);
+    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['a', 'b']], ['CPVC SOCKET', ['c']]]);
     const one = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' })]);
     expect([one[0].key, one[0].title, one[0].subs]).toEqual(['card:a', 'CPVC Coupling', undefined]);
   });
