@@ -4,7 +4,7 @@ import { logActivity } from '@/lib/auth';
 import type { CompanyCode, Invoice, MovementType, Product } from '@/domain/types';
 import { nextDocNo } from './docNumbers';
 import { COMPANIES } from '@/domain/types';
-import { movementColumns, qtyOf } from '@/domain/stock';
+import { isOpeningMove, movementColumns, OPENING_REFS, qtyOf } from '@/domain/stock';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { mainImage, type ImageDraft } from '@/domain/productSpec';
 
@@ -100,13 +100,10 @@ export async function setArchived(p: Product, archived: boolean) {
   logActivity('product_edit', `${archived ? 'Archived' : 'Restored'} ${p.name}`, { product_id: p.id });
 }
 
-/** Movements that only record where a product's stock started; deleting a mistaken product may drop them. */
-const OPENING_REFS = ['Opening stock', 'Excel import'];
-
 /** Why a product can't be deleted (it has history: archive it instead), or null when it can. */
 export async function deleteBlocker(p: Product): Promise<string | null> {
-  const moves = must(await sb.from('stock_movements').select('reference').eq('product_id', p.id)) as { reference: string | null }[];
-  if (moves.some((m) => !OPENING_REFS.includes(m.reference ?? ''))) return 'it has stock movements';
+  const moves = must(await sb.from('stock_movements').select('reference, notes').eq('product_id', p.id)) as { reference: string | null; notes: string | null }[];
+  if (moves.some((m) => !isOpeningMove(m))) return 'it has stock movements';
   const lines = must(await sb.from('quotation_lines').select('id').eq('product_id', p.id).limit(1)) as unknown[];
   if (lines.length) return 'it is on a quotation';
   return null;
@@ -138,10 +135,10 @@ export async function deleteOrArchive(ps: Product[]): Promise<{ deleted: number;
     const chunk = ps.slice(i, i + 100), ids = chunk.map((p) => p.id);
     // paged: a chunk can have more than the 1000 rows one request returns
     const [moves, lines] = await Promise.all([
-      fetchAll<{ product_id: string; reference: string | null }>((a, b) => sb.from('stock_movements').select('product_id, reference').in('product_id', ids).order('id').range(a, b)),
+      fetchAll<{ product_id: string; reference: string | null; notes: string | null }>((a, b) => sb.from('stock_movements').select('product_id, reference, notes').in('product_id', ids).order('id').range(a, b)),
       fetchAll<{ product_id: string }>((a, b) => sb.from('quotation_lines').select('product_id').in('product_id', ids).order('id').range(a, b)),
     ]);
-    const history = new Set([...moves.filter((m) => !OPENING_REFS.includes(m.reference ?? '')).map((m) => m.product_id), ...lines.map((l) => l.product_id)]);
+    const history = new Set([...moves.filter((m) => !isOpeningMove(m)).map((m) => m.product_id), ...lines.map((l) => l.product_id)]);
     const toArchive = chunk.filter((p) => history.has(p.id) && !p.archived_at).map((p) => p.id);
     const toDelete = chunk.filter((p) => !history.has(p.id)).map((p) => p.id);
     if (toArchive.length) must(await sb.from('products').update({ archived_at: new Date().toISOString(), updated_at: new Date().toISOString() }).in('id', toArchive));

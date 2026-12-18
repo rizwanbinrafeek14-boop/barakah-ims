@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { nextSequenceCode, typeCode, materialCode } from './codes';
-import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows } from './stock';
+import { isLowStock, isCritical, movementQty, movementDelta, analyseMovements, movementColumns, reservedStock, reservedOf, shortages, storeStock, stockElsewhere, stockSheetRows, isOpeningMove } from './stock';
 import { totals, lineTotal } from './money';
 import { normalizeCat, isCatEnabled, parseCatMatrix, parseMaterials, catalogueMaterials, productsForCatalogue, parseBrands, brandsFor } from './catalogue';
 import { normalizeQuotStatus } from './status';
@@ -286,5 +286,15 @@ describe('materials list', () => {
     expect(keys.indexOf('Duplex 2205')).toBe(keys.indexOf('HDPE') + 1);
     expect(keys.at(-1)).toBe('Gaskets');
     expect(keys.filter((k) => k === 'CS')).toHaveLength(1);
+  });
+});
+
+describe('isOpeningMove', () => {
+  it('keeps stock corrections as history even under an import label', () => {
+    expect(isOpeningMove({ reference: 'Opening stock', notes: null })).toBe(true);
+    expect(isOpeningMove({ reference: 'Excel import', notes: 'stock.xlsx' })).toBe(true);
+    expect(isOpeningMove({ reference: 'Excel import', notes: 'stock.xlsx · Set to 4 (was 10)' })).toBe(false);
+    expect(isOpeningMove({ reference: 'Excel update', notes: 'stock.xlsx · Set to 4 (was 10)' })).toBe(false);
+    expect(isOpeningMove({ reference: 'Sale', notes: null })).toBe(false);
   });
 });

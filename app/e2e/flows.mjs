@@ -598,6 +598,20 @@ await flow('delete offers archive when a product has history', async ({ page, wr
   assert.equal(w(writes, 'products', 'DELETE').length + w(writes, 'stock_movements', 'DELETE').length, 0, 'nothing deleted');
 });
 
+await flow('a stock correction saved by an older import is history: archive, not delete', async ({ page, writes, db }) => {
+  const p = db.products[4];
+  // before 'Excel update', a re-import's correction was saved as 'Excel import' with adjust_stock's note
+  db.stock_movements = [{ id: 'm2', product_id: p.id, type: 'out', company: 'bv', qty: 6, qty_change: -6, reference: 'Excel import', notes: 'stock.xlsx · Set to 4 (was 10)', created_at: new Date().toISOString() }];
+  await page.goto(BASE + '/products');
+  await page.getByText('60 of 60 products').waitFor();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(p.code);
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog', { name: 'Archive this product instead?' }).getByText('it has stock movements').waitFor();
+  assert.equal(w(writes, 'stock_movements', 'DELETE').length, 0, 'correction kept');
+});
+
 await flow('bulk edit opens with the selected products', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   await page.getByRole('button', { name: 'Select' }).click();
@@ -824,7 +838,7 @@ await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, d
   assert.equal(Number(after.price), 123.5);
   assert.equal(after.qty_bv, bv + 7);
   assert.equal(db.products.length, before, 'nothing added');
-  assert.ok(db.stock_movements.some((m) => m.product_id === prod.id && m.reference === 'Excel import'), 'stock change is in the history');
+  assert.ok(db.stock_movements.some((m) => m.product_id === prod.id && m.reference === 'Excel update'), 'stock change is in the history');
 });
 
 await flow('enquiry → RFQ → supplier price → markup → quotation (exact wording kept)', async ({ page, writes }) => {

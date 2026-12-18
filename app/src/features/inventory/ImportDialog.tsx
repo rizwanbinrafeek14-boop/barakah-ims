@@ -114,7 +114,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         await Promise.all(ups.slice(i, i + 8).map(async (r) => {
           const { patch, stock } = changesOf(r)!;
           if (Object.keys(patch).length) must(await sb.from('products').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', r.existing!.id));
-          if (stock) await setStock(r.existing!, stock, { reference: 'Excel import', notes: file?.name || 'Excel import', userId: profile?.id ?? null });
+          if (stock) await setStock(r.existing!, stock, { reference: 'Excel update', notes: file?.name || 'Excel import', userId: profile?.id ?? null });
         }));
         updated += ups.slice(i, i + 8).length; done = updated; setProgress(Math.round((done / chosen.length) * 100));
       }
