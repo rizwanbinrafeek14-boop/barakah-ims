@@ -598,6 +598,31 @@ await flow('bulk edit opens with the selected products', async ({ page, db }) =>
   await page.getByText(/products · tap to select/).waitFor();
 });
 
+await flow('brand: pick one with a click on the product page and in bulk edit', async ({ page, writes, db }) => {
+  const [a, b, c] = db.products.filter((p) => p.material === db.products[0].material);
+  a.brand = 'ZBRAND'; b.brand = null; c.brand = null;
+  // product page: the brands already used on this material are buttons under the box
+  await page.goto(BASE + `/products/${b.id}/edit`);
+  await page.getByRole('group', { name: 'Brands' }).getByRole('button', { name: 'ZBRAND' }).click();
+  assert.equal(await page.getByLabel('Brand', { exact: true }).inputValue(), 'ZBRAND');
+  await page.getByRole('button', { name: 'Save changes' }).last().click();
+  await page.getByText('Product saved').waitFor();
+  assert.equal(w(writes, 'products', 'PATCH').at(-1).body.brand, 'ZBRAND');
+  // bulk edit: the same buttons
+  await page.goto(BASE + '/products');
+  await page.getByRole('button', { name: 'Select' }).click();
+  await page.getByText(c.name, { exact: true }).first().click();
+  await page.getByRole('button', { name: 'Bulk edit' }).click();
+  await page.waitForURL(/\/product-editor/);
+  await page.getByRole('button', { name: /^Edit 1/ }).click();
+  const dlg = page.getByRole('dialog', { name: 'Edit 1 product' });
+  await dlg.getByRole('group', { name: 'Brands' }).getByRole('button', { name: 'ZBRAND' }).click();
+  await dlg.getByRole('button', { name: 'Preview changes' }).click();
+  await page.getByRole('button', { name: /^Save 1/ }).click();
+  await page.getByText(/saved|updated/i).first().waitFor();
+  assert.equal(db.products.find((p) => p.id === c.id).brand, 'ZBRAND');
+});
+
 await flow('PO receipt records heat number + MTC; delivery note prints it', async ({ page, writes, db }) => {
   const po = db.purchase_orders[0]; const pid = po.purchase_order_lines[0].product_id;
   await page.goto(BASE + '/purchase-orders');

@@ -16,6 +16,7 @@ import { useUI } from '@/lib/ui-store';
 import { errMsg } from '@/lib/utils';
 import { ImageManager } from './ImageManager';
 import { QuickAdd } from './QuickAdd';
+import { BrandPicker } from './BrandPicker';
 import type { QuickShared } from '@/domain/quickAdd';
 
 const empty: ProductInput = {
@@ -156,7 +157,7 @@ function Editor({ product, state }: { product?: Product; state: EditorState }) {
             </Field>
             {matChoice === 'Other' && <Field label="Material name" required><Input value={otherMat} onChange={(e) => setOtherMat(e.target.value)} placeholder="e.g. Duplex 2205" /></Field>}
             <Field label="Size"><Input value={f.size || ''} onChange={(e) => set('size', e.target.value)} placeholder='e.g. 2" or DN50' /></Field>
-            <Field label="Brand"><Input value={f.brand || ''} onChange={(e) => set('brand', e.target.value)} placeholder="Optional" /></Field>
+            <Field label="Brand"><BrandPicker value={f.brand || ''} onChange={(v) => set('brand', v)} material={material || ''} used={products.filter((p) => !material || p.material === material).map((p) => p.brand)} placeholder="Optional" /></Field>
             <Field label="SKU / item code" error={duplicateCode ? 'Another product already uses this SKU' : undefined}>
               <div className="flex gap-1.5">
                 <Input value={f.code || ''} onChange={(e) => set('code', e.target.value.toUpperCase())} placeholder="e.g. CSGV40-009" className="font-mono" />
