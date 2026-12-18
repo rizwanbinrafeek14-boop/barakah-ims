@@ -187,6 +187,25 @@ await flow('list: schedule cards sit inside one family (CS CON RED → S/40, S/8
   await page.getByText(b.name).waitFor({ state: 'detached' });
 });
 
+await flow('list: a product on no card sits in its card, never both inside and outside', async ({ page, db }) => {
+  const [a, b, c, d, e, f] = db.products.filter((x) => x.unit === 'PCS');
+  const set = (p, name, card) => Object.assign(p, { name, code: name.slice(-9), size: null, material: 'CS', category: 'Fittings', card_id: card, sub_type: card ? 'CS CON RED S/80 BW' : null });
+  set(a, 'CS CON RED S/80 BW A234 WPB 3/4"X1/2"', 'c80'); set(b, 'CS CON RED S/80 BW A234 WPB 2"X1 1/2"', 'c80');
+  set(c, 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', null);
+  set(d, 'CS CON RED S/XXS BW A234 WPB 2"X1"', null); set(e, 'CS CON RED S/XXS BW A234 WPB 2"X1/2"', null);
+  set(f, 'CS CON RED S/160 BW A234 WPB 3"X2"', null);
+  await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
+  await page.goto(BASE + '/products');
+  await page.getByText('2 groups · 6 variants').click();
+  await page.getByText(f.name).waitFor(); // alone in its line: a single row
+  assert.equal(await page.getByText(c.name).count(), 0, 'the loose S/80 is not listed outside the card');
+  await page.getByText('CS CON RED S/80 BW', { exact: true }).click();
+  await page.getByText(c.name).waitFor(); // inside the card
+  await page.getByText('CS CON RED S/XXS BW A234 WPB', { exact: true }).click();
+  await page.getByText(e.name).waitFor();
+  assert.equal(await page.getByText(c.name).count(), 1, 'listed once');
+});
+
 await flow('No photo filter; one photo for a whole family, and for selected products', async ({ page, db }) => {
   const [a, b, d, c] = db.products.filter((x) => x.unit === 'PCS');
   const set = (p, name, photo) => Object.assign(p, { name, material: 'CPVC', category: 'Fittings', sub_type: null, card_id: null, photo_url: photo });
