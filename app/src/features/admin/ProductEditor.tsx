@@ -15,6 +15,7 @@ import { bulkUpdateProducts, uploadPublic } from '@/data/mutations';
 import { logActivity } from '@/lib/auth';
 import { cn, errMsg } from '@/lib/utils';
 import { BulkDeleteDialog } from '@/features/inventory/BulkDeleteDialog';
+import { BrandPicker } from '@/features/products/BrandPicker';
 import type { Product } from '@/domain/types';
 
 const PAGE = 60;
@@ -137,7 +138,8 @@ function EditDialog({ items, all, onClose, onDone }: { items: Product[]; all: Pr
 
   const categories = uniq([...CATEGORIES, ...all.map((p) => p.category)]);
   const subs = uniq([...subtypesFor(cat || items[0]?.category), ...all.filter((p) => !cat || p.category === cat).map((p) => p.sub_type)]);
-  const brands = uniq(all.map((p) => p.brand));
+  // the selected products' material when they all share one, so the brand choices fit them
+  const sharedMat = new Set(items.map((p) => p.material || '')).size === 1 ? items[0]?.material || '' : '';
   const libList = photos.filter((ph) => !libQ || `${ph.name} ${ph.category ?? ''}`.toLowerCase().includes(libQ.toLowerCase())).slice(0, 60);
 
   const next = async () => {
@@ -223,8 +225,7 @@ function EditDialog({ items, all, onClose, onDone }: { items: Product[]; all: Pr
           </Field>
           <Field label="Material"><Select value={mat} onChange={(e) => setMat(e.target.value)}><option value="">Keep as is</option>{(settings?.materials ?? MATERIALS).map((m) => <option key={m}>{m}</option>)}</Select></Field>
           <Field label="Brand">
-            <Input list="pe-brands" value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Keep as is" />
-            <datalist id="pe-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
+            <BrandPicker value={brand} onChange={setBrand} material={mat || sharedMat} used={all.filter((p) => !(mat || sharedMat) || p.material === (mat || sharedMat)).map((p) => p.brand)} placeholder="Keep as is" />
           </Field>
           <Field label="Price">
             <Select value={priceMode} onChange={(e) => setPriceMode(e.target.value as typeof priceMode)}><option value="">Keep as is</option><option value="set">Set to (SAR)</option><option value="pct">Raise / lower by %</option></Select>
