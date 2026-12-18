@@ -35,7 +35,7 @@ async function libraryPhoto(f: File, userId?: string | null) {
 export async function saveProduct(input: ProductInput, opts: {
   id?: string; photoFile?: File | null; docFiles?: (File | DocDraft)[]; userId?: string | null;
   images?: ImageDraft[]; supplier?: { supplierId: string; price: number | null; code?: string | null } | null;
-}) {
+}): Promise<Product & { warning?: string }> {
   let photo_url = input.photo_url;
   if (opts.photoFile) photo_url = await uploadPublic('product-images', `products/${Date.now()}.${ext(opts.photoFile)}`, opts.photoFile);
   let images: Omit<ImageDraft, 'file'>[] | undefined;
@@ -46,6 +46,7 @@ export async function saveProduct(input: ProductInput, opts: {
   }
   const row = { ...input, photo_url, updated_at: new Date().toISOString() };
   let saved: Product;
+  let warning: string | undefined;
   if (opts.id) {
     // Stock is never written here: the screen's copy can be out of date, and stock only changes through adjust_stock.
     const edit: Partial<typeof row> = { ...row };
@@ -55,11 +56,8 @@ export async function saveProduct(input: ProductInput, opts: {
   } else {
     saved = must(await sb.from('products').insert({ ...row, created_by: opts.userId ?? null }).select().single()) as Product;
     logActivity('product_add', `Added ${saved.name}`, { product_id: saved.id });
-    // Opening stock is recorded as movements so reports reconcile
-    const opening = COMPANIES.map((co) => ({ co, q: qtyOf(saved, co) })).filter((x) => x.q > 0);
-    if (opening.length) {
-      await sb.from('stock_movements').insert(opening.map(({ co, q }) => ({ product_id: saved.id, type: 'in', company: co, ...movementColumns(q), reference: 'Opening stock', notes: 'New product', created_by: opts.userId ?? null })));
-    }
+    const lost = await recordOpeningStock([saved], 'Opening stock', 'New product', opts.userId);
+    if (lost) { warning = `${saved.name} was added without its opening stock (${lost}). Add it with Update stock.`; saved = { ...saved, qty_bv: 0, qty_is: 0, qty_sw: 0 }; }
   }
   if (images) {
     // Add the new list first, then drop the old rows: a dropped connection never leaves the product with no images.
@@ -78,7 +76,22 @@ export async function saveProduct(input: ProductInput, opts: {
     const type = !(d instanceof File) ? d.type : n.includes('mtc') ? 'mtc' : n.includes('datasheet') || n.includes('ds') ? 'datasheet' : f.type.startsWith('image/') ? 'photo' : 'other';
     must(await sb.from('product_documents').insert({ product_id: saved.id, name: f.name, type, file_url: url, file_size: f.size, uploaded_by: opts.userId ?? null }));
   }
-  return saved;
+  return { ...saved, warning };
+}
+
+/**
+ * Records new products' starting stock as 'in' movements, so the stock report adds up. If that fails, their stock is
+ * put back to 0 (stock and history always agree) and the reason is returned; it throws only if that reset fails too.
+ */
+export async function recordOpeningStock(ps: Pick<Product, 'id' | 'qty_bv' | 'qty_is' | 'qty_sw'>[], reference: string, notes: string | null, userId?: string | null): Promise<string | null> {
+  const mv = ps.flatMap((p) => COMPANIES.filter((co) => qtyOf(p, co) > 0).map((co) => ({
+    product_id: p.id, type: 'in', company: co, ...movementColumns(qtyOf(p, co)), reference, notes, created_by: userId ?? null,
+  })));
+  if (!mv.length) return null;
+  const { error } = await sb.from('stock_movements').insert(mv);
+  if (!error) return null;
+  must(await sb.from('products').update({ qty_bv: 0, qty_is: 0, qty_sw: 0, updated_at: new Date().toISOString() }).in('id', [...new Set(mv.map((m) => m.product_id))]));
+  return error.message;
 }
 
 /** Archived products leave every list and picker but keep their history; restoring brings them back. */
