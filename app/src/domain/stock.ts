@@ -25,6 +25,16 @@ export function totalQty(p: Pick<Product, 'qty_bv' | 'qty_is' | 'qty_sw'>): numb
   return COMPANIES.reduce((a, co) => a + qtyOf(p, co), 0);
 }
 
+/**
+ * A movement that only records where a product's stock started, so deleting a product added by mistake may drop it.
+ * A stock correction is history even under an opening label: re-imports before 'Excel update' were saved as
+ * 'Excel import' with the "Set to N (was M)" note that every correction gets.
+ */
+export const OPENING_REFS = ['Opening stock', 'Excel import'];
+export function isOpeningMove(m: { reference: string | null; notes?: string | null }): boolean {
+  return OPENING_REFS.includes(m.reference ?? '') && !/\bSet to \d/.test(m.notes ?? '');
+}
+
 /** Reserved stock: product id → company → quantity held for customers. */
 export type Reserved = Map<string, Partial<Record<CompanyCode, number>>>;
 
