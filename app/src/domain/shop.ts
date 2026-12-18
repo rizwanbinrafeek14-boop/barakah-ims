@@ -127,6 +127,23 @@ export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'
 
 export interface Family { key: string; title: string; items: Product[]; subs?: Family[] }
 
+// a size at the end of a name: 1/2", 2", 1 1/4"X1/2", 50 MM
+const SIZE_PART = String.raw`(?:\d+\s+)?\d+\/\d+\s*["”″]?|\d+(?:\.\d+)?\s*["”″]|\d+\s*mm`;
+const TRAILING_SIZE = new RegExp(String.raw`\s(?:${SIZE_PART})(?:\s*[x×]\s*(?:${SIZE_PART}|\d+))*\s*$`, 'i');
+
+/**
+ * The product line: the name without its size or brand, e.g. "CS CON RED S/80 BW A234 WPB" for every size of it.
+ * The key ignores the often-dropped words ASTM and ANSI.
+ */
+export function lineOf(p: Pick<Product, 'name' | 'brand' | 'size'>): { key: string; title: string } {
+  let n = ` ${p.name} `;
+  for (const t of [p.size, p.brand]) if (t?.trim()) n = n.replace(new RegExp(`(^|\\s)${esc(t.trim())}(?=\\s)`, 'gi'), ' ');
+  const title = n.replace(/\s+/g, ' ').trim().replace(TRAILING_SIZE, '').trim() || p.name.trim();
+  return { title, key: title.toLowerCase().replace(/\b(astm|ansi)\b/g, ' ').replace(/\s+/g, ' ').trim() };
+}
+/** Is one line the other plus more words ("CS CON RED S/80 BW" and "CS CON RED S/80 BW A234 WPB")? */
+const sameLine = (a: string, b: string) => a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ');
+
 /**
  * Families in the order they first appear; variants inside sorted by size, then name.
  * Product cards (Make product card / Move to card) are sub-families: "CS CON RED S/40 BW" and "… S/80 BW"
@@ -149,6 +166,24 @@ export function groupFamilies(products: Product[]): Family[] {
   const bySize = (a: Product, b: Product) => sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name);
   return [...map.values()].map(({ by, ...f }) => {
     f.items.sort(bySize);
+    // In a family with cards, a product on no card joins the card of its line, so the same item never sits both
+    // inside and outside a group; the rest of one line (two sizes or more) get a group of their own.
+    const loose = by.get(f.key), cards = [...by.values()].filter((x) => x !== loose);
+    if (loose && cards.length) {
+      const cardLines = cards.flatMap((c) => c.items.map((p) => ({ c, line: lineOf(p).key })));
+      const lines = new Map<string, Family>();
+      for (const p of loose.items) {
+        const l = lineOf(p);
+        const hit = cardLines.filter((x) => sameLine(x.line, l.key)).sort((a, b) => b.line.length - a.line.length)[0];
+        if (hit) { hit.c.items.push(p); continue; }
+        const g = lines.get(l.key) ?? lines.set(l.key, { key: `line:${f.key}|${l.key}`, title: l.title, items: [] }).get(l.key)!;
+        g.items.push(p);
+      }
+      by.delete(f.key);
+      const rest: Product[] = [];
+      for (const g of lines.values()) if (g.items.length > 1) by.set(g.key, g); else rest.push(...g.items);
+      if (rest.length) by.set(f.key, { key: f.key, title: f.title, items: rest });
+    }
     const subs = [...by.values()];
     if (subs.length === 1) return { ...f, key: subs[0].key, title: subs[0].title };
     subs.forEach((x) => { x.items.sort(bySize); if (x.key.startsWith('card:')) x.title = withBrand(x.title, x.items); });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, sizeBuckets, sizeRank, type ShopFilter } from './shop';
+import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, lineOf, sizeBuckets, sizeRank, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -56,8 +56,8 @@ describe('shop grouping', () => {
     expect(k('CPVC MALE ADAPTOR S/80 1 1/4"', null)).toBe(k('CPVC MALE ADAPTOR 1"'));
     expect(k('CPVC TEE 1"')).not.toBe(k('CPVC MALE ADAPTOR 1"'));
     const fs = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('b', { name: 'CPVC COUPLER 2"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('c', { name: 'CPVC SOCKET 2"', material: 'CPVC' })]);
-    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC SOCKET', ['a', 'b', 'c']]]);
-    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CPVC Coupling', ['a', 'b']], ['CPVC SOCKET', ['c']]]);
+    // the loose CPVC SOCKET 2" is the same line as the card's CPVC SOCKET 1", so it joins the card
+    expect(fs.map((f) => [f.title, f.items.map((x) => x.id), f.subs])).toEqual([['CPVC Coupling', ['a', 'b', 'c'], undefined]]);
     const one = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' })]);
     expect([one[0].key, one[0].title, one[0].subs]).toEqual(['card:a', 'CPVC Coupling', undefined]);
   });
@@ -68,6 +68,28 @@ describe('shop grouping', () => {
     expect(fs.map((f) => [f.title, f.items.length])).toEqual([['CS CON RED', 4], ['CS ECC RED', 1]]);
     expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CS CON RED S/40 BW', ['b', 'e']], ['CS CON RED S/80 BW', ['a']], ['CS CON RED', ['c']]]);
     expect(familyOf({ name: 'CPVC MALE ADAPTER SCH 80 1"', material: 'CPVC', brand: null, size: null }).title).toBe('CPVC MALE ADAPTER');
+  });
+
+  it('a product on no card joins the card of its line; the rest of a line get their own group', () => {
+    expect(lineOf({ name: 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', brand: null, size: null }).title).toBe('CS CON RED S/80 BW A234 WPB');
+    expect(lineOf({ name: 'CS FLANGE WNRF 300 S/80 ANSI ASTM A105 B16.5 1/2"', brand: null, size: '1/2"' }).key).toBe('cs flange wnrf 300 s/80 a105 b16.5');
+    expect(lineOf({ name: 'CS ELBOW 45° LR S/XXS BW A234 WPB 3"', brand: null, size: null }).title).toBe('CS ELBOW 45° LR S/XXS BW A234 WPB');
+    const c = (id: string, name: string, card: string | null, sub?: string) => p(id, { name, material: 'CS', size: null, card_id: card, sub_type: sub ?? null });
+    const fs = groupFamilies([
+      c('r1', 'CS CON RED S/80 BW A234 WPB 3/4"X1/2"', 'c80', 'CS CON RED S/80 BW'),
+      c('r2', 'CS CON RED S/80 BW A234 WPB 2"X1 1/2"', 'c80', 'CS CON RED S/80 BW'),
+      c('r3', 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', null), // same line as the card: joins it
+      c('r4', 'CS CON RED S/80 BW ASTM A234 WPB 2 1/2"X1 1/2"', null), // ASTM spelt out: still the same line
+      c('x1', 'CS CON RED S/XXS BW A234 WPB 2"X1"', null), // two of a line with no card: a group of their own
+      c('x2', 'CS CON RED S/XXS BW A234 WPB 2"X1/2"', null),
+      c('s1', 'CS CON RED S/160 BW A234 WPB 3"X2"', null), // alone: stays a single row
+    ]);
+    expect(fs).toHaveLength(1);
+    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id).sort()])).toEqual([
+      ['CS CON RED S/80 BW', ['r1', 'r2', 'r3', 'r4']], ['CS CON RED S/XXS BW A234 WPB', ['x1', 'x2']], ['CS CON RED', ['s1']],
+    ]);
+    // a family with no cards keeps one list (sizes from several brands sit together)
+    expect(groupFamilies([c('a', 'CS CAP S/80 BW 1"', null), c('b', 'CS CAP S/40 BW 1"', null)])[0].subs).toBeUndefined();
   });
 
   it('one family and one size bucket per item, size and specs, whatever the brand', () => {
