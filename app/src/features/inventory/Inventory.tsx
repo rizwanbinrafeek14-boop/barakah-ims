@@ -7,7 +7,7 @@ import { Button, Card, Checkbox, Dialog, EmptyState, FilterPanel, HeaderActions,
 import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
 import { FindBar } from '@/components/FindBar';
-import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind } from '@/domain/find';
+import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind, sizeOf } from '@/domain/find';
 import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
 import { assignPhoto } from '@/data/mutations';
 import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
@@ -198,7 +198,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     const crit = f.items.filter((p) => isCritical(p)).length;
     const prices = f.items.map((p) => Number(p.price)).filter((x) => x > 0);
     const lo = prices.length ? Math.min(...prices) : null, hi = prices.length ? Math.max(...prices) : null;
-    const sizes = f.items.map((p) => p.size).filter(Boolean);
+    const sizes = f.items.map(sizeOf).filter(Boolean);
     const allSel = f.items.every((p) => sel.has(p.id)), someSel = f.items.some((p) => sel.has(p.id));
     return (
       <div onClick={() => (selecting ? selectFamily(f) : flip(f.key))} aria-expanded={isOpen}

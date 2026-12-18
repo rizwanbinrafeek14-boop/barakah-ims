@@ -2,7 +2,7 @@ import type { Product } from '@/domain/types';
 import { COMPANIES } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { CATALOGUE_MATERIALS, MATERIALS } from '@/domain/catalogue';
-import { materialOf, sizeRank } from '@/domain/shop';
+import { materialOf, sizeRankOf } from '@/domain/shop';
 import { isLowStock, qtyOf, stockValue, totalQty } from '@/domain/stock';
 
 export interface ExportGroup { material: string; label: string; color: string; subs: { name: string; items: Product[] }[] }
@@ -25,7 +25,7 @@ export function exportGroups(products: Product[]): ExportGroup[] {
     color: CATALOGUE_MATERIALS[material]?.color || '#475569',
     subs: [...subs.values()]
       .sort((a, b) => Number(a.name === 'General') - Number(b.name === 'General') || a.name.localeCompare(b.name, undefined, { numeric: true }))
-      .map((s) => ({ ...s, items: s.items.sort((a, b) => sizeRank(a.size) - sizeRank(b.size) || a.name.localeCompare(b.name, undefined, { numeric: true })) })),
+      .map((s) => ({ ...s, items: s.items.sort((a, b) => sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name, undefined, { numeric: true })) })),
   }));
 }
 
