@@ -717,6 +717,21 @@ await flow('duplicates: select extra copies and delete them in one go', async ({
   assert.ok(db.products.some((p) => p.id === a.id) && !db.products.some((p) => p.id === b.id || p.id === c.id), 'extra copies gone, first kept');
 });
 
+await flow('over 1000 products sharing one name all load once (no repeats, none missing)', async ({ page, db }) => {
+  const base = db.products[0];
+  db.products = Array.from({ length: 2500 }, (_, i) => ({ ...base, id: `tie${String(i).padStart(4, '0')}`, name: 'TIE ELBOW 2"', code: `TIE-${String(i).padStart(4, '0')}` }));
+  db.stock_movements = []; db.quotations = [];
+  await page.goto(BASE + '/products');
+  await page.getByText('of 2,500 products').waitFor();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+  const file = '/tmp/claude-0/s/032028405304/scratchpad/ties.xlsx'; await dl.saveAs(file);
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file);
+  const codes = []; wb.getWorksheet('All Products').eachRow((r, n) => { if (n > 1) codes.push(String(r.getCell(1).value)); });
+  assert.equal(codes.length, 2500);
+  assert.equal(new Set(codes).size, 2500, `every product once, got ${new Set(codes).size} different`);
+});
+
 await flow('excel export then import round-trip (xlsx 0.20.3)', async ({ page, db }) => {
   await page.goto(BASE + '/products');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);

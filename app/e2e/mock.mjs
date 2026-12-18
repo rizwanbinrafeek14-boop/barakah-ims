@@ -94,7 +94,12 @@ export async function installMock(page, db, opts = {}) {
     if (method === 'GET' || method === 'HEAD') {
       let out = rows.filter(match);
       const order = u.searchParams.get('order');
-      if (order) { const [col, dir] = order.split('.'); out = [...out].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (dir === 'desc' ? -1 : 1)); }
+      if (order) {
+        const keys = order.split(',').map((o) => o.split('.'));
+        // like Postgres, rows that tie on every sort key come back in any order unless the sort ends on a unique id
+        const tie = keys.at(-1)[0] === 'id' ? () => 0 : (() => { const r = new Map(); return (a, b) => { for (const x of [a, b]) if (!r.has(x)) r.set(x, Math.random()); return r.get(a) - r.get(b); }; })();
+        out = [...out].sort((a, b) => { for (const [col, dir] of keys) { const c = (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (dir === 'desc' ? -1 : 1); if (c) return c; } return tie(a, b); });
+      }
       const range = req.headers()['range'];
       const off = parseInt(u.searchParams.get('offset') || '0'); const lim = u.searchParams.get('limit');
       if (range) { const [a, b] = range.split('-').map(Number); out = out.slice(a, b + 1); }
