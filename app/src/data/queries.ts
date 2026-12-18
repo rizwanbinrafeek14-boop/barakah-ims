@@ -31,7 +31,10 @@ export const qk = {
   rfqs: ['rfqs'] as const,
 };
 
-/** Fetch every row, 1000 at a time (Supabase caps a single response). */
+/**
+ * Fetch every row, 1000 at a time (Supabase caps a single response). Callers end their sort with .order('id'):
+ * rows that tie on the sort (two products with one name) can come back in any order, so pages would repeat or skip them.
+ */
 export async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>, page = 1000, cap = 100000): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; from < cap; from += page) {
@@ -93,7 +96,7 @@ const activeOnly = (ps: Product[]) => ps.filter((p) => !p.archived_at);
 export function useProducts(opts: { withArchived?: boolean } = {}) {
   return useQuery({
     queryKey: qk.products,
-    queryFn: () => fetchAll<Product>((a, b) => sb.from('products').select('*').order('name').range(a, b)),
+    queryFn: () => fetchAll<Product>((a, b) => sb.from('products').select('*').order('name').order('id').range(a, b)),
     select: opts.withArchived ? undefined : activeOnly,
     staleTime: 60_000,
   });
@@ -113,7 +116,7 @@ export function useProductImages(productId?: string) {
 export function useGalleryImages() {
   return useQuery({
     queryKey: [...qk.productImages, 'gallery'],
-    queryFn: () => optional('product_images', () => fetchAll<Pick<ProductImage, 'product_id' | 'file_url' | 'kind'>>((a, b) => sb.from('product_images').select('product_id, file_url, kind').eq('kind', 'gallery').order('sort').range(a, b))),
+    queryFn: () => optional('product_images', () => fetchAll<Pick<ProductImage, 'product_id' | 'file_url' | 'kind'>>((a, b) => sb.from('product_images').select('product_id, file_url, kind').eq('kind', 'gallery').order('sort').order('id').range(a, b))),
     staleTime: 60_000,
     retry: false,
   });
@@ -125,7 +128,7 @@ export function useMovements() {
     queryKey: qk.movements,
     queryFn: () => {
       const since = new Date(Date.now() - 400 * 864e5).toISOString();
-      return fetchAll<StockMovement>((a, b) => sb.from('stock_movements').select('*, profiles(full_name)').gte('created_at', since).order('created_at', { ascending: false }).range(a, b));
+      return fetchAll<StockMovement>((a, b) => sb.from('stock_movements').select('*, profiles(full_name)').gte('created_at', since).order('created_at', { ascending: false }).order('id').range(a, b));
     },
     staleTime: 60_000,
   });
@@ -134,7 +137,7 @@ export function useMovements() {
 export function useQuotations() {
   return useQuery({
     queryKey: qk.quotations,
-    queryFn: () => fetchAll<Quotation>((a, b) => sb.from('quotations').select('*, quotation_lines(*)').order('created_at', { ascending: false }).range(a, b)),
+    queryFn: () => fetchAll<Quotation>((a, b) => sb.from('quotations').select('*, quotation_lines(*)').order('created_at', { ascending: false }).order('id').range(a, b)),
     staleTime: 60_000,
   });
 }
@@ -142,7 +145,7 @@ export function useQuotations() {
 export function usePurchaseOrders() {
   return useQuery({
     queryKey: qk.pos,
-    queryFn: () => optional('purchase_orders', () => fetchAll<PurchaseOrder>((a, b) => sb.from('purchase_orders').select('*, purchase_order_lines(*)').order('created_at', { ascending: false }).range(a, b))),
+    queryFn: () => optional('purchase_orders', () => fetchAll<PurchaseOrder>((a, b) => sb.from('purchase_orders').select('*, purchase_order_lines(*)').order('created_at', { ascending: false }).order('id').range(a, b))),
     retry: false,
   });
 }
@@ -150,14 +153,14 @@ export function usePurchaseOrders() {
 export function useEnquiries() {
   return useQuery({
     queryKey: qk.enquiries,
-    queryFn: () => optional('enquiries', () => fetchAll<Enquiry>((a, b) => sb.from('enquiries').select('*').order('created_at', { ascending: false }).range(a, b))),
+    queryFn: () => optional('enquiries', () => fetchAll<Enquiry>((a, b) => sb.from('enquiries').select('*').order('created_at', { ascending: false }).order('id').range(a, b))),
     retry: false,
   });
 }
 export function useRfqs() {
   return useQuery({
     queryKey: qk.rfqs,
-    queryFn: () => optional('rfqs', () => fetchAll<Rfq>((a, b) => sb.from('rfqs').select('*').order('created_at', { ascending: true }).range(a, b))),
+    queryFn: () => optional('rfqs', () => fetchAll<Rfq>((a, b) => sb.from('rfqs').select('*').order('created_at', { ascending: true }).order('id').range(a, b))),
     retry: false,
   });
 }
@@ -165,7 +168,7 @@ export function useRfqs() {
 export function useCustomers() {
   return useQuery({
     queryKey: qk.customers,
-    queryFn: () => optional('customers', () => fetchAll<Customer>((a, b) => sb.from('customers').select('*').order('name').range(a, b))),
+    queryFn: () => optional('customers', () => fetchAll<Customer>((a, b) => sb.from('customers').select('*').order('name').order('id').range(a, b))),
     retry: false,
   });
 }
@@ -174,7 +177,7 @@ export function useSuppliers(enabled = true) {
   return useQuery({
     queryKey: qk.suppliers,
     enabled,
-    queryFn: () => optional('suppliers', () => fetchAll<Supplier>((a, b) => sb.from('suppliers').select('*').order('name').range(a, b))),
+    queryFn: () => optional('suppliers', () => fetchAll<Supplier>((a, b) => sb.from('suppliers').select('*').order('name').order('id').range(a, b))),
     retry: false,
   });
 }
@@ -182,7 +185,7 @@ export function useSupplierProducts(enabled = true) {
   return useQuery({
     queryKey: qk.supplierProducts,
     enabled,
-    queryFn: () => optional('supplier_products', () => fetchAll<SupplierProduct>((a, b) => sb.from('supplier_products').select('*').range(a, b))),
+    queryFn: () => optional('supplier_products', () => fetchAll<SupplierProduct>((a, b) => sb.from('supplier_products').select('*').order('id').range(a, b))),
     retry: false,
   });
 }
@@ -239,7 +242,7 @@ export function useHeatNumbers(productIds: string[]) {
 export function useInvoicePayments() {
   return useQuery({
     queryKey: qk.payments,
-    queryFn: () => optional('invoice_payments', () => fetchAll<InvoicePayment>((a, b) => sb.from('invoice_payments').select('*').order('paid_on').range(a, b))),
+    queryFn: () => optional('invoice_payments', () => fetchAll<InvoicePayment>((a, b) => sb.from('invoice_payments').select('*').order('paid_on').order('id').range(a, b))),
     retry: false,
   });
 }
@@ -257,7 +260,7 @@ export function useReserved(except?: string) {
 export function useInvoices() {
   return useQuery({
     queryKey: qk.invoices,
-    queryFn: () => optional('invoices', () => fetchAll<Invoice>((a, b) => sb.from('invoices').select('*').order('created_at', { ascending: false }).range(a, b))),
+    queryFn: () => optional('invoices', () => fetchAll<Invoice>((a, b) => sb.from('invoices').select('*').order('created_at', { ascending: false }).order('id').range(a, b))),
     retry: false,
   });
 }
