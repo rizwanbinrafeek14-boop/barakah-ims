@@ -20,6 +20,23 @@ describe('add products line by line', () => {
     ]);
   });
 
+  it('writes class, schedule and brand into the name and numbers codes from the typed start', () => {
+    const f = { ...s, material: 'CS', family: 'FLANGE WNRF', rating: '600', schedule: 'S/80', brand: 'BIS', codeStem: 'CSFLWN60080' };
+    const r = resolveLines(f, [line(1, { size: '1/2"' }), line(2, { size: '3/4"' })], ['CSFLWN60080-001']);
+    expect(r).toEqual([{ name: 'CS FLANGE WNRF 600 S/80 BIS 1/2"', code: 'CSFLWN60080-002' }, { name: 'CS FLANGE WNRF 600 S/80 BIS 3/4"', code: 'CSFLWN60080-003' }]);
+  });
+
+  it('gives each brand its own card under the same sub-category', () => {
+    const ps = [
+      { id: 'a', category: 'Fittings', sub_type: 'BMI CAP', brand: 'BIS', card_id: 'm' }, { id: 'b', category: 'Fittings', sub_type: 'BMI CAP', brand: 'CH', card_id: 'm' },
+      { id: 'c', category: 'Fittings', sub_type: 'BMI CAP', brand: 'CHINA', card_id: 'k' }, { id: 'd', category: 'Fittings', sub_type: 'BMI CAP', brand: 'BIS', card_id: null },
+    ];
+    const f = (brand: string) => familyLink(ps, { category: 'Fittings', family: 'bmi cap', brand });
+    expect(f('china')).toMatchObject({ cardId: 'k', newCard: false, subType: 'BMI CAP' });
+    expect(f('BIS')).toMatchObject({ cardId: null, newCard: true, loose: ['d'] }); // card m mixes BIS and CH
+    expect(f('')).toMatchObject({ cardId: 'm', newCard: false, count: 4 });
+  });
+
   it('reads rows pasted from Excel', () => {
     const got = pastedLines('1/2"\t1,250.50\t10\n\n3/4"\n', 7);
     expect(got.map(({ key, size, price, qty }) => ({ key, size, price, qty }))).toEqual([
