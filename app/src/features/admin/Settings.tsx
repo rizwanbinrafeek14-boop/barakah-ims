@@ -35,6 +35,7 @@ import sql017 from '../../../supabase/migrations/017_product_cards.sql?raw';
 import sql018 from '../../../supabase/migrations/018_stock_take_reset.sql?raw';
 import sql019 from '../../../supabase/migrations/019_push_keys_fix.sql?raw';
 import sql020 from '../../../supabase/migrations/020_activity_log_invoices.sql?raw';
+import sql021 from '../../../supabase/migrations/021_company_access.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -401,6 +402,8 @@ const MIGRATIONS = [
   { id: '020', title: 'Private activity log & safe invoices', why: 'Closes the activity log to anyone not signed in (today the website’s public key can read it). Issuing an invoice saves it and takes its stock in one step, so a line that sold out meanwhile can’t leave a half-deducted invoice. Run 006 and 013 first.', sql: sql020,
     // a made-up company is refused before anything is saved
     check: async () => (await sb.rpc('issue_invoice', { p_invoice: {}, p_deduct: 'x' })).error?.code !== 'PGRST202' },
+  { id: '021', title: 'Company access in the database', why: 'A user limited to one company (Users → Company access) is held to it outside the app too: they can’t see the other companies’ quotations, invoices, orders, enquiries or stock history, or change their stock. Admins and “All companies” users are not affected. Run 005, 006, 007, 013 and 014 first.', sql: sql021,
+    check: async () => (await sb.rpc('bims_can_company', { p_company: 'bv' })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

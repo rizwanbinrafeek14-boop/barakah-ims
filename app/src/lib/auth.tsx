@@ -123,7 +123,7 @@ export function usePerms() {
     isAdmin: role === 'admin',
     canEdit: RANK[role] >= RANK.manager,
     at: (r: Role) => RANK[role] >= RANK[r],
-    /** Companies this user may see/act on (company_access was never enforced in v1). */
+    /** Companies this user may see/act on; update 021 holds non-admins to the same in the database. */
     companies: (access === 'all' || !access ? ['bv', 'is', 'sw'] : [access]) as CompanyCode[],
     canCompany: (co: CompanyCode) => access === 'all' || !access || access === co,
   };

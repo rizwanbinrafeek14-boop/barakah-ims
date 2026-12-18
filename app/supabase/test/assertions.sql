@@ -375,6 +375,52 @@ BEGIN
 
 END $$;
 
+-- 021: a user limited to one company is held to it by the database, not just the screens
+DO $$
+DECLARE lim text := '00000000-0000-0000-0000-00000000000e'; mgr text := '00000000-0000-0000-0000-00000000000b';
+  viewer text := '00000000-0000-0000-0000-00000000000c'; admin text := '00000000-0000-0000-0000-00000000000a';
+  r text; n int; pid uuid;
+BEGIN
+  INSERT INTO profiles (id, email, full_name, role, company_access) VALUES (lim::uuid, 'is@x.com', 'Iron Spring only', 'manager', 'is') ON CONFLICT (id) DO NOTHING;
+  SELECT id INTO pid FROM products WHERE code = 'CSGV-001';
+  UPDATE products SET qty_bv = 10, qty_is = 10, qty_sw = 0 WHERE id = pid;
+  INSERT INTO quotations (id, quot_no, company, client, status) VALUES
+    ('21000000-0000-0000-0000-000000000001', 'QT-BV-021', 'bv', 'BV client', 'draft'), ('21000000-0000-0000-0000-000000000002', 'QT-IS-021', 'is', 'IS client', 'draft');
+  INSERT INTO quotation_lines (quotation_id, product_id, qty) VALUES ('21000000-0000-0000-0000-000000000001', pid, 1), ('21000000-0000-0000-0000-000000000002', pid, 1);
+
+  PERFORM set_config('request.jwt.claim.sub', lim, true); SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM quotations WHERE company IS DISTINCT FROM 'is'; ASSERT n = 0, 'limited user sees no other company''s quotations: ' || n;
+  SELECT count(*) INTO n FROM quotations WHERE quot_no = 'QT-IS-021'; ASSERT n = 1, 'limited user sees their own company';
+  SELECT count(*) INTO n FROM quotation_lines WHERE quotation_id = '21000000-0000-0000-0000-000000000001'; ASSERT n = 0, 'nor its lines';
+  SELECT count(*) INTO n FROM stock_movements WHERE company IS DISTINCT FROM 'is' AND company IS NOT NULL; ASSERT n = 0, 'nor its stock movements';
+  SELECT count(*) INTO n FROM products; ASSERT n > 0, 'products stay visible';
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM quotations WHERE quot_no LIKE 'QT-%-021'; RESET ROLE; ASSERT n = 2, 'all-companies user sees both';
+
+  r := pg_temp.as_user(lim, $q$INSERT INTO quotations (quot_no, company, client) VALUES ('QT-BV-X', 'bv', 'x')$q$); ASSERT r LIKE 'denied%', 'limited user cannot add a BV quotation: ' || r;
+  r := pg_temp.as_user(lim, $q$UPDATE quotations SET company = 'bv' WHERE quot_no = 'QT-IS-021'$q$); ASSERT r LIKE 'denied%', 'nor move one to BV: ' || r;
+  r := pg_temp.as_user(lim, $q$INSERT INTO quotation_lines (quotation_id, qty) VALUES ('21000000-0000-0000-0000-000000000001', 1)$q$); ASSERT r LIKE 'denied%', 'nor add lines to a BV quotation: ' || r;
+  r := pg_temp.as_user(lim, $q$INSERT INTO quotations (quot_no, company, client) VALUES ('QT-IS-X', 'is', 'x')$q$); ASSERT r = 'ok', 'limited user adds their own: ' || r;
+  r := pg_temp.as_user(lim, $q$UPDATE products SET qty_bv = 99 WHERE code = 'CSGV-001'$q$); ASSERT r LIKE 'denied%can''t change Barakah Valves stock%', 'limited user cannot set BV stock: ' || r;
+  r := pg_temp.as_user(lim, $q$SELECT public.adjust_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'bv', -1)$q$); ASSERT r LIKE 'denied%', 'nor through adjust_stock: ' || r;
+  r := pg_temp.as_user(lim, $q$SELECT public.adjust_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'is', -1)$q$); ASSERT r = 'ok', 'own company stock changes: ' || r;
+  r := pg_temp.as_user(lim, $q$UPDATE products SET name = name WHERE code = 'CSGV-001'$q$); ASSERT r = 'ok', 'other product fields still edit: ' || r;
+  r := pg_temp.as_user(lim, $q$SELECT public.transfer_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'bv', 'is', 2)$q$); ASSERT r LIKE 'denied%', 'cannot pull stock out of BV: ' || r;
+  r := pg_temp.as_user(lim, $q$SELECT public.transfer_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'is', 'bv', 2)$q$); ASSERT r = 'ok', 'can send own stock to BV: ' || r;
+  ASSERT (SELECT qty_bv = 12 AND qty_is = 7 FROM products WHERE id = pid), 'transfer moved both sides';
+  r := pg_temp.as_user(viewer, $q$SELECT public.transfer_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'is', 'bv', 1)$q$); ASSERT r LIKE 'denied%Only a manager%', 'viewer cannot transfer: ' || r;
+  r := pg_temp.as_user(mgr, $q$SELECT public.adjust_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'bv', -1)$q$); ASSERT r = 'ok', 'all-companies manager unaffected: ' || r;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE profiles SET company_access = 'sw' WHERE id = admin::uuid;
+  r := pg_temp.as_user(admin, $q$SELECT public.adjust_stock((SELECT id FROM products WHERE code = 'CSGV-001'), 'bv', -1)$q$); ASSERT r = 'ok', 'admins are never limited: ' || r;
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  UPDATE profiles SET company_access = 'all' WHERE id = admin::uuid;
+  DELETE FROM quotation_lines WHERE quotation_id IN (SELECT id FROM quotations WHERE quot_no LIKE 'QT-%-021' OR quot_no = 'QT-IS-X');
+  DELETE FROM quotations WHERE quot_no LIKE 'QT-%-021' OR quot_no = 'QT-IS-X';
+  RAISE NOTICE 'company access checks passed';
+END $$;
+
 DO $$
 DECLARE v text;
 BEGIN
