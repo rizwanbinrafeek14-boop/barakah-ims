@@ -18,7 +18,7 @@ interface Row {
   /** the saved product with this code: the row updates it instead of adding a new one */
   existing: Product | null;
   /** cells exactly as in the file (empty = leave the product's value alone) and the per-company stock columns, if any */
-  file: { size: string; material: string; category: string; unit: string; brand: string; hasQty: boolean; cos: Record<CompanyCode, number> | null };
+  file: { size: string; material: string; category: string; sub_type: string; unit: string; brand: string; hasQty: boolean; cos: Record<CompanyCode, number> | null };
 }
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void }) {
@@ -63,23 +63,26 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         if (!name || name.length < 2) continue;
         const grade = get(r, 'grade');
         const text = `${name} ${grade}`;
-        const category = (get(r, 'category') && CATEGORIES.find((x) => x.toLowerCase() === get(r, 'category').toLowerCase())) || guessCategory(text);
+        const fileCat = get(r, 'category') && CATEGORIES.find((x) => x.toLowerCase() === get(r, 'category').toLowerCase());
+        // a Category cell that is not one of the app's categories ("CAP", "BALL VALVE") is the sub-category, kept as written
+        const fileSub = get(r, 'sub_type') || (fileCat ? '' : get(r, 'category'));
+        const guessed = guessCategory(`${fileSub} ${text}`);
+        const category = fileCat || (guessed === 'Fittings' && /^f(cs|ss)\b/i.test(name) ? 'Forged Steel Fittings' : guessed);
         const code = get(r, 'code');
         const size = [get(r, 'size'), grade].filter(Boolean).join(' · ');
         const priceRaw = parseFloat(get(r, 'price').replace(/,/g, ''));
         const key = sameItemKey({ name, size });
         const existing = (code && byCode.get(code.toLowerCase())) || null;
         const sameItem = items.get(key);
-        const fileCat = get(r, 'category') && CATEGORIES.find((x) => x.toLowerCase() === get(r, 'category').toLowerCase());
         const hasCos = c.bv !== undefined || c.is !== undefined || c.sw !== undefined;
         out.push({
-          include: true, name, code, size, material: guessMaterial(text, get(r, 'material')), category, sub_type: guessSubtype(text, category),
+          include: true, name, code, size, material: guessMaterial(text, get(r, 'material')), category, sub_type: fileSub || guessSubtype(text, category),
           unit: (get(r, 'unit') || 'PCS').toUpperCase(), brand: get(r, 'brand'), price: Number.isFinite(priceRaw) ? priceRaw : null,
           qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), existing,
           // a different saved product is the same item, the code belongs to an archived product, or the item is twice in this file
           duplicate: !existing && ((!!code && archivedCodes.has(code.toLowerCase())) || !!sameItem || seen.has(key)) || (!!existing && seen.has(key)),
           file: {
-            size, material: get(r, 'material') ? guessMaterial(text, get(r, 'material')) ?? '' : '', category: fileCat || '', unit: get(r, 'unit').toUpperCase(), brand: get(r, 'brand'),
+            size, material: get(r, 'material') ? guessMaterial(text, get(r, 'material')) ?? '' : '', category: fileCat || '', sub_type: fileSub, unit: get(r, 'unit').toUpperCase(), brand: get(r, 'brand'),
             hasQty: c.qty !== undefined || hasCos,
             cos: hasCos ? { bv: parseQty(c.bv === undefined ? 0 : r[c.bv]), is: parseQty(c.is === undefined ? 0 : r[c.is]), sw: parseQty(c.sw === undefined ? 0 : r[c.sw]) } : null,
           },
