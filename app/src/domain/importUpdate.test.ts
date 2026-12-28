@@ -19,3 +19,10 @@ describe('import updates', () => {
     expect(c.changed).toEqual(['brand', 'price', 'stock']);
   });
 });
+
+describe('import sub-categories', () => {
+  it('reads a Sub-type column and updates the sub-category of a saved product', () => {
+    expect(detectColumns([['Code', 'Name', 'Category', 'Sub-type']])?.cols).toMatchObject({ category: 2, sub_type: 3 });
+    expect(importChanges({ ...p, sub_type: 'Blind' } as Product, { ...same, sub_type: 'FLANGE - WELD NECK' }, null).patch).toEqual({ sub_type: 'FLANGE - WELD NECK' });
+  });
+});

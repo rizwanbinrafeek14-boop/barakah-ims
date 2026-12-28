@@ -2,7 +2,7 @@ import { CATALOGUE_SUBTYPES, MATERIALS, normalizeCat } from './catalogue';
 import { COMPANIES, type CompanyCode, type Product } from './types';
 import { qtyOf } from './stock';
 
-export type ColKey = 'name' | 'code' | 'qty' | 'size' | 'material' | 'unit' | 'brand' | 'price' | 'category' | 'grade' | 'bv' | 'is' | 'sw';
+export type ColKey = 'name' | 'code' | 'qty' | 'size' | 'material' | 'unit' | 'brand' | 'price' | 'category' | 'sub_type' | 'grade' | 'bv' | 'is' | 'sw';
 const HEADER_WORDS: Record<ColKey, RegExp> = {
   name: /^(item\s*)?(name|description|desc|product|item|particulars?|material description)$/i,
   code: /^(item\s*)?(code|sku|part\s*(no|number)?|ref(erence)?|item\s*no)$/i,
@@ -13,6 +13,7 @@ const HEADER_WORDS: Record<ColKey, RegExp> = {
   brand: /^(brand|make|manufacturer|mfr)$/i,
   price: /^(price|rate|unit\s*price|cost)$/i,
   category: /^(category|type|group)$/i,
+  sub_type: /^sub[\s-]*(type|category|group)$/i,
   grade: /^(grade|class|rating|schedule|sch)$/i,
   // one stock column per company, as this app's own export writes them
   bv: /^(bv|barakah\s*valves?)$/i,
@@ -52,7 +53,7 @@ const MAT_PATTERNS: [RegExp, string][] = [
   [/\bcopper\b/i, 'Copper'],
 ];
 export function guessMaterial(text: string, explicit?: string): string | null {
-  const e = (explicit || '').trim();
+  const e = (explicit || '').trim().replace(/^not stated$/i, '');
   if (e) {
     const hit = MATERIALS.find((m) => m.toLowerCase() === e.toLowerCase());
     if (hit) return hit;
@@ -170,12 +171,12 @@ export function splitThree(n: number): [number, number, number] {
 /** What an import row changes on the product it matches by code. Empty cells change nothing; stock is set only when the file has quantities. */
 export function importChanges(
   p: Product,
-  r: { name: string; size: string; material: string; category: string; unit: string; brand: string; price: number | null },
+  r: { name: string; size: string; material: string; category: string; sub_type?: string; unit: string; brand: string; price: number | null },
   stock: Record<CompanyCode, number> | null,
 ): { patch: Partial<Product>; stock: Record<CompanyCode, number> | null; changed: string[] } {
   const patch: Partial<Product> = {};
-  const cur = { name: p.name, size: p.size, material: p.material, category: p.category, unit: p.unit, brand: p.brand } as Record<string, string | null | undefined>;
-  for (const k of ['name', 'size', 'material', 'category', 'unit', 'brand'] as const) {
+  const cur = { name: p.name, size: p.size, material: p.material, category: p.category, sub_type: p.sub_type, unit: p.unit, brand: p.brand } as Record<string, string | null | undefined>;
+  for (const k of ['name', 'size', 'material', 'category', 'sub_type', 'unit', 'brand'] as const) {
     if (r[k] && r[k] !== (cur[k] ?? '').trim()) (patch as Record<string, string>)[k] = r[k];
   }
   if (r.price != null && r.price !== (p.price == null ? null : Number(p.price))) patch.price = r.price;
