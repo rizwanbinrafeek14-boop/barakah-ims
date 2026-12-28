@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { angleOf, baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupFamilies, groupProducts, lineOf, sizeBuckets, sizeRank, type ShopFilter } from './shop';
+import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupProductTree, groupProducts, lineOf, sizeBuckets, sizeRank, typeOf, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -29,12 +29,6 @@ describe('shop grouping', () => {
     expect(['1"', '1/8"', '1-1/2"', '3/8x1/4"', 'M12'].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(['1/8"', '3/8x1/4"', '1"', '1-1/2"', 'M12']);
   });
 
-  it('sorts by the size in the name when the Size field is empty', () => {
-    const names = ['BMI CAP 150 BIS NPT 1 1/2"', 'BMI CAP 150 BIS NPT 1/2"', 'BMI CAP 150 CH NPT 2"', 'BMI CAP 150 CH NPT 1"', 'BMI CAP 150 BIS NPT 3/4"', 'BMI CAP 150 BIS NPT 11/4"'];
-    const [f] = groupFamilies(names.map((name, i) => p(String(i), { name, material: 'BMI', size: null })));
-    expect(f.items.map((x) => x.name)).toEqual(['BMI CAP 150 BIS NPT 1/2"', 'BMI CAP 150 BIS NPT 3/4"', 'BMI CAP 150 CH NPT 1"', 'BMI CAP 150 BIS NPT 11/4"', 'BMI CAP 150 BIS NPT 1 1/2"', 'BMI CAP 150 CH NPT 2"']);
-  });
-
   it('counts a facet without filtering on itself', () => {
     const ps = [p('a', { material: 'CS', brand: 'X' }), p('b', { material: 'SS', brand: 'X' }), p('c', { material: 'SS', brand: 'Y' })];
     expect(facetCounts(ps, { ...none, materials: ['CS'] }, 'materials')).toEqual([['CS', 1], ['SS', 2]]);
@@ -46,17 +40,6 @@ describe('shop grouping', () => {
     expect(familyOf({ name: 'BMI CAP 150 BIS NPT 1"', material: 'BMI', brand: null, size: '1"' }).key).toBe(familyOf({ name: 'BMI CAP 150 NPT 1/4"', material: 'BMI', brand: null, size: null }).key);
     expect(familyOf({ name: 'CPVC TRUE UNION BALL VALVE 1/2"', material: 'CPVC', brand: null, size: '1/2"' }).title).toBe('CPVC TRUE UNION BALL VALVE');
     expect(familyOf({ name: 'GI ELBOW 1"', material: 'GI', brand: null, size: '1"' }).key).not.toBe(familyOf({ name: 'BMI ELBOW 1"', material: 'BMI', brand: null, size: '1"' }).key);
-    const fs = groupFamilies([p('a', { name: 'BMI CAP 150 NPT 1"', material: 'BMI', size: '1"' }), p('b', { name: 'BMI CAP 150 BIS NPT 1/8"', material: 'BMI', size: '1/8"' }), p('c', { name: 'BMI TEE 1"', material: 'BMI', size: '1"' })]);
-    expect(fs.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['BMI CAP', ['b', 'a']], ['BMI TEE', ['c']]]);
-  });
-
-  it('elbows: one heading per angle, 45° before 90°, each by size', () => {
-    const e = (id: string, name: string, size: string | null) => p(id, { name, material: 'CPVC', size });
-    const [f] = groupFamilies([e('a', 'CPVC ELBOW 90° S/80 1/2"', '1/2"'), e('b', 'CPVC ELBOW S/80 90° BRASS THRD 3/4"', '3/4"'), e('c', 'CPVC ELBOW 45° S/80 3/4"', null), e('d', 'CPVC ELBOW 45° S/80 1/2"', '1/2"'), e('x', 'CPVC ELBOW S/80 1"', '1"')]);
-    expect(f.subs!.map((s) => [s.title, s.items.map((x) => x.id)])).toEqual([['CPVC ELBOW 45°', ['d', 'c']], ['CPVC ELBOW 90°', ['a', 'b']], ['CPVC ELBOW', ['x']]]);
-    // one angle only: no headings
-    expect(groupFamilies([e('a', 'CPVC ELBOW 90° 1"', '1"'), e('b', 'CPVC ELBOW 90° 2"', '2"')])[0].subs).toBeUndefined();
-    expect([angleOf('ELBOW 45 DEG 1"'), angleOf('22.5° BEND'), angleOf('CPVC TEE 1"')]).toEqual([45, 22.5, null]);
   });
 
   it('families: spelling, missing material and cards', () => {
@@ -64,41 +47,32 @@ describe('shop grouping', () => {
     expect(k('CPVC MALE ADAPTOR S/80 1 1/4"')).toBe(k('CPVC MALE ADAPTER SCH80 1"'));
     expect(k('CPVC MALE ADAPTOR S/80 1 1/4"', null)).toBe(k('CPVC MALE ADAPTOR 1"'));
     expect(k('CPVC TEE 1"')).not.toBe(k('CPVC MALE ADAPTOR 1"'));
-    const fs = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('b', { name: 'CPVC COUPLER 2"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' }), p('c', { name: 'CPVC SOCKET 2"', material: 'CPVC' })]);
-    // the loose CPVC SOCKET 2" is the same line as the card's CPVC SOCKET 1", so it joins the card
-    expect(fs.map((f) => [f.title, f.items.map((x) => x.id), f.subs])).toEqual([['CPVC Coupling', ['a', 'b', 'c'], undefined]]);
-    const one = groupFamilies([p('a', { name: 'CPVC SOCKET 1"', material: 'CPVC', card_id: 'a', sub_type: 'CPVC Coupling' })]);
-    expect([one[0].key, one[0].title, one[0].subs]).toEqual(['card:a', 'CPVC Coupling', undefined]);
   });
 
-  it('schedule cards sit under one family: CS CON RED holds S/40, S/80 and S/XXS', () => {
-    const r = (id: string, name: string, card: string | null) => p(id, { name, material: 'CS', size: null, card_id: card, sub_type: card && name.replace(/ \d.*$/, '') });
-    const fs = groupFamilies([r('a', 'CS CON RED S/80 BW 2"X1"', 'c80'), r('b', 'CS CON RED S/40 BW 2"X1"', 'c40'), r('c', 'CS CON RED S/XXS BW ASTM A234 WPB 6"X5"', null), r('d', 'CS ECC RED S/160 BW 3"X2"', null), r('e', 'CS CON RED S/40 BW 3"X2"', 'c40')]);
-    expect(fs.map((f) => [f.title, f.items.length])).toEqual([['CS CON RED', 4], ['CS ECC RED', 1]]);
-    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id)])).toEqual([['CS CON RED S/40 BW', ['b', 'e']], ['CS CON RED S/80 BW', ['a']], ['CS CON RED', ['c']]]);
-    expect(familyOf({ name: 'CPVC MALE ADAPTER SCH 80 1"', material: 'CPVC', brand: null, size: null }).title).toBe('CPVC MALE ADAPTER');
-  });
-
-  it('a product on no card joins the card of its line; the rest of a line get their own group', () => {
+  it('the product line is the name without its size or brand', () => {
     expect(lineOf({ name: 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', brand: null, size: null }).title).toBe('CS CON RED S/80 BW A234 WPB');
     expect(lineOf({ name: 'CS FLANGE WNRF 300 S/80 ANSI ASTM A105 B16.5 1/2"', brand: null, size: '1/2"' }).key).toBe('cs flange wnrf 300 s/80 a105 b16.5');
     expect(lineOf({ name: 'CS ELBOW 45° LR S/XXS BW A234 WPB 3"', brand: null, size: null }).title).toBe('CS ELBOW 45° LR S/XXS BW A234 WPB');
-    const c = (id: string, name: string, card: string | null, sub?: string) => p(id, { name, material: 'CS', size: null, card_id: card, sub_type: sub ?? null });
-    const fs = groupFamilies([
-      c('r1', 'CS CON RED S/80 BW A234 WPB 3/4"X1/2"', 'c80', 'CS CON RED S/80 BW'),
-      c('r2', 'CS CON RED S/80 BW A234 WPB 2"X1 1/2"', 'c80', 'CS CON RED S/80 BW'),
-      c('r3', 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', null), // same line as the card: joins it
-      c('r4', 'CS CON RED S/80 BW ASTM A234 WPB 2 1/2"X1 1/2"', null), // ASTM spelt out: still the same line
-      c('x1', 'CS CON RED S/XXS BW A234 WPB 2"X1"', null), // two of a line with no card: a group of their own
-      c('x2', 'CS CON RED S/XXS BW A234 WPB 2"X1/2"', null),
-      c('s1', 'CS CON RED S/160 BW A234 WPB 3"X2"', null), // alone: stays a single row
+  });
+
+  it('list tree: product, then brand, then schedule / type, sizes smallest first', () => {
+    const c = (id: string, name: string, brand: string | null, size: string, sub = 'CAP') => p(id, { name, brand, size, material: 'BMI', sub_type: sub });
+    const tree = groupProductTree([
+      c('t', 'BMI EQL TEE 150 NPT CHINA', 'CHINA', '1"', 'EQUAL TEE'),
+      c('a', 'BMI CAP 150 BIS NPT', 'BIS', '2"'),
+      c('b', 'BMI CAP 150 BIS NPT', 'BIS', '1/2"'),
+      c('c', 'BMI CAP 300 BIS NPT', 'BIS', '1"'),
+      c('d', 'BMI CAP 150 CHINA NPT', 'CHINA', '1 1/2"'),
+      c('e', 'BMI CAP 150 NPT', 'NO BRAND', '1/4"'),
+    ], 'BMI');
+    const show = (fs: { title: string; items: { id: string }[]; subs?: unknown[] }[]): unknown => fs.map((f) => [f.title, f.subs ? show(f.subs as never) : f.items.map((x) => x.id)]);
+    expect(show(tree)).toEqual([
+      ['CAP', [['BIS', [['150 NPT', ['b', 'a']], ['300 NPT', ['c']]]], ['CHINA', [['150 NPT', ['d']]]], ['', [['150 NPT', ['e']]]]]],
+      ['EQUAL TEE', [['CHINA', [['150 NPT', ['t']]]]]],
     ]);
-    expect(fs).toHaveLength(1);
-    expect(fs[0].subs!.map((f) => [f.title, f.items.map((x) => x.id).sort()])).toEqual([
-      ['CS CON RED S/80 BW', ['r1', 'r2', 'r3', 'r4']], ['CS CON RED S/XXS BW A234 WPB', ['x1', 'x2']], ['CS CON RED', ['s1']],
-    ]);
-    // a family with no cards keeps one list (sizes from several brands sit together)
-    expect(groupFamilies([c('a', 'CS CAP S/80 BW 1"', null), c('b', 'CS CAP S/40 BW 1"', null)])[0].subs).toBeUndefined();
+    // forged CS / malleable GI codes and the sub-category words are not part of the type
+    expect(typeOf({ name: 'FCS RED TEE 3000 NPT A105 MEGA', material: 'CS', brand: 'MEGA', size: '3/4"X1/2"', sub_type: 'RED TEE' })).toBe('3000 NPT A105');
+    expect(typeOf({ name: 'CS FLANGE SORF 900/1500 ANSI A105 B16.5', material: 'CS', brand: 'NO BRAND', size: '1"', sub_type: 'FLANGE - SLIP ON' })).toBe('SORF 900/1500 ANSI A105 B16.5');
   });
 
   it('one family and one size bucket per item, size and specs, whatever the brand', () => {

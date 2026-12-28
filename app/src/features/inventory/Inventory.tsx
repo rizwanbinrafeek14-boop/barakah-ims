@@ -14,7 +14,7 @@ import { COMPANIES, type CompanyCode, type Product } from '@/domain/types';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import { isCritical, isLowStock, qtyOf, reservedOf, totalQty } from '@/domain/stock';
 import { formatSAR, formatNum } from '@/domain/money';
-import { groupFamilies, materialOf, sizeBuckets, type Family } from '@/domain/shop';
+import { groupProductTree, materialOf, type Family } from '@/domain/shop';
 import { useAuth, usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { cn, errMsg, safeLocal } from '@/lib/utils';
@@ -146,7 +146,7 @@ function Status({ tone, children }: { tone?: 'bad' | 'warn'; children: React.Rea
   return <span className={cn('inline-flex items-center gap-1.5 text-xs whitespace-nowrap', tone === 'bad' ? 'text-bad' : tone === 'warn' ? 'text-warn' : 'text-muted')}>{tone && <span className="size-1.5 rounded-full bg-current" />}{children}</span>;
 }
 
-type ListRow = { kind: 'material'; name: string; count: number } | { kind: 'family'; f: Family; open: boolean; sub?: boolean } | { kind: 'size'; key: string; title: string; items: Product[] } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
+type ListRow = { kind: 'material'; name: string; count: number } | { kind: 'family'; f: Family; open: boolean; sub?: boolean } | { kind: 'size'; key: string; title: string; items: Product[]; sub?: boolean } | { kind: 'product'; p: Product; nested: boolean; deep?: boolean };
 
 function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped, openAll, onPhoto }: { items: Product[]; threshold: number; selecting: boolean; sel: Set<string>; toggle(id: string): void; setSel(s: Set<string>): void; grouped: boolean; openAll: boolean; onPhoto?(ids: string[], title: string): void }) {
   const { open } = useUI();
@@ -159,27 +159,22 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
   const rows = useMemo<ListRow[]>(() => {
     if (!grouped) return items.map((p) => ({ kind: 'product', p, nested: false }));
     const out: ListRow[] = [];
-    // families under a heading per material (BMI, CS, CPVC…), materials in the order they first appear
-    const byMat = new Map<string, Family[]>();
-    for (const f of groupFamilies(items)) { const m = materialOf(f.items[0]).toUpperCase(); byMat.set(m, [...(byMat.get(m) ?? []), f]); }
-    for (const [name, fams] of byMat) {
-      out.push({ kind: 'material', name: name || 'No material', count: fams.reduce((a, f) => a + f.items.length, 0) });
-      for (const f of fams) {
+    // material (BMI, CS, CPVC…, in the order they first appear) → product → brand → schedule / type → sizes smallest first
+    const byMat = new Map<string, Product[]>();
+    for (const p of items) { const m = materialOf(p).toUpperCase(); byMat.set(m, [...(byMat.get(m) ?? []), p]); }
+    for (const [name, ps] of byMat) {
+      out.push({ kind: 'material', name: name || 'No material', count: ps.length });
+      for (const f of groupProductTree(ps, name)) {
         if (f.items.length === 1) { out.push({ kind: 'product', p: f.items[0], nested: false }); continue; }
         const isOpen = openAll || expanded.has(f.key);
         out.push({ kind: 'family', f, open: isOpen });
         if (!isOpen) continue;
-        // cards inside a family ("CS CON RED S/40 BW" under "CS CON RED") open on their own; products on no card list directly
-        if (f.subs) for (const s of f.subs) {
-          if (s.key === f.key || s.items.length === 1) { for (const p of s.items) out.push({ kind: 'product', p, nested: true }); continue; }
-          const subOpen = openAll || expanded.has(s.key);
-          out.push({ kind: 'family', f: s, open: subOpen, sub: true });
-          if (subOpen) for (const p of s.items) out.push({ kind: 'product', p, nested: true, deep: true });
-        }
-        // inside a family, the same size and specs from several brands sit under one heading, e.g. "BRASS BALL VALVE 1\""
-        else for (const b of sizeBuckets(f.items)) {
-          if (b.items.length > 1) out.push({ kind: 'size', key: `${f.key}|${b.key}`, title: b.title, items: b.items });
-          for (const p of b.items) out.push({ kind: 'product', p, nested: true, deep: b.items.length > 1 });
+        for (const b of f.subs!) {
+          out.push({ kind: 'size', key: b.key, title: b.title || 'No brand', items: b.items });
+          for (const t of b.subs!) {
+            if (t.title) out.push({ kind: 'size', key: t.key, title: t.title, items: t.items, sub: true });
+            for (const p of t.items) out.push({ kind: 'product', p, nested: true, deep: true });
+          }
         }
       }
     }
@@ -210,7 +205,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink">{f.title}</p>
-          <p className="truncate text-xs text-muted">{f.subs && <>{f.subs.filter((x) => x.key !== f.key).length} groups · </>}{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
+          <p className="truncate text-xs text-muted">{f.subs && <>{f.subs.length} {f.subs.length === 1 ? 'brand' : 'brands'} · </>}{f.items.length} variants{sizes.length > 0 && <> · {sizes[0]}{sizes.length > 1 && sizes.at(-1) !== sizes[0] && <>–{sizes.at(-1)}</>}</>}</p>
         </div>
         <span className="hidden truncate text-[13px] text-ink-2 md:block">{f.items[0].material || '—'}</span>
         {COMPANIES.map((c) => <span key={c} className="hidden text-end text-sm md:block"><QtyCell n={f.items.reduce((a, p) => a + qtyOf(p, c), 0)} /></span>)}
@@ -221,7 +216,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           {onPhoto && <Button size="icon-sm" variant="ghost" className="ms-1" title="Photo for this family" aria-label={`Photo for ${f.title}`}
             onClick={(e) => { e.stopPropagation(); const missing = f.items.filter((p) => !p.photo_url); onPhoto((missing.length ? missing : f.items).map((p) => p.id), f.title); }}><ImagePlus /></Button>}
           {perms.canEdit ? <Button size="icon-sm" variant="ghost" className="ms-1" title="Add sizes to this family" aria-label={`Add sizes to ${f.title}`}
-            onClick={(e) => { e.stopPropagation(); nav('/products/new', { state: { family: familyStart(f.items, f.title) } satisfies EditorState }); }}><Plus /></Button>
+            onClick={(e) => { e.stopPropagation(); nav('/products/new', { state: { family: familyStart(f.items, `${materialOf(f.items[0]).toUpperCase()} ${f.title}`.trim()) } satisfies EditorState }); }}><Plus /></Button>
             : <span className="hidden w-8 md:block" />}
         </div>
       </div>
@@ -235,10 +230,11 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
     </div>
   );
 
-  const sizeRow = (title: string, items: Product[]) => (
-    <div className="flex items-center gap-3 border-b border-line bg-surface-2/20 py-1.5 ps-14 pe-4 md:ps-16">
-      <p className="min-w-0 flex-1 truncate text-xs font-medium text-ink-2">{title}</p>
-      <span className="shrink-0 text-xs text-muted">{items.length} {new Set(items.map((p) => p.brand?.trim().toLowerCase()).filter(Boolean)).size === items.length ? 'brands' : 'items'} · <span className="font-semibold text-ink tabular">{formatNum(items.reduce((a, p) => a + totalQty(p), 0))}</span></span>
+  // a brand heading under a product, or a schedule / type heading under a brand (sub)
+  const sizeRow = (title: string, items: Product[], sub = false) => (
+    <div className={cn('flex items-center gap-3 border-b border-line py-1.5 pe-4', sub ? 'bg-surface-2/10 ps-12 md:ps-16' : 'bg-surface-2/30 ps-8 md:ps-10')}>
+      <p className={cn('min-w-0 flex-1 truncate text-xs', sub ? 'font-medium text-ink-2' : 'font-bold tracking-wide text-ink')}>{title}</p>
+      <span className="shrink-0 text-xs text-muted">{items.length} {items.length === 1 ? 'item' : 'items'} · <span className="font-semibold text-ink tabular">{formatNum(items.reduce((a, p) => a + totalQty(p), 0))}</span></span>
     </div>
   );
 
@@ -282,7 +278,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
           return (
             <div key={vr.key} data-index={vr.index} ref={v.measureElement}
               style={{ position: 'absolute', top: 0, left: 0, width: '100%', transform: `translateY(${vr.start - v.options.scrollMargin}px)` }}>
-              {r.kind === 'material' ? materialRow(r.name, r.count, vr.index === 0) : r.kind === 'family' ? familyRow(r.f, r.open, r.sub) : r.kind === 'size' ? sizeRow(r.title, r.items) : productRow(r.p, r.nested, r.deep)}
+              {r.kind === 'material' ? materialRow(r.name, r.count, vr.index === 0) : r.kind === 'family' ? familyRow(r.f, r.open, r.sub) : r.kind === 'size' ? sizeRow(r.title, r.items, r.sub) : productRow(r.p, r.nested, r.deep)}
             </div>
           );
         })}
