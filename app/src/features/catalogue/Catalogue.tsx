@@ -156,7 +156,7 @@ function ProductRows({ items, threshold }: { items: ReturnType<typeof useProduct
         b.items.length > 1 && <p key={b.key} className="flex items-center gap-2 bg-surface-2/40 px-4 py-1.5 text-xs font-semibold text-ink-2"><span className="min-w-0 flex-1 truncate">{b.title}</span><span className="font-normal text-muted">{b.items.length} items</span></p>,
         ...b.items.map((p) => (
         <button key={p.id} onClick={() => open({ kind: 'product-detail', id: p.id })} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-start hover:bg-surface-2/60', b.items.length > 1 && 'ps-8')}>
-          <ProductThumb url={p.photo_url} className="size-9" />
+          <ProductThumb url={p.photo_url} p={p} className="size-9" />
           <span className="min-w-0 flex-1"><span className="block truncate text-[13.5px] font-semibold text-ink">{p.name}</span><span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{p.size && ` · ${p.size}`}{p.brand && ` · ${p.brand}`}</span></span>
           <span className="hidden sm:block"><StockBadge p={p} threshold={threshold} /></span>
           <span className="w-14 text-end text-sm font-semibold text-ink tabular">{totalQty(p)}</span>

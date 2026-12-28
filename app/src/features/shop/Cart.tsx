@@ -41,7 +41,7 @@ export default function Cart() {
           <Card className="divide-y divide-line">
             {rows.map(({ product_id, qty, p }) => (
               <div key={product_id} className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
-                <ProductThumb url={p?.photo_url} className="size-12" />
+                <ProductThumb url={p?.photo_url} p={p} className="size-12" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-ink">{p?.name || 'Product no longer exists'}</p>
                   {p && <p className="truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{[p.brand, p.material, p.size].filter(Boolean).map((x) => ` · ${x}`).join('')} · {formatNum(totalQty(p))} in stock</p>}

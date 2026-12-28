@@ -251,7 +251,7 @@ export function GroupCard({ g, inCart, onOpen, onAdd, manage, slides }: { g: Sho
   return (
     <Card className={cn('flex flex-col overflow-hidden', manage && 'cursor-pointer transition-shadow hover:shadow-md')} onClick={manage ? (e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(); } : undefined}>
       <div className="relative shrink-0">
-        <CardSlides slides={slides ?? cardSlides(g.variants)} onOpen={onOpen} className="h-24 sm:h-32" />
+        <CardSlides slides={slides ?? cardSlides(g.variants)} p={g.variants[0]} onOpen={onOpen} className="h-24 sm:h-32" />
         {g.brands.length > 1 && <span className="pointer-events-none absolute end-1.5 top-1.5 rounded bg-ink px-1.5 py-0.5 text-[10px] font-medium text-surface">{g.brands.length} brands</span>}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-2.5">
@@ -352,7 +352,7 @@ function VariantsDialog({ g, onClose, onAdd, onShow, onAddVariant, admin, onEdit
             return (
               <div key={v.id} className={cn('flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap', sel?.has(v.id) && 'bg-gold-soft/50')}>
                 {sel && <input type="checkbox" checked={sel.has(v.id)} onChange={() => flip(v.id)} aria-label={`Select ${v.name}`} className="size-4 shrink-0 accent-[var(--gold)]" />}
-                <ProductThumb url={v.photo_url} />
+                <ProductThumb url={v.photo_url} p={v} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm text-ink">{v.name}</p>
                   <p className="truncate text-xs text-muted"><span className="font-mono">{v.code || '—'}</span>{[v.brand, v.material, v.size].filter(Boolean).map((x) => ` · ${x}`).join('')}</p>
@@ -390,7 +390,7 @@ function CardPicker({ products, exclude, onPick }: { products: Product[]; exclud
         {hits.slice(0, limit).map((g) => (
           <li key={g.key}>
             <button type="button" onClick={() => onPick(g)} className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-2">
-              <ProductThumb url={g.photo} />
+              <ProductThumb url={g.photo} p={g.variants[0]} />
               <span className="min-w-0 flex-1"><span className="block truncate text-sm text-ink">{g.title}</span><span className="block truncate text-xs text-muted">{g.category} · {g.variants.length} {g.variants.length === 1 ? 'product' : 'products'}</span></span>
               <MoveRight className="size-4 shrink-0 text-muted" />
             </button>
