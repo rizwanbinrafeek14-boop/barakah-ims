@@ -125,8 +125,6 @@ export function familyOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size'
   return { key: `${mat}|${body}`.toLowerCase().replace(/\badapter(s?)\b/g, 'adaptor$1'), title };
 }
 
-export interface Family { key: string; title: string; items: Product[]; subs?: Family[] }
-
 // a size at the end of a name: 1/2", 2", 1 1/4"X1/2", 50 MM
 const SIZE_PART = String.raw`(?:\d+\s+)?\d+\/\d+\s*["”″]?|\d+(?:\.\d+)?\s*["”″]|\d+\s*mm`;
 const TRAILING_SIZE = new RegExp(String.raw`\s(?:${SIZE_PART})(?:\s*[x×]\s*(?:${SIZE_PART}|\d+))*\s*$`, 'i');
@@ -141,70 +139,49 @@ export function lineOf(p: Pick<Product, 'name' | 'brand' | 'size'>): { key: stri
   const title = n.replace(/\s+/g, ' ').trim().replace(TRAILING_SIZE, '').trim() || p.name.trim();
   return { title, key: title.toLowerCase().replace(/\b(astm|ansi)\b/g, ' ').replace(/\s+/g, ' ').trim() };
 }
-/** The bend angle in a name: 45 for "ELBOW 45° S/80", "ELBOW 45 DEG" or "45 DEGREE ELBOW"; null when it has none. */
-export function angleOf(name: string): number | null {
-  const m = /(?:^|\s)(\d{2,3}(?:\.\d+)?)\s*(?:°|º|deg(?:ree)?s?\b)/i.exec(name);
-  return m ? Number(m[1]) : null;
+const MAT_ALIAS: Record<string, string> = { FCS: 'CS', FSS: 'SS', GMI: 'GI' }; // forged CS / SS, malleable GI
+const SHORT: Record<string, string> = { eql: 'equal', red: 'reducer', bush: 'bushing' }; // short spellings of product words in names
+
+/** The brand heading; blank and "NO BRAND" are none. */
+export const brandOf = (p: Pick<Product, 'brand'>) => { const b = p.brand?.trim().toUpperCase() || ''; return b === 'NO BRAND' ? '' : b; };
+
+/** The product (sub-category) without its material: "CAP", "BALL VALVE"; with no sub-category, the family name. */
+export function productOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size' | 'sub_type'>): string {
+  const mat = materialOf(p).toLowerCase();
+  const words = (p.sub_type?.trim() || familyOf(p).title).split(/\s+/);
+  return (words.filter((w) => w.toLowerCase() !== mat).join(' ') || words.join(' ')).toUpperCase();
 }
-/** Is one line the other plus more words ("CS CON RED S/80 BW" and "CS CON RED S/80 BW A234 WPB")? */
-const sameLine = (a: string, b: string) => a === b || a.startsWith(b + ' ') || b.startsWith(a + ' ');
+
+/** Schedule / type: the name without material, product, brand or size, e.g. "150 NPT", "S/40 BW A234 WPB". */
+export function typeOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size' | 'sub_type'>): string {
+  const drop = new Set([materialOf(p), ...productOf(p).split(/\s+/)].map((w) => w.toLowerCase()));
+  return lineOf(p).title.split(/\s+/).filter((w, i) => !drop.has(w.toLowerCase()) && !drop.has(SHORT[w.toLowerCase()]) && !(i === 0 && MAT_ALIAS[w.toUpperCase()])).join(' ');
+}
+
+/** A heading in the products list and what sits under it: brands under a product, types under a brand. */
+export interface Family { key: string; title: string; items: Product[]; subs?: Family[] }
+
+function groupBy(items: Product[], keyOf: (p: Product) => string, prefix: string): Family[] {
+  const map = new Map<string, Family>();
+  for (const p of items) {
+    const title = keyOf(p), key = `${prefix}|${title.toLowerCase()}`;
+    (map.get(key) ?? map.set(key, { key, title, items: [] }).get(key)!).items.push(p);
+  }
+  // blank (no brand, no type) last; the rest A–Z with numbers in order (150 before 3000)
+  return [...map.values()].sort((a, b) => +!a.title - +!b.title || a.title.localeCompare(b.title, undefined, { numeric: true }));
+}
 
 /**
- * Families in the order they first appear; variants inside sorted by size, then name.
- * Product cards (Make product card / Move to card) are sub-families: "CS CON RED S/40 BW" and "… S/80 BW"
- * sit under "CS CON RED". A family holding one card only is that card, under its own name.
+ * Products list tree for one material: product (sub-category) → brand → schedule / type → sizes smallest first.
+ * Products A–Z.
  */
-export function groupFamilies(products: Product[]): Family[] {
-  const map = new Map<string, Family & { by: Map<string, Family> }>();
-  const cardTop = new Map<string, { key: string; title: string }>(); // a card stays whole, under its first product's family
-  for (const p of products) {
-    let top = familyOf(p);
-    if (p.card_id) { const t = cardTop.get(p.card_id); if (t) top = t; else cardTop.set(p.card_id, top); }
-    let f = map.get(top.key);
-    if (!f) map.set(top.key, (f = { ...top, items: [], by: new Map() }));
-    f.items.push(p);
-    const subKey = p.card_id ? `card:${p.card_id}` : top.key;
-    let sub = f.by.get(subKey);
-    if (!sub) f.by.set(subKey, (sub = { key: subKey, title: p.card_id ? p.sub_type?.trim() || top.title : top.title, items: [] }));
-    sub.items.push(p);
-  }
+export function groupProductTree(products: Product[], material = ''): Family[] {
   const bySize = (a: Product, b: Product) => sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name);
-  return [...map.values()].map(({ by, ...f }) => {
-    f.items.sort(bySize);
-    // In a family with cards, a product on no card joins the card of its line, so the same item never sits both
-    // inside and outside a group; the rest of one line (two sizes or more) get a group of their own.
-    const loose = by.get(f.key), cards = [...by.values()].filter((x) => x !== loose);
-    if (loose && cards.length) {
-      const cardLines = cards.flatMap((c) => c.items.map((p) => ({ c, line: lineOf(p).key })));
-      const lines = new Map<string, Family>();
-      for (const p of loose.items) {
-        const l = lineOf(p);
-        const hit = cardLines.filter((x) => sameLine(x.line, l.key)).sort((a, b) => b.line.length - a.line.length)[0];
-        if (hit) { hit.c.items.push(p); continue; }
-        const g = lines.get(l.key) ?? lines.set(l.key, { key: `line:${f.key}|${l.key}`, title: l.title, items: [] }).get(l.key)!;
-        g.items.push(p);
-      }
-      by.delete(f.key);
-      const rest: Product[] = [];
-      for (const g of lines.values()) if (g.items.length > 1) by.set(g.key, g); else rest.push(...g.items);
-      if (rest.length) by.set(f.key, { key: f.key, title: f.title, items: rest });
-    }
-    // Elbows and bends: one heading per angle (45° before 90°) when the plain products span two angles or more
-    const plain = by.get(f.key), angles = new Map<number, Product[]>();
-    for (const p of plain?.items ?? []) { const a = angleOf(p.name); if (a != null) (angles.get(a) ?? angles.set(a, []).get(a)!).push(p); }
-    if (plain && angles.size > 1) {
-      by.delete(f.key);
-      for (const [a, items] of [...angles].sort((x, y) => x[0] - y[0])) by.set(`angle:${f.key}|${a}`, { key: `angle:${f.key}|${a}`, title: `${f.title} ${a}°`, items });
-      const rest = plain.items.filter((p) => angleOf(p.name) == null);
-      if (rest.length) by.set(f.key, { key: f.key, title: f.title, items: rest });
-    }
-    const subs = [...by.values()];
-    if (subs.length === 1) return { ...f, key: subs[0].key, title: subs[0].title };
-    subs.forEach((x) => { x.items.sort(bySize); if (x.key.startsWith('card:')) x.title = withBrand(x.title, x.items); });
-    // cards first, by name, then the angles smallest first; the products on no card last
-    const order = (x: Family) => (x.key === f.key ? 2 : x.key.startsWith('angle:') ? 1 : 0);
-    return { ...f, subs: subs.sort((a, b) => order(a) - order(b) || a.title.localeCompare(b.title, undefined, { numeric: true })) };
-  });
+  return groupBy(products, productOf, material).map((f) => ({
+    ...f,
+    items: [...f.items].sort(bySize),
+    subs: groupBy(f.items, brandOf, f.key).map((b) => ({ ...b, subs: groupBy(b.items, typeOf, b.key).map((t) => ({ ...t, items: t.items.sort(bySize) })) })),
+  }));
 }
 
 /** The same item, specs and size across brands, e.g. "BRASS BALL VALVE 1\"" holding the KITZ and Crane ones. */
