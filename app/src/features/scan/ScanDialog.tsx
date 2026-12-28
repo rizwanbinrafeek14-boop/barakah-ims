@@ -64,7 +64,7 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
       {hit && (
         <div className="mt-3 rounded-2xl border border-gold/40 bg-gold-soft/40 p-3 animate-fade-up">
           <div className="flex items-center gap-3">
-            <ProductThumb url={hit.photo_url} className="size-12" />
+            <ProductThumb url={hit.photo_url} p={hit} className="size-12" />
             <div className="min-w-0 flex-1"><p className="truncate font-semibold text-ink">{hit.name}</p><p className="font-mono text-xs text-muted">{hit.code || '—'}</p></div>
             <Button size="sm" variant="ghost" onClick={() => { const id = hit.id; onClose(); setHit(null); openDialog({ kind: 'product-detail', id }); }}><Eye />Details</Button>
           </div>

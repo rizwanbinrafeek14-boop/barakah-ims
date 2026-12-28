@@ -141,7 +141,7 @@ export function Dashboard() {
             {loading ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="p-4"><Skeleton /></div>) :
               stats.low.slice(0, 6).map((p) => (
                 <button key={p.id} onClick={() => open({ kind: 'product-detail', id: p.id })} className="flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-surface-2/60">
-                  <ProductThumb url={p.photo_url} className="size-8" />
+                  <ProductThumb url={p.photo_url} p={p} className="size-8" />
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm text-ink">{p.name}</span><span className="block font-mono text-[11px] text-muted">{p.code || '—'}</span></span>
                   <span className="flex gap-2">{COMPANIES.map((co) => <span key={co} title={COMPANY_NAMES[co]} className={`w-6 text-end font-mono text-xs tabular ${qtyOf(p, co) === 0 ? 'text-bad' : 'text-muted'}`}>{qtyOf(p, co)}</span>)}</span>
                 </button>

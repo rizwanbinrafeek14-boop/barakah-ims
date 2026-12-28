@@ -4,6 +4,7 @@ import { NotSetUpError } from '@/data/queries';
 import { Package } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui';
+import { ProductArt } from '@/components/ProductArt';
 import type { Product } from '@/domain/types';
 import { isCritical, isLowStock } from '@/domain/stock';
 import { normalizeQuotStatus } from '@/domain/status';
@@ -18,10 +19,11 @@ export function StockBadge({ p, threshold }: { p: Product; threshold: number }) 
   return <Badge tone="ok" dot>{t('status.ok')}</Badge>;
 }
 
-export function ProductThumb({ url, className }: { url: string | null | undefined; className?: string }) {
+/** The product's photo; until it has one, a drawing of its type (when `p` is given). */
+export function ProductThumb({ url, p, className }: { url: string | null | undefined; p?: Pick<Product, 'name' | 'sub_type' | 'material'>; className?: string }) {
   return (
     <span className={cn('grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2', className)}>
-      {url ? <img src={url} alt="" loading="lazy" className="size-full object-cover" /> : <Package className="size-4 text-muted" />}
+      {url ? <img src={url} alt="" loading="lazy" className="size-full object-cover" /> : p ? <ProductArt p={p} className="size-[88%]" /> : <Package className="size-4 text-muted" />}
     </span>
   );
 }

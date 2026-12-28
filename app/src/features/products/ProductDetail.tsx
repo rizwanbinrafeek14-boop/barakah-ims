@@ -72,7 +72,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
         <Button variant="primary" onClick={() => openDialog({ kind: 'product-form', id: p.id })}><Pencil />Edit</Button>
       </> : undefined}>
       <div className="grid gap-5 sm:grid-cols-[180px_1fr]">
-        <ProductThumb url={p.photo_url} className="aspect-square size-auto w-full rounded-2xl sm:w-[180px]" />
+        <ProductThumb url={p.photo_url} p={p} className="aspect-square size-auto w-full rounded-2xl sm:w-[180px]" />
         <div className="grid content-start gap-4">
           <div className="flex flex-wrap gap-1.5">
             <StockBadge p={p} threshold={threshold} />

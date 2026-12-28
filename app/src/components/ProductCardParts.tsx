@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Package } from 'lucide-react';
 import { Dialog } from '@/components/ui';
+import { ProductArt } from '@/components/ProductArt';
 import { useReserved } from '@/data/queries';
 import { COMPANY_COLORS, COMPANY_NAMES } from '@/domain/companies';
 import type { Slide } from '@/domain/shop';
@@ -10,10 +11,10 @@ import { formatNum } from '@/domain/money';
 import { cn } from '@/lib/utils';
 
 /** A card's pictures: swipe on a phone, arrows or dots on a computer. */
-export function CardSlides({ slides, onOpen, className }: { slides: Slide[]; onOpen?(): void; className?: string }) {
+export function CardSlides({ slides, p, onOpen, className }: { slides: Slide[]; p?: Pick<Product, 'name' | 'sub_type' | 'material'>; onOpen?(): void; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0);
-  if (!slides.length) return <div onClick={onOpen} className={cn('grid place-items-center bg-surface-2', className)}><Package className="size-7 text-muted/50" /></div>;
+  if (!slides.length) return <div onClick={onOpen} className={cn('grid place-items-center bg-surface-2', className)}>{p ? <ProductArt p={p} className="size-[80%]" /> : <Package className="size-7 text-muted/50" />}</div>;
   const go = (i: number) => {
     const el = ref.current; if (!el) return;
     const rtl = getComputedStyle(el).direction === 'rtl' ? -1 : 1;

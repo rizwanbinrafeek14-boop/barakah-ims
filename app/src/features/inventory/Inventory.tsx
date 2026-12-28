@@ -6,6 +6,7 @@ import { QrCode, BookOpen, Tags, CheckSquare, ChevronRight, Copy, Download, Imag
 import { Button, Card, Checkbox, Dialog, EmptyState, FilterPanel, HeaderActions, PageHeader, Segmented, Select, Skeleton } from '@/components/ui';
 import { useTranslation } from 'react-i18next';
 import { ProductThumb, QtyCell, StockBadge } from '@/components/shared';
+import { ProductArt } from '@/components/ProductArt';
 import { FindBar } from '@/components/FindBar';
 import { EMPTY_FIND, findFromParams, findToParams, isFinding, matchesFind, sizeOf } from '@/domain/find';
 import { useInvalidate, useProducts, useReserved, useSettings, qk } from '@/data/queries';
@@ -201,7 +202,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         <div className="flex items-center gap-2">
           {selecting && <input type="checkbox" checked={allSel} ref={(el) => { if (el) el.indeterminate = someSel && !allSel; }} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
           <ChevronRight className={cn('size-4 shrink-0 text-muted transition-transform rtl:rotate-180', isOpen && 'rotate-90 rtl:rotate-90')} />
-          <ProductThumb url={f.items.find((p) => p.photo_url)?.photo_url} />
+          <ProductThumb url={f.items.find((p) => p.photo_url)?.photo_url} p={f.items[0]} />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-ink">{f.title}</p>
@@ -247,7 +248,7 @@ function ProductList({ items, threshold, selecting, sel, toggle, setSel, grouped
         <div className="flex items-center gap-2">
           {selecting && <input type="checkbox" checked={checked} readOnly className="me-1 size-4 accent-[var(--gold)]" />}
           {grouped && <span className="size-4 shrink-0" />}
-          <ProductThumb url={p.photo_url} />
+          <ProductThumb url={p.photo_url} p={p} />
         </div>
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink">{p.name}</p>
@@ -297,7 +298,7 @@ function ProductGrid({ items, threshold, selecting, sel, toggle }: { items: Prod
           <Card key={p.id} onClick={() => (selecting ? toggle(p.id) : open({ kind: 'product-detail', id: p.id }))}
             className={cn('cursor-pointer overflow-hidden transition hover:-translate-y-0.5', sel.has(p.id) && 'ring-2 ring-gold')}>
             <div className="relative aspect-[4/3] bg-surface-2">
-              {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" className="size-full object-cover" /> : <div className="grid size-full place-items-center text-muted"><PackageSearch className="size-8" /></div>}
+              {p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" className="size-full object-cover" /> : <div className="grid size-full place-items-center"><ProductArt p={p} className="size-3/4" /></div>}
               <div className="absolute start-2 top-2"><StockBadge p={p} threshold={threshold} /></div>
               {selecting && <div className="absolute end-2 top-2"><Checkbox checked={sel.has(p.id)} onChange={() => toggle(p.id)} /></div>}
             </div>

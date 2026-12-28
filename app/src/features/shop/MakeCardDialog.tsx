@@ -49,7 +49,7 @@ export function MakeCardDialog({ onClose, onMade }: { onClose(): void; onMade(ke
           <ul className="divide-y divide-line rounded-xl border border-line" aria-label="Products on the new card">
             {picks.map((p) => (
               <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-                <ProductThumb url={p.photo_url} />
+                <ProductThumb url={p.photo_url} p={p} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-ink">{p.name}</span>
                   <span className="block truncate text-xs text-muted"><span className="font-mono">{p.code || '—'}</span>{p.sub_type && <> · was {p.sub_type}</>}</span>
