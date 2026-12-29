@@ -8,7 +8,7 @@ const BASE = process.env.BASE || 'http://localhost:4173';
 const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 let failures = 0;
 async function flow(name, fn, opts = {}) {
-  const ctx = await browser.newContext({ permissions: ['microphone'], viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
+  const ctx = await browser.newContext({ permissions: ['microphone'], ...(opts.touch && { isMobile: true, hasTouch: true }), viewport: opts.phone ? { width: 390, height: 844 } : { width: 1366, height: 860 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -1028,6 +1028,20 @@ await flow('phone: Quotations tab in the bottom bar', async ({ page }) => {
   await page.getByRole('link', { name: 'Quotations', exact: true }).last().click();
   await page.getByRole('heading', { name: 'Quotations' }).waitFor();
 }, { phone: true });
+
+await flow('phone: tapping a box never zooms the page in, and no page is wider than the screen', async ({ page }) => {
+  const small = () => page.locator('input:not([type=file]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select').evaluateAll((els) => els.filter((e) => e.checkVisibility() && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.outerHTML.slice(0, 120)));
+  for (const path of ['/', '/products', '/products/new', '/catalogue', '/shop', '/cart', '/quotations', '/invoices', '/customers', '/purchase-orders', '/suppliers', '/enquiries', '/movements', '/low-stock', '/stock-count', '/weight-calculator', '/pdf-tools', '/documents', '/reports', '/insights', '/activity', '/product-editor', '/chat', '/calls', '/settings', '/users', '/more']) {
+    await page.goto(BASE + path); await page.locator('main').waitFor(); await page.waitForTimeout(600);
+    assert.deepEqual(await small(), [], path);
+    const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    assert.ok(wide[0] <= 390 && wide[1] <= 390, `${path} is ${wide} wide`);
+  }
+  await page.goto(BASE + '/quotations?new=1');
+  await page.getByRole('dialog').waitFor();
+  assert.deepEqual(await small(), []);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote.png` });
+}, { phone: true, touch: true });
 
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
   await page.goto(BASE + '/customers');
