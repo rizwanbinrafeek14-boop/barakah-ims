@@ -952,6 +952,19 @@ await flow('team chat: voice call shows calling screen and can be cancelled', as
   assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed call')));
 });
 
+await flow('weight calculator: pipe by size and schedule, then a beam', async ({ page }) => {
+  await page.goto(BASE + '/weight-calculator');
+  await page.getByLabel('Pipe size').selectOption('6"');
+  await page.getByLabel('Schedule').selectOption('40');
+  await page.getByLabel('Pieces').fill('10');
+  await page.getByText('1,695.82').waitFor();
+  await page.getByLabel('Wall thickness (mm)').fill('90');
+  await page.getByText('These dimensions are not possible').waitFor();
+  await page.getByRole('button', { name: 'Beams - IPE' }).click();
+  await page.getByLabel(/^Size/).selectOption('200');
+  await page.getByText('1,344 kg').waitFor();
+});
+
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
   await page.goto(BASE + '/products');
   await page.getByRole('button', { name: 'Add product' }).first().click();

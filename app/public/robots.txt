@@ -25,6 +25,7 @@ Disallow: /more
 Disallow: /movements
 Disallow: /photos
 Disallow: /pdf-tools
+Disallow: /weight-calculator
 Disallow: /calls
 Disallow: /products
 Disallow: /product-editor
