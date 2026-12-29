@@ -36,6 +36,7 @@ import sql018 from '../../../supabase/migrations/018_stock_take_reset.sql?raw';
 import sql019 from '../../../supabase/migrations/019_push_keys_fix.sql?raw';
 import sql020 from '../../../supabase/migrations/020_activity_log_invoices.sql?raw';
 import sql021 from '../../../supabase/migrations/021_company_access.sql?raw';
+import sql022 from '../../../supabase/migrations/022_signup_invoice_rules.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -404,6 +405,9 @@ const MIGRATIONS = [
     check: async () => (await sb.rpc('issue_invoice', { p_invoice: {}, p_deduct: 'x' })).error?.code !== 'PGRST202' },
   { id: '021', title: 'Company access in the database', why: 'A user limited to one company (Users → Company access) is held to it outside the app too: they can’t see the other companies’ quotations, invoices, orders, enquiries or stock history, or change their stock. Admins and “All companies” users are not affected. Run 005, 006, 007, 013 and 014 first.', sql: sql021,
     check: async () => (await sb.rpc('bims_can_company', { p_company: 'bv' })).error?.code !== 'PGRST202' },
+  { id: '022', title: 'Sign-up lock & invoice fixes', why: 'Someone who signs themselves up starts Disabled and sees nothing until an admin enables them in Users. A quotation can have only one invoice that isn’t void. Voiding an invoice (admins only) puts its stock back. Enquiry chat threads follow the enquiry’s company. Run 005, 006, 008, 013, 020 and 021 first.', sql: sql022,
+    // a made-up invoice id is refused (not an admin / not found) without changing anything
+    check: async () => (await sb.rpc('void_invoice', { p_id: '00000000-0000-0000-0000-000000000000' })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
 ];
 

@@ -171,6 +171,16 @@ export async function installMock(page, db, opts = {}) {
         const qt = (db.quotations || []).find((x) => x.id === inv.quotation_id); if (qt) qt.status = 'accepted';
         return route.fulfill({ json: inv });
       }
+      if (fn.startsWith('void_invoice')) { // migration 022: admins only; puts back the stock the invoice took
+        if (db.profiles?.[0]?.role !== 'admin') throw new Error('Only an admin can void an invoice');
+        const inv = (db.invoices || []).find((x) => x.id === b.p_id); if (!inv) throw new Error('Invoice not found');
+        if (inv.status === 'void') throw new Error(`Invoice ${inv.inv_no} is already void`);
+        inv.status = 'void'; writes.push({ method: 'PATCH', table: 'invoices', body: { status: 'void' }, query: `?id=eq.${inv.id}` });
+        let back = 0;
+        if (inv.stock_deducted) for (const m of (db.stock_movements || []).filter((x) => x.reference === inv.inv_no && x.type === 'out')) {
+          b.p_product = m.product_id; b.p_reference = inv.inv_no; adjust(m.company, -m.qty_change, null, 'in', `Invoice ${inv.inv_no} voided`); back -= m.qty_change; }
+        return route.fulfill({ json: back });
+      }
       if (fn.startsWith('transfer_stock')) { adjust(b.p_from, -b.p_qty, null, 'transfer', b.p_notes); adjust(b.p_to, b.p_qty, null, 'transfer', b.p_notes); return route.fulfill({ json: null }); }
     } catch (e) { return route.fulfill({ status: 400, json: { code: 'P0001', message: e.message } }); }
     if (fn.startsWith('product_sheet')) { // same whitelist as migration 015

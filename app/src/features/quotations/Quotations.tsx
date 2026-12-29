@@ -5,7 +5,7 @@ import * as DM from '@radix-ui/react-dropdown-menu';
 import { ReceiptText, Check, FileText, MessageCircle, MoreHorizontal, Pencil, Plus, ScanText, Printer, Send, Trash2, Truck, X, Ban } from 'lucide-react';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, FilterPanel, PageHeader, SearchInput, Select, Skeleton, Table, Td } from '@/components/ui';
 import { CompanyTag, QuotStatusBadge } from '@/components/shared';
-import { useCustomers, useInvalidate, useProducts, useQuotations, useReserved, useSettings, qk } from '@/data/queries';
+import { useCustomers, useInvalidate, useInvoices, useProducts, useQuotations, useReserved, useSettings, qk } from '@/data/queries';
 import { shortages } from '@/domain/stock';
 import { must, sb } from '@/lib/supabase';
 import { usePerms, logActivity } from '@/lib/auth';
@@ -22,6 +22,8 @@ export default function Quotations() {
   const { data: quotations = [], isLoading } = useQuotations();
   const { data: products = [] } = useProducts({ withArchived: true });
   const reserved = useReserved();
+  const { data: invoices = [] } = useInvoices();
+  const invoiced = useMemo(() => new Set(invoices.filter((i) => i.status !== 'void').map((i) => i.quotation_id)), [invoices]);
   const { data: settings } = useSettings();
   const customers = useCustomers();
   const perms = usePerms();
@@ -86,7 +88,7 @@ export default function Quotations() {
       { label: 'Print quotation', icon: Printer, on: () => nav(`/quotations/${x.id}/print`), show: true },
       { label: 'Delivery note', icon: Truck, on: () => nav(`/quotations/${x.id}/delivery-note`), show: true },
       { label: 'Share on WhatsApp', icon: MessageCircle, on: () => share(x), show: true },
-      { label: 'Issue tax invoice', icon: ReceiptText, on: () => setInvoicing(x), show: perms.canEdit && (s === 'accepted' || s === 'sent') },
+      { label: 'Issue tax invoice', icon: ReceiptText, on: () => setInvoicing(x), show: perms.canEdit && (s === 'accepted' || s === 'sent') && !invoiced.has(x.id) },
       { label: 'Edit', icon: Pencil, on: () => setEditing(x), show: perms.canEdit && (s === 'draft' || s === 'sent' || perms.isAdmin) },
       { label: 'Mark sent', icon: Send, on: () => setStatus(x, 'sent'), show: perms.canEdit && s === 'draft' },
       { label: 'Mark accepted', icon: Check, on: () => setStatus(x, 'accepted'), show: perms.canEdit && (s === 'sent' || s === 'draft') },

@@ -116,6 +116,7 @@ DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000
   r text; n int; room uuid; general uuid;
 BEGIN
   INSERT INTO auth.users (id, email) VALUES (other::uuid, 'other@x.com');
+  UPDATE profiles SET status = 'active' WHERE id = other::uuid; -- 022: a sign-up waits for an admin to enable it
   SELECT count(*) INTO n FROM chat_rooms WHERE kind = 'channel'; ASSERT n = 4, 'starter channels';
   -- viewer opens a DM with the manager and writes
   PERFORM set_config('request.jwt.claim.sub', viewer, true); SET LOCAL ROLE authenticated; room := public.chat_open_dm(mgr::uuid); RESET ROLE;
@@ -419,6 +420,53 @@ BEGIN
   DELETE FROM quotation_lines WHERE quotation_id IN (SELECT id FROM quotations WHERE quot_no LIKE 'QT-%-021' OR quot_no = 'QT-IS-X');
   DELETE FROM quotations WHERE quot_no LIKE 'QT-%-021' OR quot_no = 'QT-IS-X';
   RAISE NOTICE 'company access checks passed';
+END $$;
+
+-- 022: self sign-ups see nothing until enabled; one live invoice per quotation; voiding returns stock; enquiry threads follow the company
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b';
+  lim text := '00000000-0000-0000-0000-00000000000e'; newu text := '00000000-0000-0000-0000-0000000000dd';
+  pid uuid; qid uuid := '22000000-0000-0000-0000-000000000001'; inv uuid; enq uuid; room uuid; r text; n int; v text; ok boolean;
+BEGIN
+  SELECT status INTO v FROM profiles WHERE id = newu::uuid; ASSERT v = 'inactive', 'self sign-up starts disabled, got ' || v;
+  PERFORM set_config('request.jwt.claim.sub', newu, true); SET LOCAL ROLE authenticated;
+  SELECT (SELECT count(*) FROM products) + (SELECT count(*) FROM quotations) + (SELECT count(*) FROM invoices) + (SELECT count(*) FROM settings) INTO n;
+  RESET ROLE; ASSERT n = 0, 'disabled account reads nothing, saw ' || n;
+  PERFORM set_config('request.jwt.claim.sub', newu, true); SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM profiles; RESET ROLE; ASSERT n = 1, 'disabled account sees only its own profile, saw ' || n;
+  r := pg_temp.as_user(newu, $q$UPDATE profiles SET status = 'active' WHERE id = '00000000-0000-0000-0000-0000000000dd'$q$); ASSERT r LIKE 'denied%', 'cannot enable itself: ' || r;
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM products; RESET ROLE; ASSERT n > 0, 'enabled accounts still read products';
+
+  UPDATE products SET qty_bv = 10 WHERE code = 'CSGV-001' RETURNING id INTO pid;
+  INSERT INTO quotations (id, quot_no, company, client, status) VALUES (qid, 'QT-BV-022', 'bv', 'Twice', 'accepted');
+  INSERT INTO quotation_lines (quotation_id, product_id, qty) VALUES (qid, pid, 2);
+  r := pg_temp.as_user(mgr, format($q$SELECT public.issue_invoice('{"quotation_id":"%s","company":"bv","client":"Twice","lines":[{"product_id":"%s","qty":2}]}', 'bv')$q$, qid, pid));
+  ASSERT r = 'ok', 'first invoice: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.issue_invoice('{"quotation_id":"%s","company":"bv","client":"Twice","lines":[{"product_id":"%s","qty":2}]}', 'bv')$q$, qid, pid));
+  ASSERT r LIKE 'denied%already has invoice%', 'second invoice refused: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 8, 'stock taken once, left ' || n;
+
+  SELECT id INTO inv FROM invoices WHERE quotation_id = qid;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.void_invoice('%s')$q$, inv)); ASSERT r LIKE 'denied%Only an admin%', 'manager cannot void: ' || r;
+  r := pg_temp.as_user(mgr, format($q$UPDATE invoices SET status = 'void' WHERE id = '%s'$q$, inv)); ASSERT r LIKE 'denied%Only an admin%', 'nor by an update: ' || r;
+  r := pg_temp.as_user(mgr, format($q$UPDATE invoices SET status = 'paid' WHERE id = '%s'$q$, inv)); ASSERT r = 'ok', 'manager still marks paid: ' || r;
+  r := pg_temp.as_user(admin, format($q$SELECT public.void_invoice('%s')$q$, inv)); ASSERT r = 'ok', 'admin voids: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 10, 'void put the stock back, now ' || n;
+  r := pg_temp.as_user(admin, format($q$SELECT public.void_invoice('%s')$q$, inv)); ASSERT r LIKE 'denied%already void%', 'void twice refused: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 10, 'second void returned nothing, now ' || n;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.issue_invoice('{"quotation_id":"%s","company":"bv","client":"Twice","lines":[{"product_id":"%s","qty":2}]}', NULL)$q$, qid, pid));
+  ASSERT r = 'ok', 'after a void the quotation can be invoiced again: ' || r;
+
+  INSERT INTO enquiries (enq_no, company, client, lines) VALUES ('ENQ-BV-022', 'bv', 'Thread', '[]') RETURNING id INTO enq;
+  PERFORM set_config('request.jwt.claim.sub', mgr, true); SET LOCAL ROLE authenticated;
+  room := public.chat_thread('enquiry', enq::text, 'ENQ-BV-022'); ok := public.chat_can_see(room); RESET ROLE;
+  ASSERT ok, 'all-companies manager sees the thread';
+  PERFORM set_config('request.jwt.claim.sub', lim, true); SET LOCAL ROLE authenticated;
+  ok := public.chat_can_see(room); SELECT count(*) INTO n FROM chat_rooms WHERE id = room; RESET ROLE;
+  ASSERT NOT ok AND n = 0, 'Iron Spring manager cannot see a BV enquiry thread';
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  RAISE NOTICE '022 checks passed';
 END $$;
 
 DO $$
