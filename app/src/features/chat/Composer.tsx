@@ -60,7 +60,7 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
 
   useEffect(() => { setText(''); setFiles([]); setRecord(null); setPicked(new Map()); }, [room]);
   useEffect(() => { if (editing) { setText(editing.body || ''); ta.current?.focus(); } }, [editing]);
-  useEffect(() => { if (dropped.length) addFiles(dropped); }, [dropped]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (dropped.length) addFiles(dropped); }, [dropped]);
   useEffect(() => { if (!rec) return; const t = setInterval(() => setSecs(Math.round((Date.now() - rec.start) / 1000)), 500); return () => clearInterval(t); }, [rec]);
   useEffect(() => { const el = ta.current; if (el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 140) + 'px'; } }, [text]);
 

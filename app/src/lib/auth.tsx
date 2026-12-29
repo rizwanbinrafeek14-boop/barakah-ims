@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const p = await fetchProfile(s);
       if (p.status === 'inactive') {
         await sb.auth.signOut();
-        setError('Your account is disabled. Contact an admin.');
+        setError('Your account is not enabled. Ask an admin to enable it in Users.');
         setProfile(null); setSession(null);
       } else {
         userIdRef.current = s.user.id;

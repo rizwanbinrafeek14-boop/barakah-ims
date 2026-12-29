@@ -26,10 +26,10 @@ export function parseLine(raw: string): EnquiryItem | null {
     s = (s.slice(0, m.index) + ' ' + s.slice((m.index ?? 0) + m[0].length)).replace(/\s+/g, ' ').replace(/[-–:,x×\s]+$/i, '').trim();
     return qty > 0;
   };
-  tryRe(new RegExp(`(?:qty|quantity)\\s*[:=\\-]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(${UNIT_WORDS})?\\b`, 'i'), 1, 2)
+  void (tryRe(new RegExp(`(?:qty|quantity)\\s*[:=\\-]?\\s*(\\d+(?:[.,]\\d+)?)\\s*(${UNIT_WORDS})?\\b`, 'i'), 1, 2)
     || tryRe(new RegExp(`(?<![\\d/."'x×-])(\\d{1,6}(?:\\.\\d+)?)\\s*(${UNIT_WORDS})\\b(?!\\s*\\.?\\d)`, 'i'), 1, 2)
     || tryRe(/(?:[-–:]|\s[x×]\s?)\s*(\d{1,5})\s*$/i, 1)
-    || tryRe(/\s(\d{1,5})\s*$/, 1);
+    || tryRe(/\s(\d{1,5})\s*$/, 1));
   if (!qty) qty = 1;
   if (s.length < 3) return null;
   return { desc: s, qty, unit };

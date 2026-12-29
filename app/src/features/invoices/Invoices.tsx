@@ -43,6 +43,17 @@ export default function Invoices() {
     try { must(await sb.from('invoices').update({ status }).eq('id', i.id)); logActivity('invoice_' + status, `Invoice ${i.inv_no} marked ${status}`, { company: i.company, ref_id: i.inv_no }); await invalidate(qk.invoices); toast.success(`${i.inv_no} marked ${status}`); }
     catch (e) { toast.error('Failed', { description: errMsg(e) }); }
   };
+  // Voids and puts back the stock the invoice took (database update 022); before 022, only marks it void.
+  const voidInvoice = async (i: Invoice) => {
+    const res = await sb.rpc('void_invoice', { p_id: i.id });
+    if (res.error?.code === 'PGRST202') return setStatus(i, 'void');
+    try {
+      const back = must(res) as number;
+      logActivity('invoice_void', `Invoice ${i.inv_no} voided${back ? `, ${back} pcs back in stock` : ''}`, { company: i.company, ref_id: i.inv_no });
+      await invalidate(qk.invoices, qk.products, qk.movements);
+      toast.success(`${i.inv_no} voided`, back ? { description: `${back} pcs returned to stock` } : undefined);
+    } catch (e) { toast.error('Could not void', { description: errMsg(e) }); }
+  };
 
   return (
     <div>
@@ -89,8 +100,8 @@ export default function Invoices() {
         </>
       )}
       <PaymentDialog inv={paying} onClose={() => setPaying(null)} />
-      <ConfirmDialog open={!!voiding} onOpenChange={(v) => !v && setVoiding(null)} onConfirm={() => { if (voiding) void setStatus(voiding, 'void'); setVoiding(null); }} confirmLabel="Void invoice" title={`Void ${voiding?.inv_no}?`}
-        message={<>The invoice stays on record marked VOID (invoices are never deleted).{voiding?.stock_deducted && ' Stock that was deducted is not returned automatically — use Record movement → Stock in if goods came back.'}</>} />
+      <ConfirmDialog open={!!voiding} onOpenChange={(v) => !v && setVoiding(null)} onConfirm={() => { if (voiding) void voidInvoice(voiding); setVoiding(null); }} confirmLabel="Void invoice" title={`Void ${voiding?.inv_no}?`}
+        message={<>The invoice stays on record marked VOID (invoices are never deleted).{voiding?.stock_deducted && ' The stock it took out goes back to the company it came from.'}</>} />
     </div>
   );
 }

@@ -61,9 +61,9 @@ export async function extractVisual(files: File[], onStatus: (s: string) => void
   onStatus('Reading with AI…');
   try { return await viaAI(files); } catch (e) {
     const status = (e as { status?: number }).status; const why = errMsg(e);
-    if (status === 403) throw new Error('Only managers and admins can read enquiries.');
+    if (status === 403) throw new Error('Only managers and admins can read enquiries.', { cause: e });
     const images = files.filter(isImage);
-    if (!images.length) throw new Error(`PDF reading needs the AI reader (${status === 404 || status === 501 || !status ? 'not set up yet — see DEPLOY.md' : why}). Take a screenshot of the PDF instead, or type the items.`);
+    if (!images.length) throw new Error(`PDF reading needs the AI reader (${status === 404 || status === 501 || !status ? 'not set up yet — see DEPLOY.md' : why}). Take a screenshot of the PDF instead, or type the items.`, { cause: e });
     const notConfigured = status === 404 || status === 501 || !status;
     const items = await viaOcr(images, onStatus);
     return { items, source: 'ocr', notice: `${notConfigured ? 'The AI reader is not set up yet' : `AI reading failed (${why})`}, so the basic text reader was used. Check every line carefully.` };

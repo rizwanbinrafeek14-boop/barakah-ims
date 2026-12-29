@@ -21,6 +21,11 @@ export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(
   const [saving, setSaving] = useState(false);
   useEffect(() => { if (open) { setQty(Object.fromEntries(lines.map((l) => [l.id!, String(Math.max(0, (l.qty_ordered || 0) - (l.qty_received || 0)))]))); setHeat({}); setMtc({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const markReceived = async () => {
+    const all = lines.every((l) => (l.qty_received || 0) >= (l.qty_ordered || 0));
+    must(await sb.from('purchase_orders').update({ status: all ? 'received' : 'partial', updated_at: new Date().toISOString() }).eq('id', po.id));
+    return all;
+  };
   const save = async () => {
     const todo = lines.map((l) => ({ l, n: parseInt(qty[l.id!] || '0') || 0 })).filter((x) => x.n > 0);
     if (!todo.length) { toast.error('Enter at least one received quantity'); return; }
@@ -32,12 +37,12 @@ export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(
         must(await sb.from('purchase_order_lines').update({ qty_received: (l.qty_received || 0) + n }).eq('id', l.id!));
         l.qty_received = (l.qty_received || 0) + n; done++;
       }
-      const all = lines.every((l) => (l.qty_received || 0) >= (l.qty_ordered || 0));
-      must(await sb.from('purchase_orders').update({ status: all ? 'received' : 'partial', updated_at: new Date().toISOString() }).eq('id', po.id));
+      const all = await markReceived();
       logActivity('po_receive', `Received ${done} line(s) for PO ${po.po_no}`, { company: po.company, ref_id: po.po_no });
       toast.success(all ? `${po.po_no} fully received` : `${po.po_no} partly received`, { description: `Stock added to ${COMPANY_NAMES[po.company]}` });
       onClose();
     } catch (e) {
+      if (done) await markReceived().catch(() => undefined); // lines already received must not leave the PO "pending"
       toast.error(done ? `Stopped after ${done} line(s)` : 'Receipt failed', { description: errMsg(e) });
     } finally {
       await invalidate(qk.pos, qk.products, qk.movements, qk.supplierProducts, qk.documents, ['heat_numbers']);

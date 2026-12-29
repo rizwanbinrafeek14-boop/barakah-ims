@@ -127,7 +127,7 @@ function NewEnquiry({ onClose, onCreated }: { onClose(): void; onCreated(id: str
       const no = await nextDocNo('ENQ', h.company);
       const row = must(await sb.from('enquiries').insert({
         enq_no: no, company: h.company, customer_id: h.customer_id || null, client: h.client.trim(), contact: h.contact || null, client_ref: h.client_ref || null,
-        received_date: h.received_date || null, due_date: h.due_date || null, notes: h.notes || null, status: 'new', lines: valid.map(({ unsure: _u, ...l }) => ({ ...l, desc: l.desc.trim() })), created_by: profile?.id ?? null,
+        received_date: h.received_date || null, due_date: h.due_date || null, notes: h.notes || null, status: 'new', lines: valid.map((l) => ({ ...l, unsure: undefined, desc: l.desc.trim() })), created_by: profile?.id ?? null,
       }).select().single()) as Enquiry;
       logActivity('enquiry_create', `Created enquiry ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.enquiries); toast.success(`Enquiry ${no} created`); onCreated(row.id);
