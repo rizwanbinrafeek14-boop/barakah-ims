@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, LayoutGrid, ArrowLeftRight, Repeat, TriangleAlert, Activity, FileText, Users, ShoppingCart,
-  Truck, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, Store, ClipboardList, PencilRuler, type LucideIcon,
+  Truck, Calculator, FolderOpen, BarChart3, Sparkles, History, UserCog, Settings, Image, ScanLine, ReceiptText, Inbox, MessageSquare, FileStack, PhoneCall, Store, ClipboardList, PencilRuler, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/domain/types';
 
@@ -25,6 +25,7 @@ export const NAV: NavGroup[] = [
     { key: 'documents', to: '/documents', icon: FolderOpen },
     { key: 'photos', to: '/photos', icon: Image },
     { key: 'pdfTools', to: '/pdf-tools', icon: FileStack },
+    { key: 'weight', to: '/weight-calculator', icon: Calculator },
   ] },
   { key: 'sales', items: [
     { key: 'enquiries', to: '/enquiries', icon: Inbox, role: 'manager' },
