@@ -16,7 +16,7 @@ export default defineConfig({
         name: 'Barakah Group IMS',
         short_name: 'Barakah IMS',
         description: 'Inventory management for Barakah Valves, Iron Spring and Stable Way',
-        theme_color: '#0f1f3d',
+        theme_color: '#111111',
         background_color: '#f8fafc',
         display: 'standalone',
         start_url: '/',

@@ -6,7 +6,7 @@ export function useTheme() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     safeLocal('bims_theme', dark ? 'dark' : 'light');
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0a1325' : '#0f1f3d');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0a0a0a' : '#111111');
   }, [dark]);
   return { dark, toggle: () => setDark((d) => !d) };
 }

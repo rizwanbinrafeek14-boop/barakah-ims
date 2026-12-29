@@ -984,6 +984,12 @@ await flow('side menu scrolls to the open page', async ({ page }) => {
   assert.ok(l.y >= n.y && l.y + l.height <= n.y + n.height + 1, 'Settings is visible in the menu');
 });
 
+await flow('phone: Quotations tab in the bottom bar', async ({ page }) => {
+  await page.goto(BASE + '/');
+  await page.getByRole('link', { name: 'Quotations', exact: true }).last().click();
+  await page.getByRole('heading', { name: 'Quotations' }).waitFor();
+}, { phone: true });
+
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
   await page.goto(BASE + '/products');
   await page.getByRole('button', { name: 'Add product' }).first().click();

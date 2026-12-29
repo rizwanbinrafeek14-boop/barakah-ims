@@ -43,9 +43,8 @@ function Home() {
   const Tile = ({ t }: { t: (typeof tiles)[number] }) => (
     <Link to={`/catalogue/${encodeURIComponent(t.key)}`}>
       <Card className="group relative h-full overflow-hidden p-4 transition hover:-translate-y-0.5 hover:border-line-strong">
-        <span className="absolute inset-x-0 top-0 h-1" style={{ background: t.color }} />
         <div className="flex items-start justify-between">
-          <span className="grid size-11 place-items-center rounded-xl text-[13px] font-semibold text-white" style={{ background: t.color }}>{t.key.length <= 4 ? t.key : t.key.slice(0, 2).toUpperCase()}</span>
+          <span className="grid size-11 place-items-center rounded-xl bg-navy text-[13px] font-semibold text-white dark:bg-surface-3">{t.key.length <= 4 ? t.key : t.key.slice(0, 2).toUpperCase()}</span>
           <ChevronRight className="size-4 text-muted transition group-hover:translate-x-0.5 rtl:rotate-180" />
         </div>
         <p className="mt-3 truncate text-[14.5px] font-semibold text-ink">{t.label}</p>
@@ -89,7 +88,7 @@ function MaterialView({ mat }: { mat: string }) {
           {isLoading ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-2xl" />) : rows.map((r) => (
             <Link key={r.cat} to={`/catalogue/${encodeURIComponent(mat)}/${encodeURIComponent(r.cat)}`}>
               <Card className={cn('flex items-center gap-4 p-4 transition hover:-translate-y-0.5', r.count === 0 && 'opacity-60')}>
-                <span className="grid size-11 place-items-center rounded-xl bg-surface-2" style={{ color: m.color }}><Layers className="size-5" /></span>
+                <span className="grid size-11 place-items-center rounded-xl bg-surface-2 text-ink"><Layers className="size-5" /></span>
                 <div className="min-w-0 flex-1"><p className="truncate font-semibold text-ink">{r.cat}</p><p className="text-xs text-muted">{r.count} products · {r.units.toLocaleString()} units</p></div>
                 {r.low > 0 && <Badge tone="bad">{r.low} low</Badge>}
                 <ChevronRight className="size-4 text-muted rtl:rotate-180" />

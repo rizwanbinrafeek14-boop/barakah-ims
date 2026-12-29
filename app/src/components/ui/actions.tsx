@@ -38,7 +38,7 @@ export function HeaderActions({ items, primary }: { items: ActionItem[]; primary
 export function FilterPanel({ search, children, active, trailing }: { search: ReactNode; children?: ReactNode; active: number; trailing?: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={cn('liquid-frost mb-4', search ? 'p-3' : 'p-2')}>
+    <div className={cn('isolate rounded-2xl border border-line bg-surface shadow-card mb-4', search ? 'p-3' : 'p-2')}>
       {/* No search: one compact row (filter toggle + trailing), filters wrap below when opened. */}
       <div className={cn('flex gap-2 lg:flex-row lg:flex-wrap lg:items-center', search ? 'flex-col' : 'flex-wrap items-center')}>
         <div className={cn('flex gap-2', search && 'lg:min-w-[260px] lg:flex-1')}>

@@ -6,8 +6,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ── Design tokens ─────────────────────────────────────────────
-   Light: white/slate surfaces, navy ink, gold primary.
-   Dark: deep navy surfaces, same gold.                         */
+   Light: white/slate surfaces, black ink, gold primary.
+   Dark: near-black surfaces, same gold.                         */
 :root {
   --bg: #f4f6fa;
   --surface: #ffffff;
@@ -15,9 +15,9 @@
   --surface-3: #e8edf5;
   --border: #e6eaf1;
   --border-strong: #cfd7e3;
-  --ink: #0f1f3d;
-  --ink-2: #3b4a66;
-  --muted: #6b7a93;
+  --ink: #141414;
+  --ink-2: #404040;
+  --muted: #6b7280;
   --gold: #d97706;
   --gold-2: #f59e0b;
   --gold-soft: #fef3c7;
@@ -27,21 +27,21 @@
   --blue: #2563eb;  --blue-soft: #dbeafe;
   --amber: #b45309; --amber-soft: #fef3c7;
   --violet: #7c3aed; --violet-soft: #ede9fe;
-  --shadow-sm: 0 1px 1px rgba(15, 31, 61, .03), 0 1px 2px rgba(15, 31, 61, .04);
-  --shadow: 0 1px 1px rgba(15, 31, 61, .03), 0 2px 4px rgba(15, 31, 61, .03), 0 12px 28px -12px rgba(15, 31, 61, .10);
-  --shadow-lg: 0 2px 4px rgba(15, 31, 61, .05), 0 24px 64px -16px rgba(15, 31, 61, .32);
+  --shadow-sm: 0 1px 1px rgba(0, 0, 0, .03), 0 1px 2px rgba(0, 0, 0, .04);
+  --shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 2px 4px rgba(0, 0, 0, .03), 0 12px 28px -12px rgba(0, 0, 0, .10);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, .05), 0 24px 64px -16px rgba(0, 0, 0, .32);
   color-scheme: light;
 }
 .dark {
-  --bg: #0a1325;
-  --surface: #101c33;
-  --surface-2: #15243f;
-  --surface-3: #1c2e4e;
-  --border: #22345a;
-  --border-strong: #2e4470;
-  --ink: #eef2f9;
-  --ink-2: #c3cde0;
-  --muted: #8a9bba;
+  --bg: #0a0a0a;
+  --surface: #161616;
+  --surface-2: #1f1f1f;
+  --surface-3: #2a2a2a;
+  --border: #2e2e2e;
+  --border-strong: #404040;
+  --ink: #f5f5f5;
+  --ink-2: #d0d0d0;
+  --muted: #9a9a9a;
   --gold: #f59e0b;
   --gold-2: #fbbf24;
   --gold-soft: rgba(245, 158, 11, .14);
@@ -81,7 +81,7 @@
   --color-warn-soft: var(--amber-soft);
   --color-ai: var(--violet);
   --color-ai-soft: var(--violet-soft);
-  --color-navy: #0f1f3d;
+  --color-navy: #111; /* the brand dark: black since Dec 2026, the class name stayed */
   --shadow-card: var(--shadow);
   --shadow-soft: var(--shadow-sm);
   --shadow-pop: var(--shadow-lg);
@@ -116,7 +116,7 @@ h1 { font-weight: 700; }
 html[dir="rtl"] h1, html[dir="rtl"] h2, html[dir="rtl"] h3, html[dir="rtl"] .t-display { letter-spacing: 0; line-height: 1.3; }
 p { text-wrap: pretty; }
 
-/* The photo behind the whole app (the frost veil's backdrop) and inside every hero banner.
+/* The photo behind the sidebar and inside the hero banners.
    shortcut: a drawn blueprint stands in for the industrial photo; once the photo is in public/bg/, add
    url('/bg/<name>.jpg') center / cover as the last layer of --photo (same origin, or the hero glass falls back). */
 :root {
@@ -124,19 +124,17 @@ p { text-wrap: pretty; }
     linear-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px) 0 0 / 36px 36px,
     linear-gradient(90deg, rgba(255, 255, 255, .07) 1px, transparent 1px) 0 0 / 36px 36px,
     radial-gradient(55% 90% at 88% 6%, rgba(214, 170, 80, .55), transparent 70%),
-    radial-gradient(60% 110% at 4% 100%, rgba(60, 130, 220, .45), transparent 70%),
-    linear-gradient(135deg, #0c1a36, #16305c 50%, #0a1428);
-  --veil: rgba(238, 242, 248, .86);
+    radial-gradient(60% 110% at 4% 100%, rgba(255, 255, 255, .1), transparent 70%),
+    linear-gradient(135deg, #161616, #242424 50%, #0d0d0d);
   --band: 0px;
 }
-.dark { --veil: rgba(5, 10, 22, .74); }
 @media (min-width: 1024px) { .app-photo { --band: 274px; } .sb-closed-bg { --band: 94px; } }
-/* The light veil keeps dark text readable on the frost; the sidebar's strip shows the dark photo, for its white text. */
+/* The page is plain; only the sidebar's strip shows the dark photo, for its white text. */
 .app-photo { position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
-html[dir="rtl"] .app-photo { background: linear-gradient(-90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
+  background: linear-gradient(90deg, rgba(0, 0, 0, .3) var(--band), var(--bg) var(--band)), var(--photo); }
+html[dir="rtl"] .app-photo { background: linear-gradient(-90deg, rgba(0, 0, 0, .3) var(--band), var(--bg) var(--band)), var(--photo); }
 
-/* Page title bars and the dashboard hero: the photo, dark in both themes; the hero has white display type for the glass to bend. */
+/* The dashboard and sign-in heroes: the photo, dark in both themes, with white display type for the glass to bend. */
 .page-hero { background: var(--photo); color: #fff; }
 .hero-title { font-size: min(52px, 13vw); font-weight: 800; line-height: .98; letter-spacing: -.035em; color: #fff; overflow-wrap: break-word; }
 @media (min-width: 640px) { .hero-title { font-size: 104px; } }
@@ -169,6 +167,7 @@ html[dir="rtl"] .hero-title { letter-spacing: 0; line-height: 1.25; }
 /* Menus and the bars float over busy, scrolling content, where the veil's 5.9 % white leaves their text unreadable:
    they keep the frost's blur, rim and shadows on a near-solid fill. */
 .frost-thick { background: color-mix(in srgb, var(--surface) 86%, transparent); }
+.dlg { background: var(--surface); }
 @media (prefers-reduced-transparency: reduce) { .liquid-frost { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 
 /* Labels fade in after the pane has started to open. */
@@ -180,7 +179,7 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 .sb-pill { position: absolute; inset-inline: 0; top: 0; border-radius: 14px; background: rgba(255, 255, 255, .1); pointer-events: none; opacity: 0;
   transition: transform .3s var(--ease-smooth), height .3s var(--ease-smooth), opacity .2s; }
 .sb-tip { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; padding: 7px 12px; border-radius: 12px; white-space: nowrap;
-  background: rgba(255, 255, 255, .9); color: #0f1f3d; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(10, 19, 37, .28);
+  background: rgba(255, 255, 255, .9); color: #111; font-size: 12.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: transform .3s var(--ease-smooth), opacity .18s; }
 
 /* Scrollbars (in the base layer, so a utility like [scrollbar-width:none] can still hide one) */
@@ -208,7 +207,7 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 @keyframes scrim-out { to { opacity: 0; } }
 /* Light in light mode, so dark text on a frosted dialog stays readable. */
 .dlg-scrim { background: rgba(232, 237, 245, .62); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
-.dark .dlg-scrim { background: rgba(4, 8, 18, .62); }
+.dark .dlg-scrim { background: rgba(0, 0, 0, .62); }
 .dlg-scrim[data-state="open"] { animation: scrim-in .25s ease-out both; }
 .dlg-scrim[data-state="closed"] { animation: scrim-out .2s ease-in both; }
 .dlg[data-state="open"] { animation: sheet-in .5s var(--ease-smooth) both; }
@@ -230,7 +229,7 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
 .lift:active { transform: scale(.985); transition-duration: .1s; }
 
 /* Search bar: a dark stage with glow, frost veil on it, a slow shine sweep */
-.fg-stage { background: radial-gradient(120% 140% at 0% 0%, #1d2a44 0%, #0b1426 45%, #05080f 100%); }
+.fg-stage { background: radial-gradient(120% 140% at 0% 0%, #262626 0%, #121212 45%, #070707 100%); }
 /* The search panel is frost veil (.liquid-frost) over the stage's dark glow, so its white text reads in both themes. */
 .fg-glass { position: relative; }
 .fg-shine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
@@ -255,8 +254,8 @@ html[dir="rtl"] .sb-closed .sb-fade { transform: translateX(8px); }
   .dlg[data-state="open"], .dlg[data-state="closed"] { animation: scrim-in .15s linear both !important; }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .fg-row { background: rgba(15, 31, 61, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .dlg-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(10, 19, 37, .6); }
+  .fg-row { background: rgba(0, 0, 0, .92); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dlg-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(0, 0, 0, .6); }
 }
 @media (prefers-contrast: more) { .liquid-frost { background: var(--surface); } * { border-color: var(--border-strong); } }
 

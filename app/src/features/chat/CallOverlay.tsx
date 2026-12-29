@@ -45,7 +45,7 @@ function RoundBtn({ on, danger, size = 'lg', label, onClick, children }: { on?: 
 /** One person in the call: their video, or their initials when the camera is off. */
 function Tile({ name, avatar, photo, stream, mirror, screen, muted, status, small, className }: { name: string; avatar?: string; photo?: string | null; stream: MediaStream | null; mirror?: boolean; screen?: boolean; muted?: boolean; status?: string; small?: boolean; className?: string }) {
   return (
-    <div className={cn('relative grid min-h-0 place-items-center overflow-hidden rounded-2xl bg-[#16294d] ring-1 ring-white/10', className)}>
+    <div className={cn('relative grid min-h-0 place-items-center overflow-hidden rounded-2xl bg-[#1f1f1f] ring-1 ring-white/10', className)}>
       {stream ? <VideoView stream={stream} mirror={mirror} fit={screen ? 'contain' : 'cover'} className="absolute inset-0 size-full" /> : (
         <UserAvatar name={avatar || name} url={photo} className={cn('bg-gold text-navy', small ? 'size-12 text-base' : 'size-20 text-2xl sm:size-24 sm:text-3xl', status === 'Ringing…' && 'animate-pulse')} />
       )}
@@ -71,7 +71,7 @@ function AddPeople({ inCall, slots, onPick, onClose }: { inCall: Set<string>; sl
     .filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name));
   return (
-    <div role="dialog" aria-label="Add people to the call" className="flex max-h-[70vh] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl bg-[#16294d] text-white shadow-2xl ring-1 ring-white/15">
+    <div role="dialog" aria-label="Add people to the call" className="flex max-h-[70vh] w-80 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl bg-[#1f1f1f] text-white shadow-2xl ring-1 ring-white/15">
       <div className="flex items-center gap-2 border-b border-white/10 p-3">
         <p className="flex-1 text-sm font-semibold">Add to call <span className="font-normal text-white/60">· {slots} more can join</span></p>
         <button type="button" onClick={onClose} aria-label="Close" className="flex size-8 items-center justify-center rounded-full hover:bg-white/10"><X className="size-4" /></button>
@@ -80,7 +80,7 @@ function AddPeople({ inCall, slots, onPick, onClose }: { inCall: Set<string>; sl
       <div className="min-h-0 flex-1 overflow-y-auto pb-2">
         {rows.map((p) => (
           <button key={p.id} type="button" onClick={() => onPick(p)} className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-white/10">
-            <UserAvatar name={p.name} url={p.photo} className="size-9 bg-gold text-xs text-navy">{p.on && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}</UserAvatar>
+            <UserAvatar name={p.name} url={p.photo} className="size-9 bg-gold text-xs text-navy">{p.on && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#1f1f1f] bg-green-500" />}</UserAvatar>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{p.name}</span><span className="text-xs text-white/60 capitalize">{p.on ? 'Online' : p.role}</span></span>
             <Phone className="size-4 text-white/60" />
           </button>
@@ -129,7 +129,7 @@ export function CallOverlay() {
     const label = video ? 'Incoming video call' : 'Incoming voice call';
     return (
       <div role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[200] flex items-center justify-center bg-navy/90 p-6 backdrop-blur-sm">
-        <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#16294d] p-8 text-center text-white shadow-2xl ring-1 ring-white/10">
+        <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#1f1f1f] p-8 text-center text-white shadow-2xl ring-1 ring-white/10">
           {state.group ? <div className="flex size-24 animate-pulse items-center justify-center rounded-full bg-gold text-navy"><Users className="size-10" /></div>
             : <UserAvatar name={state.fromName} url={photoOf(state.from)} className="size-24 animate-pulse bg-gold text-3xl text-navy" />}
           <p className="text-xl font-semibold">{title}</p>
@@ -177,13 +177,13 @@ export function CallOverlay() {
             <VideoView stream={thumb.video!} fit={thumb.theirs.screen ? 'contain' : 'cover'} className="aspect-video w-48 sm:w-60" />
           </button>
         )}
-        <div role="region" aria-label={`Call with ${group ? nameList(peers.map((p) => p.name)) : title}`} className="flex items-center gap-2.5 rounded-full bg-[#16294d] py-1.5 ps-1.5 pe-2 text-white shadow-2xl ring-1 ring-white/15">
+        <div role="region" aria-label={`Call with ${group ? nameList(peers.map((p) => p.name)) : title}`} className="flex items-center gap-2.5 rounded-full bg-[#1f1f1f] py-1.5 ps-1.5 pe-2 text-white shadow-2xl ring-1 ring-white/15">
           <button type="button" onClick={() => setMini(false)} aria-label="Open call screen" className="flex min-w-0 items-center gap-2.5 rounded-full text-start">
             {group ? (
-              <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-gold text-navy"><Users className="size-4" />{state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}</span>
+              <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-gold text-navy"><Users className="size-4" />{state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#1f1f1f] bg-green-500" />}</span>
             ) : (
               <UserAvatar name={title} url={photoOf(peers[0]?.id)} className="size-9 bg-gold text-[13px] text-navy">
-                {state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#16294d] bg-green-500" />}
+                {state.phase === 'live' && <span className="absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-[#1f1f1f] bg-green-500" />}
               </UserAvatar>
             )}
             <span className="min-w-0">
@@ -202,7 +202,7 @@ export function CallOverlay() {
   // ── In a call ──
   const sel = 'h-10 w-full rounded-xl border border-white/15 bg-white/10 px-3 text-sm text-white [&>option]:text-ink';
   const devicePanel = devices && (
-    <div className="grid w-full gap-2.5 rounded-2xl bg-[#16294d]/95 p-3 text-start ring-1 ring-white/10">
+    <div className="grid w-full gap-2.5 rounded-2xl bg-[#1f1f1f]/95 p-3 text-start ring-1 ring-white/10">
       {mics.length > 1 && (
         <label className="grid gap-1 text-xs font-semibold text-white/70">Microphone
           <select className={sel} value={micId} onChange={(e) => void c.setMic(e.target.value)}>{mics.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}</select>
@@ -240,7 +240,7 @@ export function CallOverlay() {
     const tileOf = (p: PeerView, small?: boolean) => <Tile key={p.id} name={p.name} photo={photoOf(p.id)} stream={showsVideo(p) ? p.video : null} screen={p.theirs.screen} muted={p.theirs.muted} status={statusOf(p)} small={small} className={small ? 'aspect-video w-40 shrink-0 sm:w-48' : undefined} />;
     const n = group ? people : 1; // in a group you get a tile too; one-to-one shows you in the corner
     return (
-      <div ref={stage} role="dialog" aria-modal="true" aria-label={group ? 'Group call' : video ? 'Video call' : 'Call'} className="fixed inset-0 z-[200] flex flex-col bg-[#0b1426] text-white">
+      <div ref={stage} role="dialog" aria-modal="true" aria-label={group ? 'Group call' : video ? 'Video call' : 'Call'} className="fixed inset-0 z-[200] flex flex-col bg-[#0d0d0d] text-white">
         <div className="relative flex shrink-0 items-center gap-2 p-3">
           {top}
           <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
@@ -286,7 +286,7 @@ export function CallOverlay() {
 
   return (
     <div role="dialog" aria-modal="true" aria-label={video ? 'Video call' : 'Voice call'} className="fixed inset-0 z-[200] flex items-center justify-center bg-navy/90 p-6 backdrop-blur-sm">
-      <div className="relative flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#16294d] px-6 py-8 text-center text-white shadow-2xl ring-1 ring-white/10">
+      <div className="relative flex w-full max-w-sm flex-col items-center gap-3 rounded-3xl bg-[#1f1f1f] px-6 py-8 text-center text-white shadow-2xl ring-1 ring-white/10">
         <div className="absolute inset-x-3 top-3 flex items-center gap-2">{top}</div>
         {addPanel && <div className="absolute inset-x-3 top-14 z-10 flex justify-center">{addPanel}</div>}
         <UserAvatar name={title} url={photoOf(peers[0]?.id)} className={cn('mt-2 size-24 bg-gold text-3xl text-navy', state.phase === 'calling' && 'animate-pulse')} />

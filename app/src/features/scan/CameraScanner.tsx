@@ -73,7 +73,7 @@ export function CameraScanner({ onResult, paused }: { onResult(text: string): vo
           <>
             <video ref={video} playsInline muted className="size-full object-cover" />
             <div className="pointer-events-none absolute inset-0 grid place-items-center">
-              <div className="relative size-[62%] rounded-3xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(10,19,37,.45)]">
+              <div className="relative size-[62%] rounded-3xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,.45)]">
                 <span className="absolute inset-x-4 top-1/2 h-0.5 animate-pulse bg-gold-2" />
               </div>
             </div>
