@@ -38,18 +38,27 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
   );
 }
 
-/** Every page opens on a hero banner: its title, big, under a draggable liquid-glass tile (prism warp, or deep dome).
- *  The banner is dark in both themes, so its actions get the dark tokens. */
-export function PageHeader({ title, subtitle, actions, children, look = 'prism' }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode; look?: 'prism' | 'dome' }) {
-  const ref = useRef<HTMLElement>(null);
-  useHeroGlass(ref, look, title);
+/** A slim title bar on every page. It is dark in both themes, so its actions get the dark tokens. */
+export function PageHeader({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <section ref={ref} className="page-hero mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 overflow-hidden rounded-[28px] px-5 pt-12 pb-5 sm:px-9 sm:pt-16 sm:pb-8">
-      <div className="min-w-0 flex-1 basis-full sm:basis-[55%]">
-        <h1 data-glass-layer className={cn('hero-title', look === 'dome' && 'hero-title-dome')}>{title}</h1>
-        {subtitle && <p className="mt-3 text-sm text-white/70">{subtitle}</p>}
+    <section className="page-hero mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl px-4 py-3 sm:px-6 sm:py-4">
+      <div className="min-w-0 flex-1 basis-36">
+        <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-[13px] text-white/70">{subtitle}</p>}
         {children}
       </div>
+      {actions && <div className="dark flex flex-wrap items-center justify-end gap-2 text-ink">{actions}</div>}
+    </section>
+  );
+}
+
+/** The dashboard's big banner: its title under a draggable liquid-glass tile. */
+export function HeroHeader({ title, actions }: { title: ReactNode; actions?: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useHeroGlass(ref, 'dome', title);
+  return (
+    <section ref={ref} className="page-hero mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 overflow-hidden rounded-[28px] px-5 pt-12 pb-5 sm:px-9 sm:pt-16 sm:pb-8">
+      <div className="min-w-0 flex-1 basis-full sm:basis-[55%]"><h1 data-glass-layer className="hero-title">{title}</h1></div>
       {actions && <div className="dark flex shrink-0 flex-wrap items-center justify-end gap-2 text-ink">{actions}</div>}
     </section>
   );
@@ -96,11 +105,12 @@ export function Toolbar({ children, className }: { children: ReactNode; classNam
   return <Card className={cn('mb-4 flex flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-center', className)}>{children}</Card>;
 }
 
-/** Simple responsive table wrapper. */
+/** Responsive table: on phones each row becomes a card, with the column names as labels (.table-cards in index.css). */
 export function Table({ head, children, className }: { head: ReactNode[]; children: ReactNode; className?: string }) {
+  const labels = Object.fromEntries(head.map((h, i) => [`--h${i + 1}`, JSON.stringify(typeof h === 'string' ? h : '')])) as React.CSSProperties;
   return (
-    <div className={cn('overflow-x-auto', className)}>
-      <table className="w-full min-w-[640px] text-sm">
+    <div className={cn('table-cards overflow-x-auto', className)} style={labels}>
+      <table className="w-full text-sm md:min-w-[640px]">
         <thead>
           <tr className="border-b border-line bg-surface-2/60 text-start">
             {head.map((h, i) => <th key={i} className="px-4 py-2.5 text-start text-xs font-medium whitespace-nowrap text-muted">{h}</th>)}

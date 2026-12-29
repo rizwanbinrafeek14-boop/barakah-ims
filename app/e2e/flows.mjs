@@ -965,6 +965,25 @@ await flow('weight calculator: pipe by size and schedule, then a beam', async ({
   await page.getByText('1,344 kg').waitFor();
 });
 
+await flow('phone: table rows are cards, nothing off-screen', async ({ page }) => {
+  for (const [path, button] of [['/low-stock', 'Restock'], ['/customers', 'Statement']]) {
+    await page.goto(BASE + path);
+    const b = page.getByRole('button', { name: button }).first();
+    await b.waitFor();
+    const box = await b.boundingBox();
+    assert.ok(box.x >= 0 && box.x + box.width <= 390, `${button} is on screen`);
+  }
+}, { phone: true });
+
+await flow('side menu scrolls to the open page', async ({ page }) => {
+  await page.goto(BASE + '/settings');
+  const link = page.locator('aside').getByRole('link', { name: 'Settings' });
+  await link.waitFor();
+  await page.waitForTimeout(300);
+  const [l, n] = [await link.boundingBox(), await page.locator('aside nav').locator('..').boundingBox()];
+  assert.ok(l.y >= n.y && l.y + l.height <= n.y + n.height + 1, 'Settings is visible in the menu');
+});
+
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
   await page.goto(BASE + '/products');
   await page.getByRole('button', { name: 'Add product' }).first().click();

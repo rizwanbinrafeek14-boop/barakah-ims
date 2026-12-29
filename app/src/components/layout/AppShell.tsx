@@ -81,6 +81,9 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
   };
   const leave = () => { setPill(null); setTip(null); };
   useEffect(leave, [collapsed]);
+  const { pathname } = useLocation();
+  // keep the current page's entry in view when the menu is longer than the screen
+  useEffect(() => { navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [pathname]);
   useEffect(() => {
     const sc = navRef.current?.parentElement; if (!sc) return;
     const off = () => setTip(null);
