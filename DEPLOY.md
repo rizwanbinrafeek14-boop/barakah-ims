@@ -148,13 +148,13 @@ Only signed-in managers and admins can use it. To change the model later, add a 
 
 Rings people's phones for team calls (and tells them about missed calls) even when the app is closed, and lets an admin approve email and password changes. Needs migration 010. No API key or secret is needed.
 
-1. In Supabase: **Edge Functions → Deploy a new function**, name it exactly `team-actions`, paste the whole of `app/supabase/functions/team-actions/index.ts` and deploy. Leave "Verify JWT" **on**.
+1. In Supabase: **Edge Functions → Deploy a new function**, change the suggested name to exactly `team-actions` (any other name does not work, and it can't be renamed later), paste the whole of `app/supabase/functions/team-actions/index.ts` and deploy. Leave "Verify JWT" **on**.
 2. In the app, an admin opens **Settings → General → Notifications → Turn on notifications**. This creates the signing keys once and stores them in the database. Only the function can read the private half.
-3. Each person opens **My profile** (their name at the top right, or at the bottom of the sidebar) and taps **Turn on** under Notifications on every phone or computer they use.
+3. Each person taps **Turn on** in the "Turn on call alerts" message on the home page, or opens **My profile** (their name at the top right, or at the bottom of the sidebar) and taps **Turn on** under Notifications on every phone or computer they use.
    - **iPhone/iPad:** first open the site in Safari, tap **Share → Add to Home Screen**, open the app from the Home Screen icon, then turn notifications on (iOS 16.4 or newer).
    - **Android/desktop:** works in Chrome, Edge and Firefox. If the browser has blocked the site, allow notifications for www.barakahims.com in the browser settings.
 
-Notifications use the phone's normal alert sound. They are not a continuous ringtone. A ringing notification turns into "Missed call" if nobody answers.
+Notifications use the phone's normal alert sound. They are not a continuous ringtone: the alert repeats about every 12 seconds, for up to a minute. The person taps it, and the app opens on the call. A ringing notification turns into "Missed call" if nobody answers.
 
 **Email and password changes.** People ask from My profile. Admins see the request on the **Users** page, with a badge in the sidebar, and get a notification. An approved email change happens at once, and the person signs in with the new email. An approved password change lets the person choose a new password in My profile within 24 hours. An admin's own request needs a different admin, unless they are the only admin.
 

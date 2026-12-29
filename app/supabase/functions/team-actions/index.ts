@@ -56,7 +56,7 @@ export async function handle(req: Request): Promise<Response> {
       try {
         await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: msg.kind === 'call' ? 45 : 86400, urgency: msg.kind === 'call' ? 'high' : 'normal' });
         sent++;
-        void admin.from('push_subscriptions').update({ last_used_at: new Date().toISOString() }).eq('id', s.id);
+        await admin.from('push_subscriptions').update({ last_used_at: new Date().toISOString() }).eq('id', s.id);
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
         if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id);

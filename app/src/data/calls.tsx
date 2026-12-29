@@ -55,7 +55,9 @@ const ICE: RTCConfiguration = {
 const MIC: MediaTrackConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 const CAM: MediaTrackConstraints = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
 const NO_MEDIA: MediaFlags = { video: false, screen: false };
-const RING_MS = 45_000;
+const RING_MS = 60_000; // long enough to hear the alert, unlock the phone and open the app
+const REPEAT_MS = 3_000; // the invite is repeated, so an app opened while it rings still gets the call
+const ALERT_EVERY = 4; // and every 4th time (12 s) their phone gets the alert again
 /** Say why the microphone failed, so people know what to fix. */
 export function micError(e: unknown, action: string) {
   const n = (e as { name?: string })?.name;
@@ -152,6 +154,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const out = useRef(new Map<string, ReturnType<typeof sb.channel>>());
   const speakerRef = useRef(''); speakerRef.current = speakerId;
   const mutedRef = useRef(false);
+  const ended = useRef({ call: '', at: 0 }); // the call that just ended here
   const incomingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const joinTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const supported = typeof RTCPeerConnection !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -177,8 +180,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const logInvite = async (peer: string, room: string, kind: CallKind) => {
     const id = callId.current;
     const r = await sb.from('call_logs').insert({ call_id: id, room_id: room || null, caller_id: me, callee_id: peer, kind, status: 'ringing' });
-    if (!r.error) { logged.current.add(peer); if (id) notifyCall(id, peer, 'ring'); }
     refreshLists();
+    if (r.error || !id || callId.current !== id) return;
+    logged.current.add(peer);
+    const why = await notifyCall(id, peer, 'ring');
+    const p = peers.current.get(peer);
+    if (!why || callId.current !== id || p?.status !== 'ringing') return;
+    if (why === 'no-devices') toast(`${p.name} has not turned on call alerts`, { description: 'It only rings if their app is open. They can turn alerts on in My profile.' });
+    else toast('Call alerts are not set up yet', { description: 'It only rings if their app is open. An admin must deploy the team-actions function (see DEPLOY.md).' });
   };
   const logUpdate = (peer: string, patch: Partial<CallLog>) => {
     const id = callId.current;
@@ -186,7 +195,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     void sb.from('call_logs').update(patch).eq('call_id', id).eq('callee_id', peer).eq('caller_id', me!).then((r) => {
       refreshLists();
       // Their phone rang while the app was closed: turn that into a missed-call notification.
-      if (!r.error && (patch.status === 'missed' || patch.status === 'cancelled')) notifyCall(id, peer, 'missed');
+      if (!r.error && (patch.status === 'missed' || patch.status === 'cancelled')) void notifyCall(id, peer, 'missed');
     });
   };
   const logEnd = (p: Peer) => {
@@ -348,6 +357,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (roomCh.current) { void sb.removeChannel(roomCh.current); roomCh.current = null; }
     local.current?.getTracks().forEach((t) => t.stop()); local.current = null;
     cam.current?.stop(); cam.current = null; scr.current?.stop(); scr.current = null;
+    if (callId.current) ended.current = { call: callId.current, at: Date.now() };
     callId.current = ''; originator.current = false; everGroup.current = false; mutedRef.current = false;
     setMuted(false); setQuality(null); setLocalVideo(null); setMine(NO_MEDIA); setPeerViews([]);
     setState({ phase: 'idle' });
@@ -420,8 +430,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (st.current.phase !== 'live') ring(true);
     await Promise.all(fresh.map(async (x) => {
       void logInvite(x.id, room, kind);
-      const others = [...peers.current.values()].filter((p) => p.id !== x.id).map((p) => p.name);
-      await send(x.id, { type: 'invite', call: callId.current, room, kind, group, others });
+      const call = callId.current, p = peers.current.get(x.id);
+      const sendInvite = () => send(x.id, { type: 'invite', call, room, kind, group, others: [...peers.current.values()].filter((o) => o.id !== x.id).map((o) => o.name) });
+      let n = 0;
+      const again = setInterval(() => {
+        if (callId.current !== call || peers.current.get(x.id) !== p || p?.status !== 'ringing') { clearInterval(again); return; }
+        void sendInvite();
+        if (++n % ALERT_EVERY === 0 && logged.current.has(x.id)) void notifyCall(call, x.id, 'ring');
+      }, REPEAT_MS);
+      await sendInvite();
     }));
   };
 
@@ -580,6 +597,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (m.from === me) return;
       if (m.type === 'invite') {
         if (s.phase !== 'idle') { if (m.call !== callId.current) void send(m.from, { type: 'busy', call: m.call }); return; }
+        if (m.call === ended.current.call && Date.now() - ended.current.at < REPEAT_MS) return; // a repeat that crossed your decline
         callId.current = m.call;
         const kind: CallKind = m.kind === 'video' ? 'video' : 'voice';
         setState({ phase: 'incoming', from: m.from, fromName: m.fromName || 'Someone', room: m.room || '', kind, others: m.others || [], group: m.group || '' });

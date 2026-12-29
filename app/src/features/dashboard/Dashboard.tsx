@@ -12,7 +12,7 @@ import { formatNum, formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
 import { dayISO, relTime } from '@/lib/utils';
-import { InstallBanner } from '@/lib/install';
+import { CallAlertsBanner, InstallBanner } from '@/lib/install';
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
@@ -60,6 +60,7 @@ export function Dashboard() {
   return (
     <div className="grid gap-5">
       <InstallBanner />
+      <CallAlertsBanner />
       <HeroHeader title={today()}
         actions={perms.canEdit && <div className="hidden gap-2 sm:flex">
           <Button onClick={() => open({ kind: 'movement' })}><ArrowDownLeft />Record movement</Button>

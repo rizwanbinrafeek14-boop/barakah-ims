@@ -16,9 +16,10 @@ export async function teamAction<T = { ok: true }>(action: string, body: Record<
   return data as T;
 }
 
-/** Tell the person you're ringing (best-effort: the call itself never waits for this). */
-export function notifyCall(callId: string, calleeId: string, event: 'ring' | 'missed') {
-  teamAction('call', { call_id: callId, callee_id: calleeId, event }).catch(() => { /* not deployed or no devices */ });
+/** Alert the person you're ringing on their devices. Best-effort: resolves to why it can't reach them, or null. */
+export async function notifyCall(callId: string, calleeId: string, event: 'ring' | 'missed'): Promise<'not-deployed' | 'no-devices' | null> {
+  try { return (await teamAction<{ sent: number }>('call', { call_id: callId, callee_id: calleeId, event })).sent === 0 ? 'no-devices' : null; }
+  catch (e) { return /not deployed/.test(errMsg(e)) ? 'not-deployed' : null; }
 }
 
 /** A notification from the open app. Android Chrome refuses `new Notification` and only shows them through the service worker. */
