@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowDownLeft, ArrowUpRight, ChevronRight, FileText, Plus } from 'lucide-react';
-import { Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, StatCard } from '@/components/ui';
+import { Button, Card, CardHeader, EmptyState, HeroHeader, Skeleton, StatCard } from '@/components/ui';
 import { CompanyTag, ProductThumb, QuotStatusBadge } from '@/components/shared';
 import { useMovements, useProducts, useQuotations, useSettings } from '@/data/queries';
 import { COMPANIES } from '@/domain/types';
@@ -61,7 +61,7 @@ export function Dashboard() {
   return (
     <div className="grid gap-5">
       <InstallBanner />
-      <PageHeader title={today()} look="dome"
+      <HeroHeader title={today()}
         actions={perms.canEdit && <div className="hidden gap-2 sm:flex">
           <Button onClick={() => open({ kind: 'movement' })}><ArrowDownLeft />Record movement</Button>
           <Button variant="primary" onClick={() => open({ kind: 'product-form' })}><Plus />Add product</Button>

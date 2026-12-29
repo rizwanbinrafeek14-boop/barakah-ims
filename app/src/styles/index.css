@@ -136,11 +136,30 @@ p { text-wrap: pretty; }
   background: linear-gradient(90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
 html[dir="rtl"] .app-photo { background: linear-gradient(-90deg, rgba(5, 10, 22, .3) var(--band), var(--veil) var(--band)), var(--photo); }
 
-/* Hero banners: the photo, dark in both themes, with white display type for the glass to bend. */
+/* Page title bars and the dashboard hero: the photo, dark in both themes; the hero has white display type for the glass to bend. */
 .page-hero { background: var(--photo); color: #fff; }
 .hero-title { font-size: min(52px, 13vw); font-weight: 800; line-height: .98; letter-spacing: -.035em; color: #fff; overflow-wrap: break-word; }
-@media (min-width: 640px) { .hero-title { font-size: 80px; } .hero-title-dome { font-size: 104px; } }
+@media (min-width: 640px) { .hero-title { font-size: 104px; } }
 html[dir="rtl"] .hero-title { letter-spacing: 0; line-height: 1.25; }
+
+/* Tables on phones: every row a card. Table puts its column names in --h1, --h2, … */
+@media (max-width: 767px) {
+  .table-cards thead { display: none; }
+  .table-cards :is(table, tbody) { display: block; }
+  .table-cards tr { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 14px 16px; }
+  .table-cards td { display: block; padding: 0; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .table-cards td:first-child { flex: 0 0 100%; }
+  .table-cards td:last-child { margin-inline-start: auto; }
+  .table-cards td:not(:first-child)::before { content: var(--h); display: block; margin-bottom: 2px; font: 500 11px var(--font-sans); color: var(--muted); }
+  .table-cards td:nth-child(2) { --h: var(--h2); }
+  .table-cards td:nth-child(3) { --h: var(--h3); }
+  .table-cards td:nth-child(4) { --h: var(--h4); }
+  .table-cards td:nth-child(5) { --h: var(--h5); }
+  .table-cards td:nth-child(6) { --h: var(--h6); }
+  .table-cards td:nth-child(7) { --h: var(--h7); }
+  .table-cards td:nth-child(8) { --h: var(--h8); }
+  .table-cards td:nth-child(9) { --h: var(--h9); }
+}
 
 /* Frost sizes: --side is each surface's typical shorter side (the look scales its blur, rim and radius from it). */
 .liquid-frost { --side: 96px; }

@@ -4,7 +4,7 @@ import { safeLocal } from '@/lib/utils';
 
 const en = {
   nav: {
-    overview: 'Overview', inventory_group: 'Inventory', sales: 'Sales', procurement: 'Procurement', admin: 'Admin',
+    overview: 'Overview', inventory_group: 'Inventory', sales: 'Sales', procurement: 'Procurement', tools: 'Tools', admin: 'Admin',
     dashboard: 'Dashboard', inventory: 'Products', catalogue: 'Catalogue', movements: 'Stock Movements', transfer: 'Stock Transfer',
     lowStock: 'Low Stock', analysis: 'Movement Analysis', chat: 'Team Chat', calls: 'Calls', enquiries: 'Enquiries & RFQs', quotations: 'Quotations', customers: 'Customers',
     purchaseOrders: 'Purchase Orders', suppliers: 'Suppliers', documents: 'Documents', reports: 'Reports', insights: 'Insights',
@@ -22,7 +22,7 @@ const en = {
 
 const ar: typeof en = {
   nav: {
-    overview: 'نظرة عامة', inventory_group: 'المخزون', sales: 'المبيعات', procurement: 'المشتريات', admin: 'الإدارة',
+    overview: 'نظرة عامة', inventory_group: 'المخزون', sales: 'المبيعات', procurement: 'المشتريات', tools: 'الأدوات', admin: 'الإدارة',
     dashboard: 'لوحة التحكم', inventory: 'المنتجات', catalogue: 'الكتالوج', movements: 'حركات المخزون', transfer: 'تحويل مخزون',
     lowStock: 'مخزون منخفض', analysis: 'تحليل الحركة', chat: 'محادثة الفريق', calls: 'المكالمات', enquiries: 'الاستفسارات وطلبات الأسعار', quotations: 'عروض الأسعار', customers: 'العملاء',
     purchaseOrders: 'أوامر الشراء', suppliers: 'الموردون', documents: 'المستندات', reports: 'التقارير', insights: 'رؤى',
