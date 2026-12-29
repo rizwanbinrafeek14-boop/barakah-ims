@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from './types';
-import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupProductTree, groupProducts, lineOf, sizeBuckets, sizeRank, typeOf, type ShopFilter } from './shop';
+import { baseName, cardSlides, galleryByProduct, facetCounts, familyOf, groupProductTree, groupProducts, lineOf, similarProducts, sizeBuckets, sizeRank, typeOf, type ShopFilter } from './shop';
 
 const p = (id: string, o: Partial<Product>): Product => ({ id, name: '', code: null, material: null, category: null, sub_type: null, unit: 'PCS', size: null, brand: null, description: null, price: null, qty_bv: 0, qty_is: 0, qty_sw: 0, min_qty: null, photo_url: null, ...o });
 const none: ShopFilter = { q: '', category: '', materials: [], brands: [], sizes: [] };
@@ -73,6 +73,20 @@ describe('shop grouping', () => {
     // forged CS / malleable GI codes and the sub-category words are not part of the type
     expect(typeOf({ name: 'FCS RED TEE 3000 NPT A105 MEGA', material: 'CS', brand: 'MEGA', size: '3/4"X1/2"', sub_type: 'RED TEE' })).toBe('3000 NPT A105');
     expect(typeOf({ name: 'CS FLANGE SORF 900/1500 ANSI A105 B16.5', material: 'CS', brand: 'NO BRAND', size: '1"', sub_type: 'FLANGE - SLIP ON' })).toBe('SORF 900/1500 ANSI A105 B16.5');
+  });
+
+  it('similar products: replacements in the same size, then other sizes of the same item and material', () => {
+    const v = (id: string, name: string, material: string, o: Partial<Product> = {}) => p(id, { name, material, category: 'Valves', sub_type: 'Gate Valve', ...o });
+    const a = v('a', 'CS GATE VALVE 2" 150#', 'CS');
+    const r = similarProducts(a, [a, v('ss', 'SS GATE VALVE 2"', 'SS', { qty_bv: 9 }), v('b0', 'CS GATE VALVE 2" 300#', 'CS'), v('b1', 'CS GATE VALVE 2" 600#', 'CS', { qty_is: 1 }),
+      v('s4', 'CS GATE VALVE 4"', 'CS'), v('s3', 'CS GATE VALVE 3"', 'CS', { qty_sw: 2 }), v('ss3', 'SS GATE VALVE 3"', 'SS'), v('ball', 'CS BALL VALVE 2"', 'CS', { sub_type: 'Ball Valve' })]);
+    expect(r.sameSize.map((x) => x.id)).toEqual(['b1', 'b0', 'ss']);
+    expect(r.otherSizes.map((x) => x.id)).toEqual(['s3', 's4']);
+    // a reducer's second size counts too, and a product with no size has no "same size"
+    const red = (id: string, name: string, size: string | null = null) => p(id, { name, size, material: 'CS', sub_type: 'Con Red' });
+    const q = [red('1', 'CS CON RED S/40 2"X1"'), red('2', 'CS CON RED S/80 2" X 1"'), red('3', 'CS CON RED S/40 2"X1/2"'), red('4', 'CS CON RED'), red('5', 'CS CON RED B')];
+    expect(similarProducts(q[0], q).sameSize.map((x) => x.id)).toEqual(['2']);
+    expect(similarProducts(q[3], q).sameSize).toEqual([]);
   });
 
   it('one family and one size bucket per item, size and specs, whatever the brand', () => {

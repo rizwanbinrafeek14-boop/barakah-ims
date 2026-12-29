@@ -1,6 +1,7 @@
 import type { Product, ProductImage } from './types';
 import { MATERIALS, normalizeCat } from './catalogue';
 import { sizeOf } from './find';
+import { totalQty } from './stock';
 
 /** One card in the shop: the same item across brands, materials and sizes. */
 export interface ShopGroup {
@@ -150,6 +151,32 @@ export function productOf(p: Pick<Product, 'name' | 'material' | 'brand' | 'size
   const mat = materialOf(p).toLowerCase();
   const words = (p.sub_type?.trim() || familyOf(p).title).split(/\s+/);
   return (words.filter((w) => w.toLowerCase() !== mat).join(' ') || words.join(' ')).toUpperCase();
+}
+
+/** The size with its reducing end, so 2"X1" and 2"X1/2" tell apart; null when no size is known. */
+function fullSizeOf(p: Pick<Product, 'name' | 'size'>): string | null {
+  const main = sizeOf(p);
+  const end = `${p.size || ''} | ${p.name}`.match(/\d\s*["”″]?\s*[x×]\s*(\d+(?:[\s-]+\d+\/\d+|\/\d+)?)/i)?.[1];
+  return main && `${main}${end ? `x${end.replace(/[\s-]+/g, ' ')}` : ''}`;
+}
+
+/**
+ * What to offer besides `p`: the same product in the same size (any brand, schedule or material; its own material
+ * first), and the same product and material in other sizes. In stock comes first in both.
+ */
+export function similarProducts(p: Product, products: Product[]): { sameSize: Product[]; otherSizes: Product[] } {
+  const cat = normalizeCat(p.category), item = productOf(p), mat = materialOf(p).toLowerCase(), size = fullSizeOf(p);
+  const sameMat = (x: Product) => materialOf(x).toLowerCase() === mat;
+  const inStock = (x: Product) => totalQty(x) > 0;
+  const sameSize: Product[] = [], otherSizes: Product[] = [];
+  for (const x of products) {
+    if (x.id === p.id || normalizeCat(x.category) !== cat || productOf(x) !== item) continue;
+    if (size && fullSizeOf(x) === size) sameSize.push(x);
+    else if (sameMat(x)) otherSizes.push(x);
+  }
+  sameSize.sort((a, b) => +sameMat(b) - +sameMat(a) || +inStock(b) - +inStock(a) || a.name.localeCompare(b.name));
+  otherSizes.sort((a, b) => +inStock(b) - +inStock(a) || sizeRankOf(a) - sizeRankOf(b) || a.name.localeCompare(b.name));
+  return { sameSize, otherSizes };
 }
 
 /** Schedule / type: the name without material, product, brand or size, e.g. "150 NPT", "S/40 BW A234 WPB". */

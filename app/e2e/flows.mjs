@@ -585,7 +585,37 @@ await flow('accepted quotations reserve stock', async ({ page, db }) => {
   await page.keyboard.press('Control+k');
   await page.keyboard.type(p.code);
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); // first Enter shows similar products, the second the full details
   await page.getByRole('dialog').getByText(/\d+ reserved · \d+ available/).first().waitFor();
+});
+
+await flow('top search: stock per store, similar products in two groups, add to quote', async ({ page, db }) => {
+  const [a, b, c, d] = db.products;
+  [[a, 'CS ZETA VALVE 2" 150#', '2"', 'CS', 12], [b, 'SS ZETA VALVE 2" 150#', '2"', 'SS', 3], [c, 'CS ZETA VALVE 3" 150#', '3"', 'CS', 4], [d, 'CS ZETA PLUG 2"', '2"', 'CS', 5]].forEach(([p, name, size, material, qty_bv], i) =>
+    Object.assign(p, { name, size, material, qty_bv, qty_is: 0, qty_sw: 7, sub_type: i < 3 ? 'Zeta Valve' : 'Zeta Plug', category: 'Valves', brand: null }));
+  await page.goto(BASE + '/products');
+  await page.getByText('60 of 60 products').waitFor();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('valve zeta 2" cs'); // words in any order
+  const dlg = page.getByRole('dialog'), row = dlg.getByRole('button', { name: /^CS ZETA VALVE 2"/ });
+  assert.match((await row.innerText()).replace(/\s+/g, ' '), /Barakah 12 Iron 0 Stable 7/);
+  await row.click();
+  const same = dlg.getByRole('region', { name: 'Similar in the same size' }), other = dlg.getByRole('region', { name: 'Other sizes' });
+  await same.getByText(b.name).waitFor(); await other.getByText(c.name).waitFor();
+  assert.equal(await dlg.getByText(d.name).count(), 0, 'another product is not similar');
+  await dlg.getByRole('button', { name: `Add ${a.name} to quote` }).click();
+  await same.getByRole('button', { name: `Add ${b.name} to quote` }).click();
+  await dlg.getByText('Added · 1').nth(1).waitFor();
+  const lines = await page.evaluate(() => JSON.parse(localStorage.getItem('bims_quote_cart')));
+  assert.deepEqual(lines, [{ product_id: a.id, qty: 1 }, { product_id: b.id, qty: 1 }]);
+  if (process.env.SHOT) { await page.screenshot({ path: `${process.env.SHOT}/desk.png` }); await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: `${process.env.SHOT}/phone.png` }); }
+  await same.getByText(b.name).click();
+  await page.getByRole('dialog', { name: b.name }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await page.keyboard.press('Control+k');
+  await dlg.getByRole('button', { name: 'Go to quote cart · 2' }).click();
+  await page.waitForURL(/\/cart$/);
 });
 
 await flow('delete offers archive when a product has history', async ({ page, writes, db }) => {
@@ -596,6 +626,7 @@ await flow('delete offers archive when a product has history', async ({ page, wr
   await page.keyboard.press('Control+k');
   await page.keyboard.type(p.code);
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); // first Enter shows similar products, the second the full details
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   const c = page.getByRole('dialog', { name: 'Archive this product instead?' });
   await c.getByText('it has stock movements').waitFor();
@@ -614,6 +645,7 @@ await flow('a stock correction saved by an older import is history: archive, not
   await page.keyboard.press('Control+k');
   await page.keyboard.type(p.code);
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter'); // first Enter shows similar products, the second the full details
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await page.getByRole('dialog', { name: 'Archive this product instead?' }).getByText('it has stock movements').waitFor();
   assert.equal(w(writes, 'stock_movements', 'DELETE').length, 0, 'correction kept');
@@ -680,7 +712,7 @@ await flow('PO receipt records heat number + MTC; delivery note prints it', asyn
   q.quotation_lines = [{ id: 'ql1', product_id: pid, qty: 2, unit: 'PCS', unit_price: 10, sort_order: 0 }];
   await page.goto(BASE + `/quotations/${q.id}/delivery-note`);
   await page.getByText('DELIVERY NOTE').waitFor();
-  assert.equal(await page.getByLabel('Heat no.').inputValue(), 'H-4471', 'newest heat preselected');
+  await page.waitForFunction(() => document.querySelector('[aria-label="Heat no."]')?.value === 'H-4471'); // newest heat preselected
   await page.getByText('Mill test certificates: heat H-4471 (attached).').waitFor();
 });
 
