@@ -40,10 +40,10 @@ export function fixtures(nProducts = 400) {
   return { products, stock_movements, quotations, settings, profiles, customers, suppliers, supplier_products, purchase_orders, activity_log, invoices: [], enquiries: [], rfqs: [], chat_rooms: [{ id: 'r1', kind: 'channel', name: 'General', is_public: true, min_role: 'viewer', last_message_at: null, last_message_preview: null, created_at: '2026-01-01T00:00:00Z', chat_members: [{ user_id: 'u1', last_read_at: null, muted: false }] }], chat_messages: [], chat_members: [], product_documents: [], photo_library: [], quotation_lines: [], purchase_order_lines: [], doc_counters: [] };
 }
 
-export function sessionStorageEntry() {
+export function sessionStorageEntry(uid = 'u1') {
   const exp = Math.floor(Date.now() / 1000) + 3600 * 24;
-  const user = { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'admin@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'u1', exp, role: 'authenticated', aud: 'authenticated', email: user.email, session_id: 's' })}.sig`;
+  const user = { id: uid, aud: 'authenticated', role: 'authenticated', email: 'admin@example.com', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
+  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: uid, exp, role: 'authenticated', aud: 'authenticated', email: user.email, session_id: 's' })}.sig`;
   return { key: `sb-${REF}-auth-token`, value: JSON.stringify({ access_token: token, refresh_token: 'r', expires_at: exp, expires_in: 86400, token_type: 'bearer', user }) };
 }
 
@@ -51,7 +51,7 @@ export function sessionStorageEntry() {
 export async function installMock(page, db, opts = {}) {
   const writes = [];
   if (opts.loggedIn !== false) {
-    const s = sessionStorageEntry();
+    const s = sessionStorageEntry(opts.user);
     await page.addInitScript(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) {} }, [s.key, s.value]);
   }
   await page.route(/supabase\.co\/auth\/v1\/.*/, async (route) => {
@@ -60,7 +60,7 @@ export async function installMock(page, db, opts = {}) {
       const s = JSON.parse(sessionStorageEntry().value);
       return route.fulfill({ json: s });
     }
-    if (url.includes('/user')) return route.fulfill({ json: JSON.parse(sessionStorageEntry().value).user });
+    if (url.includes('/user')) return route.fulfill({ json: JSON.parse(sessionStorageEntry(opts.user).value).user });
     if (url.includes('/logout')) return route.fulfill({ status: 204, body: '' });
     if (url.includes('/signup')) return route.fulfill({ json: { user: { id: 'new' + Date.now(), email: 'x' }, session: null } });
     return route.fulfill({ json: {} });

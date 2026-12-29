@@ -968,6 +968,56 @@ await flow('excel column mapping can be corrected', async ({ page }) => {
   assert.equal(await page.getByLabel('Unit').first().inputValue(), 'MTR');
 });
 
+/** A stand-in for Supabase Realtime that passes broadcasts between pages, like the real one: only to those connected at that moment. */
+function realtimeRelay() {
+  const socks = new Set(), sent = [];
+  const connect = (page) => page.routeWebSocket(/realtime\/v1\/websocket/, (ws) => {
+    const me = { ws, topics: new Map() }; socks.add(me); ws.onClose(() => socks.delete(me));
+    ws.onMessage((raw) => {
+      let msg;
+      if (typeof raw === 'string') msg = JSON.parse(raw);
+      else { // realtime-js packs a broadcast: kind, 5 lengths, encoding, then join ref, ref, topic, event, metadata, JSON
+        let at = 7; const cut = (n) => { const v = raw.subarray(at, at + n).toString(); at += n; return v; };
+        const [j, r, t, e] = [raw[1], raw[2], raw[3], raw[4]].map(cut); cut(raw[5]);
+        msg = [j, r, t, 'broadcast', { type: 'broadcast', event: e, payload: JSON.parse(raw.subarray(at).toString()) }];
+      }
+      const [join, ref, topic, event, payload] = msg;
+      const reply = (response = {}) => ws.send(JSON.stringify([join, ref, topic, 'phx_reply', { status: 'ok', response }]));
+      if (event === 'phx_join') { me.topics.set(topic, join); return reply({ postgres_changes: (payload.config?.postgres_changes || []).map((c, i) => ({ ...c, id: i + 1 })) }); }
+      if (event === 'phx_leave') { me.topics.delete(topic); return reply(); }
+      if (event === 'broadcast') { sent.push(payload.payload?.type); for (const s of socks) if (s !== me && s.topics.has(topic)) s.ws.send(JSON.stringify([s.topics.get(topic), null, topic, 'broadcast', payload])); return undefined; }
+      return reply();
+    });
+  });
+  return { connect, sent };
+}
+
+await flow('call: an app opened while it is ringing gets the call and can answer it; the phone alert repeats', async ({ page, db }) => {
+  const dm = { id: 'r2', kind: 'dm', name: null, is_public: false, last_message_at: null, last_message_preview: null, created_at: '2026-01-02T00:00:00Z', chat_members: [{ user_id: 'u1', last_read_at: null, muted: false }, { user_id: 'u2', last_read_at: null, muted: false }] };
+  db.chat_rooms.push(dm);
+  const rt = realtimeRelay(); await rt.connect(page);
+  const alerts = [];
+  await page.route(/functions\/v1\/team-actions/, (route) => { if (route.request().method() === 'POST') alerts.push(JSON.parse(route.request().postData())); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { sent: 0 } }); });
+  await page.goto(BASE + '/chat?room=r2');
+  await page.getByRole('button', { name: 'Voice call' }).click();
+  await page.getByText('Calling…').waitFor();
+  await page.getByText(/has not turned on call alerts/).waitFor(); // the caller is told why it may not ring
+  while (alerts.length < 2) await page.waitForTimeout(300); // the alert came twice; the first invite is long gone when their app opens
+  const ctx2 = await browser.newContext({ permissions: ['microphone'], viewport: { width: 390, height: 844 } });
+  try {
+    const p2 = await ctx2.newPage(); const db2 = fixtures(5); db2.profiles.reverse(); db2.chat_rooms.push(dm);
+    await installMock(p2, db2, { user: 'u2' }); await rt.connect(p2);
+    await p2.goto(BASE + '/');
+    await p2.getByRole('button', { name: /^(Answer|Accept)/ }).first().click();
+    await p2.getByRole('button', { name: /End call|Leave call/ }).waitFor();
+    await page.getByText('Calling…').waitFor({ state: 'detached' });
+    const invites = () => rt.sent.filter((t) => t === 'invite').length;
+    const n = invites(); assert.ok(n >= 2, 'invite repeated'); await page.waitForTimeout(3500);
+    assert.equal(invites(), n, 'and it stops once answered');
+    assert.equal(alerts[0].callee_id, 'u2'); assert.equal(alerts[0].event, 'ring');
+  } finally { await ctx2.close(); }
+});
+
 await flow('team chat: open channel and send a message', async ({ page, writes }) => {
   await page.goto(BASE + '/chat');
   await page.getByText('General').first().click();
