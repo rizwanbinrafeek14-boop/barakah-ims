@@ -3,15 +3,14 @@ import { toast } from 'sonner';
 import { FileUp } from 'lucide-react';
 import { Button, Dialog, Input } from '@/components/ui';
 import { useInvalidate, useProducts, qk } from '@/data/queries';
-import { must, sb } from '@/lib/supabase';
 import { useAuth, logActivity } from '@/lib/auth';
 import type { PurchaseOrder } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
-import { receiveStock } from '@/data/mutations';
+import { receivePoLine } from '@/data/mutations';
 import { errMsg } from '@/lib/utils';
 
 export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(): void; po: PurchaseOrder }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { profile } = useAuth();
   const invalidate = useInvalidate();
   const lines = po.purchase_order_lines || [];
@@ -19,30 +18,24 @@ export function ReceivePoDialog({ open, onClose, po }: { open: boolean; onClose(
   const [heat, setHeat] = useState<Record<string, string>>({});
   const [mtc, setMtc] = useState<Record<string, File | null>>({});
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (open) { setQty(Object.fromEntries(lines.map((l) => [l.id!, String(Math.max(0, (l.qty_ordered || 0) - (l.qty_received || 0)))]))); setHeat({}); setMtc({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setQty(Object.fromEntries(lines.map((l) => [l.id!, l.product_id ? String(Math.max(0, (l.qty_ordered || 0) - (l.qty_received || 0))) : '']))); setHeat({}); setMtc({}); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const markReceived = async () => {
-    const all = lines.every((l) => (l.qty_received || 0) >= (l.qty_ordered || 0));
-    must(await sb.from('purchase_orders').update({ status: all ? 'received' : 'partial', updated_at: new Date().toISOString() }).eq('id', po.id));
-    return all;
-  };
   const save = async () => {
-    const todo = lines.map((l) => ({ l, n: parseInt(qty[l.id!] || '0') || 0 })).filter((x) => x.n > 0);
+    const todo = lines.map((l) => ({ l, n: parseInt(qty[l.id!] || '0') || 0 })).filter((x) => x.n > 0 && x.l.product_id);
     if (!todo.length) { toast.error('Enter at least one received quantity'); return; }
+    const over = todo.find((x) => x.n > (x.l.qty_ordered || 0) - (x.l.qty_received || 0));
+    if (over) { toast.error(`${over.l.product_name || 'One line'}: more than what is still to receive`); return; }
     setSaving(true);
-    let done = 0;
+    let done = 0, status = '';
     try {
       for (const { l, n } of todo) {
-        await receiveStock(l.product_id!, po.company, n, { reference: po.po_no, notes: `PO receipt · ${po.supplier || ''}`.trim(), userId: profile?.id, heatNo: heat[l.id!], mtcFile: mtc[l.id!] });
-        must(await sb.from('purchase_order_lines').update({ qty_received: (l.qty_received || 0) + n }).eq('id', l.id!));
-        l.qty_received = (l.qty_received || 0) + n; done++;
+        status = await receivePoLine(po, l.id!, l.product_id!, n, { userId: profile?.id, heatNo: heat[l.id!], mtcFile: mtc[l.id!] });
+        setQty((q) => ({ ...q, [l.id!]: '' })); done++; // a retry after an error only sends the lines still to do
       }
-      const all = await markReceived();
       logActivity('po_receive', `Received ${done} line(s) for PO ${po.po_no}`, { company: po.company, ref_id: po.po_no });
-      toast.success(all ? `${po.po_no} fully received` : `${po.po_no} partly received`, { description: `Stock added to ${COMPANY_NAMES[po.company]}` });
+      toast.success(status === 'received' ? `${po.po_no} fully received` : `${po.po_no} partly received`, { description: `Stock added to ${COMPANY_NAMES[po.company]}` });
       onClose();
     } catch (e) {
-      if (done) await markReceived().catch(() => undefined); // lines already received must not leave the PO "pending"
       toast.error(done ? `Stopped after ${done} line(s)` : 'Receipt failed', { description: errMsg(e) });
     } finally {
       await invalidate(qk.pos, qk.products, qk.movements, qk.supplierProducts, qk.documents, ['heat_numbers']);

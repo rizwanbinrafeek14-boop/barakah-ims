@@ -3,14 +3,14 @@ import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BellRing, Building2, X, UserCheck, CheckCircle2, Circle, Copy, Database, DownloadCloud, Grid3x3, ImageUp, SlidersHorizontal, ExternalLink, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, Field, Input, PageHeader, Segmented } from '@/components/ui';
-import { useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
+import { fetchAll, useInvalidate, useSettings, saveSetting, qk } from '@/data/queries';
 import { uploadPublic } from '@/data/mutations';
-import { sb, SUPABASE_URL } from '@/lib/supabase';
+import { isSchemaError, sb, SUPABASE_URL } from '@/lib/supabase';
 import { logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_INFO, COMPANY_NAMES, type CompanySettings } from '@/domain/companies';
 import { CATEGORIES, MATERIALS, catalogueMaterials, isCatEnabled, type Brand, type CatMatrix } from '@/domain/catalogue';
-import { cn, errMsg } from '@/lib/utils';
+import { cn, errMsg, todayISO } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import { NAV } from '@/lib/nav';
 import { ALWAYS_ON, canUse, NO_FEATURES_OFF, type FeatureOff } from '@/domain/access';
@@ -37,6 +37,7 @@ import sql019 from '../../../supabase/migrations/019_push_keys_fix.sql?raw';
 import sql020 from '../../../supabase/migrations/020_activity_log_invoices.sql?raw';
 import sql021 from '../../../supabase/migrations/021_company_access.sql?raw';
 import sql022 from '../../../supabase/migrations/022_signup_invoice_rules.sql?raw';
+import sql023 from '../../../supabase/migrations/023_code_audit_rules.sql?raw';
 import makeAdminSql from '../../../supabase/snippets/make_admin.sql?raw';
 
 type Tab = 'general' | 'companies' | 'catalogue' | 'access' | 'database' | 'backup';
@@ -72,8 +73,11 @@ function General() {
   const [th, setTh] = useState('10'); const [vat, setVat] = useState('15'); const [busy, setBusy] = useState(false); const [lh, setLh] = useState(false);
   useEffect(() => { if (s) { setTh(String(s.lowStockThreshold)); setVat(String(s.vatRate)); } }, [s]);
   const save = async () => {
+    const t = Number(th), v = Number(vat);
+    if (!th.trim() || !Number.isInteger(t) || t < 0) { toast.error('The low-stock threshold must be a whole number, 0 or more'); return; }
+    if (!vat.trim() || !(v >= 0 && v <= 100)) { toast.error('The VAT rate must be between 0 and 100'); return; }
     setBusy(true);
-    try { await saveSetting('lowStockThreshold', String(parseInt(th) || 10)); await saveSetting('vatRate', String(parseFloat(vat) || 15)); logActivity('settings', `Threshold ${th}, VAT ${vat}%`); await invalidate(qk.settings); toast.success('Settings saved'); }
+    try { await saveSetting('lowStockThreshold', String(t)); await saveSetting('vatRate', String(v)); logActivity('settings', `Threshold ${th}, VAT ${vat}%`); await invalidate(qk.settings); toast.success('Settings saved'); }
     catch (e) { toast.error('Save failed', { description: errMsg(e) }); } finally { setBusy(false); }
   };
   const uploadLetterhead = async (f: File) => {
@@ -86,7 +90,7 @@ function General() {
       <Card>
         <CardHeader title="Stock & tax" />
         <div className="grid gap-4 p-5 sm:grid-cols-2">
-          <Field label="Low-stock threshold" hint="A product is LOW when every company has fewer than this"><Input type="number" min="1" value={th} onChange={(e) => setTh(e.target.value)} /></Field>
+          <Field label="Low-stock threshold" hint="A product is LOW when every company has fewer than this"><Input type="number" min="0" value={th} onChange={(e) => setTh(e.target.value)} /></Field>
           <Field label="VAT rate (%)"><Input type="number" min="0" step="0.5" value={vat} onChange={(e) => setVat(e.target.value)} /></Field>
           <Button variant="primary" loading={busy} onClick={save} className="sm:col-span-2 sm:justify-self-start">Save</Button>
         </div>
@@ -137,9 +141,10 @@ function PushSetup() {
   );
 }
 
+const NO_DETAILS: CompanySettings = {}; // one object, so the form isn't reset on every render
 function Companies() {
   const { data: s } = useSettings();
-  return <div className="grid gap-4 xl:grid-cols-3">{COMPANIES.map((co) => <CompanyCard key={co} co={co} saved={s?.company[co] || {}} />)}</div>;
+  return <div className="grid gap-4 xl:grid-cols-3">{COMPANIES.map((co) => <CompanyCard key={co} co={co} saved={s?.company[co] || NO_DETAILS} />)}</div>;
 }
 function CompanyCard({ co, saved }: { co: CompanyCode; saved: CompanySettings }) {
   const invalidate = useInvalidate();
@@ -409,6 +414,9 @@ const MIGRATIONS = [
     // a made-up invoice id is refused (not an admin / not found) without changing anything
     check: async () => (await sb.rpc('void_invoice', { p_id: '00000000-0000-0000-0000-000000000000' })).error?.code !== 'PGRST202' },
   { id: '005', title: 'Role protection (recommended)', why: 'New sign-ups become viewers, nobody can promote themselves, and viewers can’t change data even outside the app.', sql: sql005, check: null },
+  { id: '023', title: 'Code audit security fixes', why: 'Private chats can’t be entered by moving a membership. Only managers and admins take document numbers, only admins delete users, and an issued invoice’s amounts can’t be changed. A purchase order line is received once and never more than ordered. Nothing is reachable without signing in, except a shared product sheet. Run every other update first, 005 included.', sql: sql023,
+    // a made-up line id is refused without changing anything
+    check: async () => (await sb.rpc('receive_po_line', { p_line: '00000000-0000-0000-0000-000000000000', p_qty: 1 })).error?.code !== 'PGRST202' },
 ];
 
 function DatabaseSetup() {
@@ -429,7 +437,7 @@ function DatabaseSetup() {
         <ol className="mt-2 list-decimal space-y-1 ps-5">
           <li>Take a backup first (Backup tab, or Supabase → Database → Backups).</li>
           <li>Click <b>Copy SQL</b> on an update below that isn’t done yet.</li>
-          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in order: 001 → 004, then 006. Run 005 last, after everyone uses the new app.</li>
+          <li>Open the Supabase SQL editor, paste, and click <b>Run</b>. Run them in the order of the list below, from the top.</li>
           <li>Come back and press <b>Check again</b>.</li>
         </ol>
         <p className="mt-2 text-xs text-muted">Every script only adds tables, columns and rules. None of them deletes or rewrites your data, and each can safely be run twice.</p>
@@ -480,7 +488,19 @@ function MakeAdmin() {
   );
 }
 
-const BACKUP_TABLES = ['invoices', 'products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
+/** Chats, calls and notification settings are left out: they aren't business records. */
+const BACKUP_TABLES = ['invoices', 'invoice_payments', 'enquiries', 'rfqs', 'product_images', 'account_requests', 'products', 'stock_movements', 'quotations', 'quotation_lines', 'customers', 'purchase_orders', 'purchase_order_lines', 'suppliers', 'supplier_products', 'product_documents', 'photo_library', 'settings', 'profiles', 'activity_log'];
+
+const BACKUP_KEY: Record<string, string> = { settings: 'key' };
+/** An Excel cell holds at most 32,767 characters: a longer value (a long enquiry's lines) runs on in "name (2)", "name (3)"… */
+export function backupRow(r: Record<string, unknown>): Record<string, unknown> {
+  const MAX = 32_000;
+  return Object.fromEntries(Object.entries(r).flatMap(([k, v]): [string, unknown][] => {
+    const s = v !== null && typeof v === 'object' ? JSON.stringify(v) : v;
+    if (typeof s !== 'string' || s.length <= MAX) return [[k, s]];
+    return Array.from({ length: Math.ceil(s.length / MAX) }, (_, i) => [i ? `${k} (${i + 1})` : k, s.slice(i * MAX, (i + 1) * MAX)]);
+  }));
+}
 
 function Backup() {
   const [busy, setBusy] = useState(false);
@@ -492,16 +512,13 @@ function Backup() {
       const wb = XLSX.utils.book_new();
       for (const t of BACKUP_TABLES) {
         setProgress(`Reading ${t}…`);
-        const rows: Record<string, unknown>[] = [];
-        for (let from = 0; ; from += 1000) {
-          const { data, error } = await sb.from(t).select('*').range(from, from + 999);
-          if (error) { if (from === 0) rows.push({ note: `Not available: ${error.message}` }); break; }
-          rows.push(...(data as Record<string, unknown>[]));
-          if ((data || []).length < 1000) break;
-        }
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v !== null && typeof v === 'object' ? JSON.stringify(v) : v])))), t.slice(0, 31));
+        let rows: Record<string, unknown>[];
+        // a table that isn't set up yet gets a note; any other error stops the backup, so a part one never looks complete
+        try { rows = await fetchAll<Record<string, unknown>>((a, b) => sb.from(t).select('*').order(BACKUP_KEY[t] || 'id').range(a, b), 1000, Infinity); }
+        catch (e) { if (!isSchemaError(e)) throw e; rows = [{ note: `Not available: ${errMsg(e)}` }]; }
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(backupRow)), t.slice(0, 31));
       }
-      XLSX.writeFile(wb, `Barakah_IMS_backup_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.xlsx`);
+      XLSX.writeFile(wb, `Barakah_IMS_backup_${todayISO()}-${new Date().toTimeString().slice(0, 5).replace(':', '-')}.xlsx`);
       toast.success('Backup downloaded');
     } catch (e) { toast.error('Backup failed', { description: errMsg(e) }); } finally { setBusy(false); setProgress(''); }
   };

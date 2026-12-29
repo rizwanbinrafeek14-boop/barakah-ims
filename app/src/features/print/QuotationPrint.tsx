@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useCustomers, useProducts, useProfiles, useQuotations, useSettings } from '@/data/queries';
-import { lineTotal, totals } from '@/domain/money';
+import { lineTotal, savedVatRate, totals } from '@/domain/money';
 import { amountInWords, parseTerms, splitContact } from '@/domain/quotePrint';
 import { NotFound, PrintFooter, PrintLayout } from './PrintLayout';
 import { HeatPick, useHeatPicks } from './HeatPick';
@@ -24,7 +24,7 @@ export default function QuotationPrint() {
   if (isLoading) return null;
   if (!q) return <NotFound what="Quotation" />;
 
-  const vatRate = settings?.vatRate ?? 15;
+  const vatRate = savedVatRate(q, settings?.vatRate ?? 15);
   const t = totals(lines, vatRate);
   const product = (pid: string | null) => (pid ? products.find((p) => p.id === pid) : undefined);
   const cust = customers.find((c) => c.id === q.customer_id);

@@ -18,6 +18,8 @@ export function CameraScanner({ onResult, paused }: { onResult(text: string): vo
   const pausedRef = useRef(paused);
   const lastRef = useRef({ text: '', at: 0 });
   pausedRef.current = paused;
+  const resultRef = useRef(onResult); // the products refreshing must not restart the camera
+  resultRef.current = onResult;
 
   useEffect(() => {
     let stop = false;
@@ -27,7 +29,7 @@ export function CameraScanner({ onResult, paused }: { onResult(text: string): vo
       if (pausedRef.current || (text === lastRef.current.text && now - lastRef.current.at < 2500)) return;
       lastRef.current = { text, at: now };
       try { navigator.vibrate?.(60); } catch { /* ignore */ }
-      onResult(text.trim());
+      resultRef.current(text.trim());
     };
     (async () => {
       try {
@@ -37,6 +39,7 @@ export function CameraScanner({ onResult, paused }: { onResult(text: string): vo
         streamRef.current = stream;
         const v = video.current!;
         v.srcObject = stream; await v.play();
+        if (stop) return;
         const BD = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector;
         if (BD) {
           const det = new BD({ formats: ['qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'data_matrix'] });
@@ -48,16 +51,19 @@ export function CameraScanner({ onResult, paused }: { onResult(text: string): vo
           void loop();
         } else {
           const { BrowserMultiFormatReader } = await import('@zxing/browser');
+          if (stop) return;
           const reader = new BrowserMultiFormatReader();
           zxingControls = await reader.decodeFromVideoElement(v, (res) => { if (res) emit(res.getText()); });
+          if (stop) zxingControls.stop(); // closed while it was starting
         }
       } catch (e) {
+        if (stop) return;
         const m = (e as Error).message || String(e);
         setErr(/denied|notallowed|permission/i.test(m) ? 'Camera permission was refused. Allow camera access for this site, or type the code below.' : /not ?found|device/i.test(m) ? 'No camera found on this device. Type the code below, or plug in a USB barcode scanner.' : m);
       }
     })();
     return () => { stop = true; zxingControls?.stop(); streamRef.current?.getTracks().forEach((t) => t.stop()); };
-  }, [onResult]);
+  }, []);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];

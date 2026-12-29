@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
 import { sb } from './supabase';
 import { forgetPushUser } from './push';
 import type { CompanyCode, Profile, Role } from '@/domain/types';
@@ -28,7 +29,7 @@ async function fetchProfile(session: Session): Promise<Profile> {
     email: session.user.email ?? null,
     role: 'viewer',
     company_access: 'all',
-    status: 'active',
+    status: 'inactive',
     last_login: null,
   };
   const ins = await sb.from('profiles').upsert(fallback).select().maybeSingle();
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const userIdRef = useRef<string | null>(null);
+  const qc = useQueryClient();
 
   const load = useCallback(async (s: Session | null) => {
     setSession(s);
@@ -56,7 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         userIdRef.current = s.user.id;
         setProfile(p); setError(null);
-        void sb.from('profiles').update({ last_login: new Date().toISOString(), email: s.user.email }).eq('id', s.user.id);
+        void sb.from('profiles').update({ last_login: new Date().toISOString(), email: s.user.email }).eq('id', s.user.id).then(); // a query is only sent once it is awaited or .then()'d
       }
     } catch (e) {
       setError((e as Error).message);
@@ -72,11 +74,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sb.auth.getSession().then(({ data }) => { if (active) void load(data.session); }).catch(() => setLoading(false));
     const { data: sub } = sb.auth.onAuthStateChange((event, s) => {
       if (event === 'INITIAL_SESSION') return; // handled by getSession above
-      if (event === 'SIGNED_OUT') { userIdRef.current = null; setSession(null); setProfile(null); return; }
+      if (event === 'SIGNED_OUT') { qc.clear(); userIdRef.current = null; // the next person on this device must not see this one's data
+        setSession(null); setProfile(null); return; }
       if (s) void load(s);
     });
     return () => { active = false; clearTimeout(timer); sub.subscription.unsubscribe(); };
-  }, [load]);
+  }, [load, qc]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     setError(null);

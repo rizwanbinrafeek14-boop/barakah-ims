@@ -1,4 +1,5 @@
 import type { Customer, Invoice, InvoicePayment } from './types';
+import { dayISO } from '@/lib/utils';
 
 /** Invoices without their own due date are due this many days after issue. */
 export const DEFAULT_DUE_DAYS = 30;
@@ -10,12 +11,12 @@ export function addDays(isoDate: string, days: number): string {
 /** Days to pay from the quotation's payment terms ("45 days", "Net 60", "advance" → 0); otherwise the default. */
 export function termsDays(terms: string | null | undefined): number {
   const t = (terms || '').toLowerCase();
-  if (/advance|cash|immediate|on order/.test(t)) return 0;
-  const m = t.match(/(\d{1,3})\s*(days?)?/);
-  return m ? Number(m[1]) : DEFAULT_DUE_DAYS;
+  // "50% advance, balance 45 days": the days decide, never the percentage
+  const m = t.match(/(\d{1,3})\s*-?\s*days?/) || (/advance|cash|immediate|on order/.test(t) ? null : t.match(/(?:^|\D)(\d{1,3})(?![\d.]*\s*%)(?!\d)/));
+  return m ? Number(m[1]) : /advance|cash|immediate|on order/.test(t) ? 0 : DEFAULT_DUE_DAYS;
 }
 export function dueDateOf(inv: Pick<Invoice, 'due_date' | 'issued_at'>): string {
-  return inv.due_date || addDays(inv.issued_at, DEFAULT_DUE_DAYS);
+  return inv.due_date || addDays(dayISO(inv.issued_at), DEFAULT_DUE_DAYS);
 }
 export function paidOn(payments: InvoicePayment[], invoiceId: string): number {
   return payments.reduce((a, p) => a + (p.invoice_id === invoiceId ? Number(p.amount) || 0 : 0), 0);
@@ -48,10 +49,10 @@ export function statementRows(invoices: Invoice[], payments: InvoicePayment[]): 
   const ids = new Set(live.map((i) => i.id));
   const no = new Map(live.map((i) => [i.id, i.inv_no]));
   const items = [
-    ...live.map((i) => ({ date: i.issued_at.slice(0, 10), order: 0, ref: i.inv_no, text: `Tax invoice · due ${dueDateOf(i)}`, debit: Number(i.total) || 0, credit: 0 })),
+    ...live.map((i) => ({ date: dayISO(i.issued_at), order: 0, ref: i.inv_no, text: `Tax invoice · due ${dueDateOf(i)}`, debit: Number(i.total) || 0, credit: 0 })),
     // "paid" from before payments were recorded: show it as settled so the balance matches
     ...live.filter((i) => i.status === 'paid' && !payments.some((p) => p.invoice_id === i.id))
-      .map((i) => ({ date: i.issued_at.slice(0, 10), order: 1, ref: i.inv_no, text: 'Marked paid', debit: 0, credit: Number(i.total) || 0 })),
+      .map((i) => ({ date: dayISO(i.issued_at), order: 1, ref: i.inv_no, text: 'Marked paid', debit: 0, credit: Number(i.total) || 0 })),
     ...payments.filter((p) => ids.has(p.invoice_id)).map((p) => ({ date: p.paid_on, order: 1, ref: no.get(p.invoice_id) || '', text: ['Payment', p.method, p.reference].filter(Boolean).join(' · '), debit: 0, credit: Number(p.amount) || 0 })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
   let bal = 0;

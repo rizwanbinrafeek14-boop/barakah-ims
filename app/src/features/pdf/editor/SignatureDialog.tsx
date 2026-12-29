@@ -96,6 +96,7 @@ function DrawPad({ color, onChange }: { color: string; onChange(c: HTMLCanvasEle
     ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke();
   };
+  const lift = () => { if (last.current) { last.current = null; drawn.current = true; onChange(ref.current); } };
   const clear = () => { const c = ref.current!; c.getContext('2d')!.clearRect(0, 0, c.width, c.height); drawn.current = false; onChange(null); };
   return (
     <div className="grid gap-2">
@@ -103,7 +104,7 @@ function DrawPad({ color, onChange }: { color: string; onChange(c: HTMLCanvasEle
         className="h-44 w-full touch-none rounded-xl border-2 border-dashed border-line-strong bg-white"
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = pos(e); line(last.current, last.current); }}
         onPointerMove={(e) => { if (!last.current) return; const p = pos(e); line(last.current, p); last.current = p; }}
-        onPointerUp={() => { if (last.current) { last.current = null; drawn.current = true; onChange(ref.current); } }} />
+        onPointerUp={lift} onPointerCancel={lift} />
       <div className="flex items-center justify-between text-xs text-muted">
         <span>Sign with your mouse, finger or pen</span>
         <Button size="sm" variant="ghost" onClick={clear}><Eraser />Clear</Button>
@@ -199,7 +200,7 @@ export function SignatureDialog({ open, mode, onOpenChange, onPick }: { open: bo
         )}
 
         {tab === 'draw' && <>
-          <InkPicker value={ink} onChange={setInk} />
+          <InkPicker value={ink} onChange={(c) => { if (c !== ink) { setInk(c); setPad(null); } }} />
           <DrawPad key={ink} color={ink} onChange={setPad} />
         </>}
 

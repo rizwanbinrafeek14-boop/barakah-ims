@@ -11,7 +11,7 @@ import { isLowStock, movementDelta, movementQty, qtyOf, stockValue, totalQty } f
 import { formatNum, formatSAR } from '@/domain/money';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
-import { relTime } from '@/lib/utils';
+import { dayISO, relTime } from '@/lib/utils';
 import { InstallBanner } from '@/lib/install';
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -44,14 +44,13 @@ export function Dashboard() {
     const days: { day: string; in: number; out: number }[] = [];
     const idx = new Map<string, number>();
     for (let i = 13; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 864e5); const k = d.toISOString().slice(0, 10);
+      const d = new Date(Date.now() - i * 864e5); const k = dayISO(d);
       idx.set(k, days.length); days.push({ day: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }), in: 0, out: 0 });
     }
     for (const m of movements.data || []) {
-      const i = idx.get(m.created_at.slice(0, 10)); if (i === undefined) continue;
-      const d = movementDelta(m);
-      if (m.type === 'transfer') continue; // internal moves don't change group stock
-      if (d > 0) days[i].in += movementQty(m); else if (d < 0) days[i].out += movementQty(m);
+      const i = idx.get(dayISO(m.created_at)); if (i === undefined) continue;
+      // transfers don't change group stock, and a counting correction isn't goods moving
+      if (m.type === 'in') days[i].in += movementQty(m); else if (m.type === 'out') days[i].out += movementQty(m);
     }
     return days;
   }, [movements.data]);

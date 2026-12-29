@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Trash2 } from 'lucide-react';
-import { Button, Dialog, Field, Input, Select } from '@/components/ui';
+import { Button, ConfirmDialog, Dialog, Field, Input, Select } from '@/components/ui';
 import { useInvalidate, useInvoicePayments, qk } from '@/data/queries';
 import { must, sb } from '@/lib/supabase';
 import { usePerms, logActivity } from '@/lib/auth';
-import type { Invoice } from '@/domain/types';
+import type { Invoice, InvoicePayment } from '@/domain/types';
 import { balanceOf, dueDateOf, paidOn } from '@/domain/payments';
 import { formatSAR } from '@/domain/money';
 import { errMsg, fmtDate, todayISO } from '@/lib/utils';
@@ -22,6 +22,7 @@ export function PaymentDialog({ inv, onClose }: { inv: Invoice | null; onClose()
   const mine = inv ? payments.filter((p) => p.invoice_id === inv.id) : [];
   const [f, setF] = useState({ amount: '', paid_on: todayISO(), method: METHODS[0], reference: '' });
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<InvoicePayment | null>(null);
   useEffect(() => { if (inv) setF({ amount: owed ? String(owed) : '', paid_on: todayISO(), method: METHODS[0], reference: '' }); }, [inv?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
@@ -38,8 +39,9 @@ export function PaymentDialog({ inv, onClose }: { inv: Invoice | null; onClose()
       onClose();
     } catch (e) { toast.error('Could not record the payment', { description: errMsg(e) }); } finally { setSaving(false); }
   };
-  const remove = async (id: string) => {
-    try { must(await sb.from('invoice_payments').delete().eq('id', id)); await invalidate(qk.payments, qk.invoices); toast.success('Payment removed'); }
+  const remove = async () => {
+    if (!inv || !removing) return;
+    try { must(await sb.from('invoice_payments').delete().eq('id', removing.id)); logActivity('invoice_payment', `Removed a payment of ${formatSAR(removing.amount)} from ${inv.inv_no}`, { company: inv.company, ref_id: inv.inv_no }); setRemoving(null); await invalidate(qk.payments, qk.invoices); toast.success('Payment removed'); }
     catch (e) { toast.error('Could not remove it', { description: errMsg(e) }); }
   };
 
@@ -62,11 +64,12 @@ export function PaymentDialog({ inv, onClose }: { inv: Invoice | null; onClose()
               <span className="text-muted tabular">{fmtDate(p.paid_on)}</span>
               <span className="min-w-0 flex-1 truncate">{[p.method, p.reference].filter(Boolean).join(' · ')}</span>
               <span className="font-semibold tabular">{formatSAR(p.amount)}</span>
-              {perms.isAdmin && <Button size="icon-sm" variant="ghost" className="text-bad" aria-label="Remove payment" onClick={() => void remove(p.id)}><Trash2 /></Button>}
+              {perms.isAdmin && <Button size="icon-sm" variant="ghost" className="text-bad" aria-label="Remove payment" onClick={() => setRemoving(p)}><Trash2 /></Button>}
             </div>
           ))}
         </div>
       )}
+      <ConfirmDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)} onConfirm={() => void remove()} title="Remove this payment?" confirmLabel="Remove" message={<>{formatSAR(removing?.amount ?? 0)} received {removing && fmtDate(removing.paid_on)} on {inv?.inv_no}. The invoice shows it as owed again.</>} />
     </Dialog>
   );
 }

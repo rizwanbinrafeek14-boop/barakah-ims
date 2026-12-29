@@ -1,7 +1,7 @@
 import { isSchemaError, must, sb } from '@/lib/supabase';
 import { fetchAll } from './queries';
 import { logActivity } from '@/lib/auth';
-import type { CompanyCode, Invoice, MovementType, Product } from '@/domain/types';
+import type { CompanyCode, Invoice, MovementType, Product, PurchaseOrder, PurchaseOrderLine } from '@/domain/types';
 import { nextDocNo } from './docNumbers';
 import { COMPANIES } from '@/domain/types';
 import { isOpeningMove, movementColumns, OPENING_REFS, qtyOf } from '@/domain/stock';
@@ -59,6 +59,17 @@ export async function saveProduct(input: ProductInput, opts: {
     const lost = await recordOpeningStock([saved], 'Opening stock', 'New product', opts.userId);
     if (lost) { warning = `${saved.name} was added without its opening stock (${lost}). Add it with Update stock.`; saved = { ...saved, qty_bv: 0, qty_is: 0, qty_sw: 0 }; }
   }
+  try {
+    await saveExtras(saved, images, opts);
+  } catch (e) {
+    // The product exists by now: an error here would have the person save, and so add, it a second time.
+    if (opts.id) throw e;
+    warning = [warning, `${saved.name} was added, but not all of its photos, supplier or documents (${(e as Error).message}). Open it to add them.`].filter(Boolean).join(' ');
+  }
+  return { ...saved, warning };
+}
+
+async function saveExtras(saved: Product, images: Omit<ImageDraft, 'file'>[] | undefined, opts: Parameters<typeof saveProduct>[1]) {
   if (images) {
     // Add the new list first, then drop the old rows: a dropped connection never leaves the product with no images.
     const added = images.length ? must(await sb.from('product_images').insert(images.map((img, sort) => ({ ...img, product_id: saved.id, sort }))).select('id')) as { id: string }[] : [];
@@ -76,7 +87,6 @@ export async function saveProduct(input: ProductInput, opts: {
     const type = !(d instanceof File) ? d.type : n.includes('mtc') ? 'mtc' : n.includes('datasheet') || n.includes('ds') ? 'datasheet' : f.type.startsWith('image/') ? 'photo' : 'other';
     must(await sb.from('product_documents').insert({ product_id: saved.id, name: f.name, type, file_url: url, file_size: f.size, uploaded_by: opts.userId ?? null }));
   }
-  return { ...saved, warning };
 }
 
 /**
@@ -88,9 +98,9 @@ export async function recordOpeningStock(ps: Pick<Product, 'id' | 'qty_bv' | 'qt
     product_id: p.id, type: 'in', company: co, ...movementColumns(qtyOf(p, co)), reference, notes, created_by: userId ?? null,
   })));
   if (!mv.length) return null;
-  const { error } = await sb.from('stock_movements').insert(mv);
+  const { error } = await sb.from('stock_movements').insert(mv); // one request, so all or nothing
   if (!error) return null;
-  must(await sb.from('products').update({ qty_bv: 0, qty_is: 0, qty_sw: 0, updated_at: new Date().toISOString() }).in('id', [...new Set(mv.map((m) => m.product_id))]));
+  await bulkUpdateProducts([...new Set(mv.map((m) => m.product_id))], { qty_bv: 0, qty_is: 0, qty_sw: 0 });
   return error.message;
 }
 
@@ -217,15 +227,22 @@ export async function issueInvoice(fields: Omit<Invoice, 'id' | 'inv_no' | 'stat
  * Goods received: adds stock in one step and records the heat number and the mill test certificate (uploaded
  * into the product's documents as an MTC) on the receipt (database update 016).
  */
-export async function receiveStock(productId: string, company: CompanyCode, qty: number, meta: StockMeta & { heatNo?: string; mtcFile?: File | null }) {
+export async function receiveStock(productId: string, company: CompanyCode, qty: number, meta: ReceiveMeta) {
+  return addReceived(productId, company, qty, meta, await uploadMtc(productId, meta));
+}
+
+type ReceiveMeta = StockMeta & { heatNo?: string; mtcFile?: File | null };
+
+async function uploadMtc(productId: string, meta: ReceiveMeta): Promise<string | null> {
+  const f = meta.mtcFile, heat = meta.heatNo?.trim();
+  if (!f) return null;
+  const file_url = await uploadPublic('product-docs', `docs/${productId}/${Date.now()}_${safeName(f.name)}`, f);
+  const doc = must(await sb.from('product_documents').insert({ product_id: productId, name: heat ? `MTC ${heat} · ${f.name}` : f.name, type: 'mtc', file_url, file_size: f.size, uploaded_by: meta.userId ?? null }).select('id').single()) as { id: string };
+  return doc.id;
+}
+
+async function addReceived(productId: string, company: CompanyCode, qty: number, meta: ReceiveMeta, mtc: string | null) {
   const heat = meta.heatNo?.trim() || null;
-  let mtc: string | null = null;
-  if (meta.mtcFile) {
-    const f = meta.mtcFile;
-    const file_url = await uploadPublic('product-docs', `docs/${productId}/${Date.now()}_${safeName(f.name)}`, f);
-    const doc = must(await sb.from('product_documents').insert({ product_id: productId, name: heat ? `MTC ${heat} · ${f.name}` : f.name, type: 'mtc', file_url, file_size: f.size, uploaded_by: meta.userId ?? null }).select('id').single()) as { id: string };
-    mtc = doc.id;
-  }
   const res = await sb.rpc('receive_stock', { p_product: productId, p_company: company, p_qty: qty, p_reference: meta.reference || null, p_notes: meta.notes || null, p_heat_no: heat, p_mtc_doc: mtc });
   if (!missingFn(res.error)) return must(res) as string;
   if (heat) throw new Error('Heat numbers need database update 016 (Settings → Database setup).');
@@ -233,13 +250,30 @@ export async function receiveStock(productId: string, company: CompanyCode, qty:
   return null;
 }
 
+/** Receives one purchase order line (update 023): stock, line and order change together, never more than ordered. Returns the order's new status. */
+export async function receivePoLine(po: PurchaseOrder, lineId: string, productId: string, qty: number, meta: ReceiveMeta): Promise<string> {
+  const mtc = await uploadMtc(productId, meta);
+  const res = await sb.rpc('receive_po_line', { p_line: lineId, p_qty: qty, p_heat_no: meta.heatNo?.trim() || null, p_mtc_doc: mtc });
+  if (!missingFn(res.error)) return must(res) as string;
+  // shortcut: until update 023 is run, read then write (two people receiving in the same second can both count).
+  const lines = async () => must(await sb.from('purchase_order_lines').select('*').eq('po_id', po.id)) as PurchaseOrderLine[];
+  const l = (await lines()).find((x) => x.id === lineId);
+  const left = l ? (l.qty_ordered || 0) - (l.qty_received || 0) : 0;
+  if (!l || qty > left) throw new Error(`Only ${Math.max(0, left)} still to receive for ${l?.product_name || 'this product'}`);
+  await addReceived(productId, po.company, qty, { ...meta, reference: po.po_no, notes: `PO receipt · ${po.supplier || ''}`.trim() }, mtc);
+  must(await sb.from('purchase_order_lines').update({ qty_received: (l.qty_received || 0) + qty }).eq('id', lineId));
+  const status = (await lines()).every((x) => !x.product_id || (x.qty_received || 0) >= (x.qty_ordered || 0)) ? 'received' : 'partial';
+  must(await sb.from('purchase_orders').update({ status, updated_at: new Date().toISOString() }).eq('id', po.id));
+  return status;
+}
+
 /**
  * Puts `self` and `picks` on one card led by `lead` (database update 017); products dropped from it get no card.
  * With no picks, `self` leaves its card too.
  */
 export async function setCard(self: string, lead: string, picks: string[], dropped: string[]) {
-  if (dropped.length) must(await sb.from('products').update({ card_id: null }).in('id', dropped));
-  must(await sb.from('products').update({ card_id: picks.length ? lead : null }).in('id', [self, ...picks]));
+  if (dropped.length) await bulkUpdateProducts(dropped, { card_id: null });
+  await bulkUpdateProducts([self, ...picks], { card_id: picks.length ? lead : null });
 }
 
 /**
@@ -247,7 +281,7 @@ export async function setCard(self: string, lead: string, picks: string[], dropp
  * its own, so automatic grouping (same family) doesn't put it straight back.
  */
 export async function setCardMembers(lead: string, members: string[], removed: string[]) {
-  if (members.length) must(await sb.from('products').update({ card_id: lead }).in('id', members));
+  if (members.length) await bulkUpdateProducts(members, { card_id: lead });
   for (const id of removed) must(await sb.from('products').update({ card_id: id }).eq('id', id));
 }
 
@@ -256,7 +290,7 @@ export async function setCardMembers(lead: string, members: string[], removed: s
  * with database update 017 they are also linked to the first one, so products from other categories join too.
  */
 export async function makeCard(name: string, ids: string[], linked: boolean) {
-  must(await sb.from('products').update({ sub_type: name, ...(linked && { card_id: ids[0] }), updated_at: new Date().toISOString() }).in('id', ids));
+  await bulkUpdateProducts(ids, { sub_type: name, ...(linked && { card_id: ids[0] }) });
 }
 
 /**
@@ -264,8 +298,8 @@ export async function makeCard(name: string, ids: string[], linked: boolean) {
  * `alsoLink` are the target's own products, linked when that card had no link yet.
  */
 export async function moveToCard(title: string, ids: string[], lead: string | null, alsoLink: string[] = []) {
-  if (lead && alsoLink.length) must(await sb.from('products').update({ card_id: lead }).in('id', alsoLink));
-  must(await sb.from('products').update({ sub_type: title, ...(lead && { card_id: lead }), updated_at: new Date().toISOString() }).in('id', ids));
+  if (lead && alsoLink.length) await bulkUpdateProducts(alsoLink, { card_id: lead });
+  await bulkUpdateProducts(ids, { sub_type: title, ...(lead && { card_id: lead }) });
 }
 
 /**
@@ -275,11 +309,15 @@ export async function moveToCard(title: string, ids: string[], lead: string | nu
 export async function assignPhoto(ids: string[], photo: File | { file_url: string; photo_id: string | null }, userId?: string | null) {
   const { file_url, photo_id } = photo instanceof File ? await libraryPhoto(photo, userId) : photo;
   await bulkUpdateProducts(ids, { photo_url: file_url });
-  const cur = await sb.from('product_images').select('product_id, sort').eq('kind', 'gallery').in('product_id', ids).neq('file_url', file_url);
-  if (cur.error) { if (isSchemaError(cur.error)) return; throw new Error(cur.error.message); } // before 012 only photo_url exists
-  must(await sb.from('product_images').delete().eq('kind', 'gallery').eq('file_url', file_url).in('product_id', ids));
-  const first = (id: string) => Math.min(0, ...(cur.data as { product_id: string; sort: number }[]).filter((r) => r.product_id === id).map((r) => r.sort));
-  must(await sb.from('product_images').insert(ids.map((id) => ({ product_id: id, kind: 'gallery', file_url, photo_id, sort: first(id) - 1 }))));
+  for (let i = 0; i < ids.length; i += 200) {
+    const part = ids.slice(i, i + 200);
+    let cur: { product_id: string; sort: number }[];
+    try { cur = await fetchAll((a, b) => sb.from('product_images').select('product_id, sort').eq('kind', 'gallery').in('product_id', part).neq('file_url', file_url).order('id').range(a, b)); }
+    catch (e) { if (isSchemaError(e)) return; throw e; } // before 012 only photo_url exists
+    must(await sb.from('product_images').delete().eq('kind', 'gallery').eq('file_url', file_url).in('product_id', part));
+    const first = (id: string) => Math.min(0, ...cur.filter((r) => r.product_id === id).map((r) => r.sort));
+    must(await sb.from('product_images').insert(part.map((id) => ({ product_id: id, kind: 'gallery', file_url, photo_id, sort: first(id) - 1 }))));
+  }
 }
 
 /** Set absolute quantities; the difference per company is logged as in/out movements. */

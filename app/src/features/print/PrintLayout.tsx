@@ -41,7 +41,7 @@ function useFitZoom() {
 }
 
 /** Screen toolbar + A4 sheet. Children receive the chosen company's letterhead info. */
-export function PrintLayout({ defaultCompany, title, children }: { defaultCompany: CompanyCode; title: string; children(info: CompanyInfo, co: CompanyCode): ReactNode }) {
+export function PrintLayout({ defaultCompany, lockCompany, title, children }: { defaultCompany: CompanyCode; /** A tax invoice belongs to the company that issued it. */ lockCompany?: boolean; title: string; children(info: CompanyInfo, co: CompanyCode): ReactNode }) {
   const nav = useNavigate();
   const { data: settings } = useSettings();
   const [co, setCo] = useState<CompanyCode>(defaultCompany);
@@ -59,8 +59,10 @@ export function PrintLayout({ defaultCompany, title, children }: { defaultCompan
         {mode === 'letterhead' && <style>{'@media print { @page { size: A4; margin: 0; } }'}</style>}
         <div className="no-print sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface/95 px-4 py-3 backdrop-blur">
           <Button variant="ghost" onClick={() => nav(-1)}><ArrowLeft className="rtl:rotate-180" />Back</Button>
-          <span className="text-sm text-muted">Print as</span>
-          <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-48" aria-label="Print as">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
+          {!lockCompany && <>
+            <span className="text-sm text-muted">Print as</span>
+            <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-48" aria-label="Print as">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
+          </>}
           <span className="text-sm text-muted">Paper</span>
           <Select value={mode} onChange={(e) => { setPaper(e.target.value as Paper); safeLocal('bims_paper', e.target.value); }} className="w-52" aria-label="Paper">
             <option value="letterhead">Company letterhead</option>

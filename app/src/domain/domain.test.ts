@@ -59,6 +59,8 @@ describe('stock rules', () => {
     expect(movementQty({ qty: 7, qty_change: null })).toBe(7);
     expect(movementQty({ qty: null, qty_change: -4 })).toBe(4);
     expect(movementDelta({ type: 'out', qty: 3, qty_change: null })).toBe(-3);
+    expect(movementDelta({ type: 'adjustment', qty: 3, qty_change: -3 })).toBe(-3);
+    expect(movementDelta({ type: 'adjustment', qty: 3, qty_change: null })).toBe(0);
     expect(movementDelta({ type: 'transfer', qty: 3, qty_change: 3 })).toBe(3);
     expect(movementDelta({ type: 'transfer', qty: 3, qty_change: -3 })).toBe(-3);
     expect(movementColumns(-6)).toEqual({ qty: 6, qty_change: -6 });

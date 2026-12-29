@@ -1,6 +1,7 @@
 import type { Enquiry, Rfq } from '@/domain/types';
 import { COMPANY_INFO } from '@/domain/companies';
 import { fmtDate } from '@/lib/utils';
+import { openWhatsApp } from '@/features/quotations/whatsapp';
 
 export function rfqText(e: Enquiry, r: Rfq): string {
   const co = COMPANY_INFO[r.company]?.nameEn || 'Barakah Group';
@@ -13,8 +14,7 @@ export function rfqText(e: Enquiry, r: Rfq): string {
 }
 
 export function openRfqWhatsApp(e: Enquiry, r: Rfq) {
-  const digits = (r.supplier_phone || '').replace(/\D/g, '');
-  window.open(`https://wa.me/${digits}?text=${encodeURIComponent(rfqText(e, r))}`, '_blank', 'noopener');
+  openWhatsApp(rfqText(e, r), r.supplier_phone);
 }
 
 export function openRfqEmail(e: Enquiry, r: Rfq) {

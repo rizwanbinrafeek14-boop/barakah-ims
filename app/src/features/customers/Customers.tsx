@@ -5,12 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import { Button, Card, ConfirmDialog, Dialog, EmptyState, Field, Input, PageHeader, SearchInput, Skeleton, Table, Td, Textarea } from '@/components/ui';
 import { SetupNotice } from '@/components/shared';
 import { useCustomers, useInvalidate, useInvoicePayments, useInvoices, useQuotations, qk } from '@/data/queries';
-import { must, sb } from '@/lib/supabase';
+import { isSchemaError, must, sb } from '@/lib/supabase';
 import { useAuth, usePerms, logActivity } from '@/lib/auth';
 import type { Customer } from '@/domain/types';
 import { formatSAR } from '@/domain/money';
 import { normalizeQuotStatus } from '@/domain/status';
 import { errMsg, todayISO } from '@/lib/utils';
+import { waNumber } from '@/features/quotations/whatsapp';
 import { balanceOf, daysOverdue, invoicesOf, paidOn } from '@/domain/payments';
 
 const empty = { name: '', company: '', phone: '', email: '', vat_number: '', cr_number: '', address: '', notes: '' };
@@ -73,8 +74,12 @@ export default function Customers() {
     if (!del) return;
     try {
       must(await sb.from('quotations').update({ customer_id: null }).eq('customer_id', del.id));
+      for (const t of ['invoices', 'enquiries']) {
+        const { error: e } = await sb.from(t).update({ customer_id: null }).eq('customer_id', del.id);
+        if (e && !isSchemaError(e)) throw e; // a table not set up yet has nothing to unlink
+      }
       must(await sb.from('customers').delete().eq('id', del.id));
-      await invalidate(qk.customers, qk.quotations);
+      await invalidate(qk.customers, qk.quotations, qk.invoices, qk.enquiries);
       toast.success('Customer deleted'); setDel(null);
     } catch (e) { toast.error('Delete failed', { description: errMsg(e) }); }
   };
@@ -105,8 +110,8 @@ export default function Customers() {
                         <Td className="tabular">{owed.get(c.id)?.due ? <><p className="font-semibold text-ink">{formatSAR(owed.get(c.id)!.due, { compact: true })}</p>{owed.get(c.id)!.late > 0 && <p className="text-xs font-semibold text-bad">{formatSAR(owed.get(c.id)!.late, { compact: true })} overdue</p>}</> : '—'}</Td>
                         <Td className="text-end whitespace-nowrap">
                           <Button size="icon-sm" variant="ghost" title="Statement" aria-label="Statement" onClick={() => nav(`/customers/${c.id}/statement`)}><ScrollText /></Button>
-                          <Button size="icon-sm" variant="ghost" title="New quotation" onClick={() => nav('/quotations?new=1')}><FileText /></Button>
-                          {c.phone && <Button size="icon-sm" variant="ghost" title="WhatsApp" onClick={() => window.open(`https://wa.me/${c.phone!.replace(/\D/g, '')}`, '_blank', 'noopener')}><MessageCircle /></Button>}
+                          <Button size="icon-sm" variant="ghost" title="New quotation" onClick={() => nav(`/quotations?new=1&customer=${c.id}`)}><FileText /></Button>
+                          {c.phone && <Button size="icon-sm" variant="ghost" title="WhatsApp" onClick={() => window.open(`https://wa.me/${waNumber(c.phone)}`, '_blank', 'noopener')}><MessageCircle /></Button>}
                           <Button size="icon-sm" variant="ghost" title="Edit" onClick={() => openEdit(c)}><Pencil /></Button>
                           {perms.isAdmin && <Button size="icon-sm" variant="ghost" title="Delete" className="text-bad" onClick={() => setDel(c)}><Trash2 /></Button>}
                         </Td>
@@ -131,7 +136,7 @@ export default function Customers() {
           <Field label="Notes" className="sm:col-span-2"><Textarea rows={2} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
         </div>
       </Dialog>
-      <ConfirmDialog open={!!del} onOpenChange={(v) => !v && setDel(null)} onConfirm={remove} title={`Delete ${del?.name}?`} message="Quotations linked to this customer are kept; only the link is removed." />
+      <ConfirmDialog open={!!del} onOpenChange={(v) => !v && setDel(null)} onConfirm={remove} title={`Delete ${del?.name}?`} message="Quotations and invoices linked to this customer are kept; only the link is removed." />
     </div>
   );
 }

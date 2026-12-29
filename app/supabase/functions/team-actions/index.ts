@@ -49,7 +49,7 @@ export async function handle(req: Request): Promise<Response> {
     if (!userIds.length) return 0;
     const { data: cfg } = await admin.from('push_config').select('public_key, private_key').eq('id', 1).maybeSingle();
     if (!cfg?.public_key || !cfg?.private_key) return 0; // notifications not set up yet
-    webpush.setVapidDetails(`mailto:notifications@${new URL(req.headers.get('origin') || 'https://barakahims.com').hostname}`, cfg.public_key, cfg.private_key);
+    webpush.setVapidDetails('mailto:notifications@barakahims.com', cfg.public_key, cfg.private_key);
     const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', userIds);
     let sent = 0;
     await Promise.all((subs || []).map(async (s) => {

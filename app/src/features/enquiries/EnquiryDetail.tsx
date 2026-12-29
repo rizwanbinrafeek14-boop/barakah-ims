@@ -41,8 +41,8 @@ export default function EnquiryDetail() {
   // Seed local edit state once per enquiry (and again after a save refreshes it).
   useEffect(() => {
     if (!src) return;
-    const sig = `${src.id}:${src.created_at}:${dirty}`;
-    if (!dirty && seeded.current !== sig + JSON.stringify(src.lines) + src.status) { setEnq(src); seeded.current = sig + JSON.stringify(src.lines) + src.status; }
+    const sig = JSON.stringify(src);
+    if (!dirty && seeded.current !== sig) { setEnq(src); seeded.current = sig; }
   }, [src, dirty]);
   const mine = useMemo(() => allRfqs.filter((r) => r.enquiry_id === id), [allRfqs, id]);
   useEffect(() => { if (!dirty) setRfqs(mine); }, [mine, dirty]);
@@ -59,6 +59,8 @@ export default function EnquiryDetail() {
 
   /** Selling price: from the chosen markup on the picked supplier's cost, otherwise what you typed. */
   const sellOf = (l: EnquiryLine) => { const c = costOf(l); return l.markup != null && c != null ? r2(c * (1 + l.markup / 100)) : l.sell; };
+  /** Without its supplier a line keeps the selling price it had. */
+  const unpick = (l: EnquiryLine): EnquiryLine => ({ ...l, sell: sellOf(l), markup: null, pick: null });
   const lines = enq.lines;
   const applyAll = (m: number | null) => edit(() => setEnq((e) => e && { ...e, lines: e.lines.map((l) => ({ ...l, markup: m })) }));
   const totCost = lines.reduce((a, l) => a + (costOf(l) ?? 0) * l.qty, 0);
@@ -82,6 +84,9 @@ export default function EnquiryDetail() {
     try {
       must(await sb.from('rfqs').update({ status: 'sent', sent_at: new Date().toISOString() }).eq('id', r.id));
       if (enq.status === 'new') must(await sb.from('enquiries').update({ status: 'sourcing' }).eq('id', enq.id));
+      // also in the copy being edited, or saving other changes would put the old status back
+      setRfqs((rs) => rs.map((x) => (x.id === r.id && x.status === 'draft' ? { ...x, status: 'sent' } : x)));
+      setEnq((e) => e && (e.status === 'new' ? { ...e, status: 'sourcing' } : e));
       await Promise.all([invalidate(qk.enquiries), invalidate(qk.rfqs)]);
     } catch (e) { toast.error('Could not update RFQ status', { description: errMsg(e) }); }
   };
@@ -96,8 +101,9 @@ export default function EnquiryDetail() {
   const removeRfq = async () => {
     if (!delRfq) return;
     try {
-      must(await sb.from('rfqs').delete().eq('id', delRfq.id));
-      edit(() => setEnq((e) => e && { ...e, lines: e.lines.map((l) => (l.pick === delRfq.id ? { ...l, pick: null } : l)) }));
+      const gone = must(await sb.from('rfqs').delete().eq('id', delRfq.id).select('id')) as { id: string }[]; // no rows: not allowed
+      if (!gone.length) throw new Error('Nothing was removed.');
+      edit(() => setEnq((e) => e && { ...e, lines: e.lines.map((l) => (l.pick === delRfq.id ? unpick(l) : l)) }));
       await invalidate(qk.rfqs); setDelRfq(null); toast.success('RFQ removed');
     } catch (e) { toast.error('Only an admin can delete RFQs', { description: errMsg(e) }); }
   };
@@ -184,7 +190,7 @@ export default function EnquiryDetail() {
                           {has ? (
                             <div className={cn('flex items-center gap-1 rounded-lg border px-1', chosen ? 'border-gold bg-gold-soft' : p != null && p === bp ? 'border-ok/50 bg-ok-soft' : 'border-line')}>
                               <Input type="number" min="0" step="0.01" value={p ?? ''} onChange={(e) => setPrice(r.id, l.id, num(e.target.value))} placeholder="—" className="h-8 min-w-0 border-0 bg-transparent px-1 shadow-none tabular" aria-label={`${r.supplier_name} price`} />
-                              <button type="button" disabled={p == null} onClick={() => setLine(i, { pick: chosen ? null : r.id })} className={cn('grid size-6 shrink-0 place-items-center rounded-md', chosen ? 'bg-gold text-white dark:text-navy' : 'text-muted hover:bg-surface-2 disabled:opacity-30')} aria-label="Use this supplier" title="Buy from this supplier"><Check className="size-3.5" /></button>
+                              <button type="button" disabled={p == null} onClick={() => setLine(i, chosen ? unpick(l) : { pick: r.id })} className={cn('grid size-6 shrink-0 place-items-center rounded-md', chosen ? 'bg-gold text-white dark:text-navy' : 'text-muted hover:bg-surface-2 disabled:opacity-30')} aria-label="Use this supplier" title="Buy from this supplier"><Check className="size-3.5" /></button>
                             </div>
                           ) : <span className="text-xs text-muted">not asked</span>}
                         </td>

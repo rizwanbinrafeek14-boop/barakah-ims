@@ -15,7 +15,7 @@ export function ProductPicker({ value, onChange, products }: { value: string; on
   const selected = products.find((p) => p.id === value);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return (s ? products.filter((p) => p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s)) : products).slice(0, 60);
+    return products.filter((p) => !p.archived_at && (!s || p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s))).slice(0, 60);
   }, [q, products]);
   if (selected) {
     return (
@@ -65,8 +65,8 @@ export function StockUpdateDialog({ open, onClose, product }: { open: boolean; o
   }, [open, product]);
   if (!product) return null;
   const submit = async () => {
-    const next = { bv: parseInt(q.bv) || 0, is: parseInt(q.is) || 0, sw: parseInt(q.sw) || 0 };
-    if (Object.values(next).some((n) => n < 0)) { toast.error('Quantities cannot be negative'); return; }
+    const next = { bv: Number(q.bv.trim() || NaN), is: Number(q.is.trim() || NaN), sw: Number(q.sw.trim() || NaN) };
+    if (Object.values(next).some((n) => !Number.isInteger(n) || n < 0)) { toast.error('Enter a whole number, 0 or more, for every company'); return; }
     setSaving(true);
     try {
       const n = await setStock(product, next, { notes, reference: ref, userId: profile?.id });

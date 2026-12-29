@@ -36,7 +36,7 @@ function channels(doc: PDFDocument, d: PDFDict): 1 | 3 | null {
 
 async function decodeToBitmap(doc: PDFDocument, s: PDFRawStream): Promise<ImageBitmap | null> {
   const d = s.dict;
-  if (d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Decode'))) return null;
+  if (d.get(PDFName.of('ImageMask')) || d.get(PDFName.of('Mask')) || d.get(PDFName.of('Decode'))) return null;
   if (num(d, 'BitsPerComponent') !== 8) return null;
   const filter = d.get(PDFName.of('Filter'));
   const f = filter instanceof PDFName ? filter.decodeText() : filter instanceof PDFArray && filter.size() === 1 ? (filter.get(0) as PDFName).decodeText?.() : filter ? 'other' : 'none';

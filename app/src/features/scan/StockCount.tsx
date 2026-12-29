@@ -10,13 +10,16 @@ import { COMPANY_NAMES } from '@/domain/companies';
 import { qtyOf } from '@/domain/stock';
 import { formatSAR } from '@/domain/money';
 import { useAuth, usePerms, logActivity } from '@/lib/auth';
-import { downloadBlob, errMsg, safeLocal, toCSV } from '@/lib/utils';
+import { downloadBlob, errMsg, safeLocal, toCSV, todayISO } from '@/lib/utils';
 import { CameraScanner } from './CameraScanner';
 import { findScanned } from './ScanDialog';
 
 interface Session { company: CompanyCode; counts: Record<string, number>; order: string[]; started: string }
 const KEY = 'bims_stock_count';
-const load = (): Session | null => { try { return JSON.parse(safeLocal(KEY) || 'null'); } catch { return null; } };
+/** The saved count, unless it is damaged or for a company this person can't use. */
+const load = (allowed: CompanyCode[]): Session | null => {
+  try { const s = JSON.parse(safeLocal(KEY) || 'null'); return s && s.counts && Array.isArray(s.order) && allowed.includes(s.company) ? s : null; } catch { return null; }
+};
 
 /** Cycle count: scan or pick items, type the physical count, review variances, apply in one go. Saved on this device. */
 export default function StockCount() {
@@ -24,7 +27,7 @@ export default function StockCount() {
   const { profile } = useAuth();
   const perms = usePerms();
   const invalidate = useInvalidate();
-  const [s, setS] = useState<Session>(() => load() || { company: perms.companies[0] || 'bv', counts: {}, order: [], started: new Date().toISOString() });
+  const [s, setS] = useState<Session>(() => load(perms.companies) || { company: perms.companies[0] || 'bv', counts: {}, order: [], started: new Date().toISOString() });
   const [scanning, setScanning] = useState(false);
   const [pick, setPick] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -58,7 +61,7 @@ export default function StockCount() {
     } catch (e) { toast.error(`Stopped after ${done} adjustment(s)`, { description: errMsg(e) }); }
     await invalidate(qk.products, qk.movements); setBusy(false); setConfirm(false);
   };
-  const exportCsv = () => downloadBlob(toCSV([['Code', 'Product', 'System', 'Counted', 'Difference'], ...rows.map((r) => [r.p.code, r.p.name, r.sys, r.counted, r.diff])]), `stock_count_${s.company}_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+  const exportCsv = () => downloadBlob(toCSV([['Code', 'Product', 'System', 'Counted', 'Difference'], ...rows.map((r) => [r.p.code, r.p.name, r.sys, r.counted, r.diff])]), `stock_count_${s.company}_${todayISO()}.csv`, 'text/csv');
 
   return (
     <div>

@@ -27,7 +27,7 @@ export const COMPANY_INFO: Record<CompanyCode, CompanyInfo> = {
     taglineEn: 'Electro - Mechanical - Pipe & Fittings', taglineAr: 'جميع الادوات الصحية - الكترونيات - وميكانيكية - مواسير',
     cr: '2051162001', vat: '300400015800003',
     address: 'Prince Talal St. Cross 4/5, Al-Khobar, Kingdom of Saudi Arabia',
-    addressAr: 'شارع الأمير تلال تقاطع ٤/٥ الخبر المملكة العربية السعودية',
+    addressAr: 'شارع الأمير طلال تقاطع ٤/٥ الخبر المملكة العربية السعودية',
     phone: 'Telefax 013 8952399', email: 'ironspring786@gmail.com',
     accentColor: '#8b1c1c', accentColor2: '#dc2626',
   },

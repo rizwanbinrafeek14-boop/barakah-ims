@@ -8,7 +8,7 @@ import { COMPANY_NAMES } from '@/domain/companies';
 import { movementDelta, movementQty } from '@/domain/stock';
 import { usePerms } from '@/lib/auth';
 import { useUI } from '@/lib/ui-store';
-import { downloadBlob, fmtDateTime, toCSV } from '@/lib/utils';
+import { downloadBlob, fmtDateTime, toCSV, todayISO } from '@/lib/utils';
 
 const TYPE_ICON = { in: ArrowDownLeft, out: ArrowUpRight, transfer: Repeat, adjustment: SlidersHorizontal } as const;
 
@@ -42,7 +42,7 @@ export default function Movements() {
   const exportCsv = () => {
     downloadBlob(toCSV([['Date', 'Product', 'Code', 'Type', 'Company', 'Qty change', 'Reference', 'Notes', 'User'],
       ...list.map((m) => { const p = pmap.get(m.product_id); return [m.created_at, p?.name, p?.code, m.type, COMPANY_NAMES[m.company] || m.company, movementDelta(m) || movementQty(m), m.reference, m.notes, m.profiles?.full_name]; })]),
-      `movements_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+      `movements_${todayISO()}.csv`, 'text/csv');
   };
 
   return (

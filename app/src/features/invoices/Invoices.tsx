@@ -10,7 +10,7 @@ import { usePerms, logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode, type Invoice } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { formatSAR } from '@/domain/money';
-import { errMsg, fmtDate, todayISO } from '@/lib/utils';
+import { dayISO, errMsg, fmtDate, todayISO } from '@/lib/utils';
 import { balanceOf, daysOverdue, paidOn } from '@/domain/payments';
 import { PaymentDialog } from './PaymentDialog';
 
@@ -36,8 +36,8 @@ export default function Invoices() {
   const live = invoices.filter((i) => i.status !== 'void');
   const unpaid = live.filter((i) => owed(i) > 0);
   const overdue = unpaid.filter((i) => late(i) > 0);
-  const month = new Date().toISOString().slice(0, 7);
-  const thisMonth = live.filter((i) => i.issued_at.slice(0, 7) === month);
+  const month = today.slice(0, 7);
+  const thisMonth = live.filter((i) => dayISO(i.issued_at).slice(0, 7) === month);
 
   const setStatus = async (i: Invoice, status: Invoice['status']) => {
     try { must(await sb.from('invoices').update({ status }).eq('id', i.id)); logActivity('invoice_' + status, `Invoice ${i.inv_no} marked ${status}`, { company: i.company, ref_id: i.inv_no }); await invalidate(qk.invoices); toast.success(`${i.inv_no} marked ${status}`); }

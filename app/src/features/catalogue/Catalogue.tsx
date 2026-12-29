@@ -14,8 +14,8 @@ import { cn } from '@/lib/utils';
 
 export default function Catalogue() {
   const { mat, cat } = useParams();
-  if (mat && cat) return <CategoryView mat={decodeURIComponent(mat)} cat={decodeURIComponent(cat)} />;
-  if (mat) return <MaterialView mat={decodeURIComponent(mat)} />;
+  if (mat && cat) return <CategoryView mat={mat} cat={cat} />;
+  if (mat) return <MaterialView mat={mat} />;
   return <Home />;
 }
 

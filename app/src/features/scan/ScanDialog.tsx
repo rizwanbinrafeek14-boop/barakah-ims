@@ -30,7 +30,7 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
   const [hit, setHit] = useState<Product | null>(null);
   const [miss, setMiss] = useState('');
   const [mode, setMode] = useState<'in' | 'out'>('out');
-  const [co, setCo] = useState<CompanyCode>(() => (safeLocal('bims_scan_co') as CompanyCode) || perms.companies[0] || 'bv');
+  const [co, setCo] = useState<CompanyCode>(() => perms.companies.find((c) => c === safeLocal('bims_scan_co')) || perms.companies[0] || 'bv');
   const [qty, setQty] = useState('1');
   const [busy, setBusy] = useState(false);
 
@@ -70,7 +70,7 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {COMPANIES.map((c) => (
-              <button key={c} onClick={() => { setCo(c); safeLocal('bims_scan_co', c); }} className={`rounded-xl border px-2 py-1.5 text-start ${co === c ? 'border-gold bg-surface' : 'border-line bg-surface/60'}`}>
+              <button key={c} disabled={!perms.canCompany(c)} onClick={() => { setCo(c); safeLocal('bims_scan_co', c); }} className={`rounded-xl border px-2 py-1.5 text-start ${co === c ? 'border-gold bg-surface' : 'border-line bg-surface/60'}`}>
                 <p className="truncate text-[11px] text-muted">{COMPANY_NAMES[c]}</p><p className="text-lg font-semibold tabular">{qtyOf(hit, c)}</p>
               </button>
             ))}
@@ -78,7 +78,7 @@ export function ScanDialog({ open, onClose }: { open: boolean; onClose(): void }
           {perms.canEdit && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <Segmented value={mode} onChange={setMode} options={[{ value: 'out', label: <span className="flex items-center gap-1"><ArrowUpRight className="size-4" />Out</span> }, { value: 'in', label: <span className="flex items-center gap-1"><ArrowDownLeft className="size-4" />In</span> }]} />
-              <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-auto flex-1 sm:hidden">{COMPANIES.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
+              <Select value={co} onChange={(e) => setCo(e.target.value as CompanyCode)} className="w-auto flex-1 sm:hidden">{perms.companies.map((c) => <option key={c} value={c}>{COMPANY_NAMES[c]}</option>)}</Select>
               <Input type="number" min="1" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className="w-20 text-center font-semibold tabular" aria-label="Quantity" />
               <Button variant={mode === 'out' ? 'danger' : 'success'} loading={busy} onClick={apply} className="flex-1">{mode === 'out' ? 'Stock out' : 'Stock in'}</Button>
             </div>

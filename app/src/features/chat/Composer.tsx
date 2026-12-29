@@ -39,7 +39,7 @@ function RecordPicker({ onPick, onClose }: { onPick(r: RecordLink): void; onClos
 }
 
 export function Composer({ room, me, people, replyTo, onCancelReply, editing, onCancelEdit, onSaveEdit, onFiles, dropped }: {
-  room: string; me: string; people: Profile[]; replyTo: ChatMessage | null; onCancelReply(): void; editing: ChatMessage | null; onCancelEdit(): void; onSaveEdit(id: string, body: string): Promise<void>;
+  room: string; me: string; people: Profile[]; replyTo: ChatMessage | null; onCancelReply(): void; editing: ChatMessage | null; onCancelEdit(): void; /** Resolves to false when it wasn't saved, so the text stays. */ onSaveEdit(id: string, body: string): Promise<boolean>;
   onFiles?(): void; dropped: File[];
 }) {
   const { sendTyping } = useChat();
@@ -58,7 +58,9 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
   const ta = useRef<HTMLTextAreaElement>(null);
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 
-  useEffect(() => { setText(''); setFiles([]); setRecord(null); setPicked(new Map()); }, [room]);
+  useEffect(() => { setText(''); setFiles([]); setRecord(null); setPicked(new Map()); setRec(null); }, [room]);
+  // Leaving the chat mid-recording switches the microphone off and sends nothing
+  useEffect(() => () => rec?.recorder.stream.getTracks().forEach((t) => t.stop()), [rec]);
   useEffect(() => { if (editing) { setText(editing.body || ''); ta.current?.focus(); } }, [editing]);
   useEffect(() => { if (dropped.length) addFiles(dropped); }, [dropped]);
   useEffect(() => { if (!rec) return; const t = setInterval(() => setSecs(Math.round((Date.now() - rec.start) / 1000)), 500); return () => clearInterval(t); }, [rec]);
@@ -81,7 +83,7 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
   };
 
   const send = async () => {
-    if (editing) { if (text.trim()) { await onSaveEdit(editing.id, text.trim()); setText(''); } return; }
+    if (editing) { if (text.trim()) { if (await onSaveEdit(editing.id, text.trim())) setText(''); } return; }
     if (!text.trim() && !files.length && !record) return;
     setBusy(files.length ? `Uploading ${files.length} file${files.length > 1 ? 's' : ''}…` : 'Sending…');
     try {
@@ -96,6 +98,7 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
   const startRec = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!ta.current) { stream.getTracks().forEach((t) => t.stop()); return; } // left the chat while the browser was asking
       const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported(m));
       const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); const chunks: Blob[] = [];
       recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -143,7 +146,7 @@ export function Composer({ room, me, people, replyTo, onCancelReply, editing, on
           <button type="button" onClick={() => setPicker(true)} className="grid size-10 shrink-0 place-items-center rounded-xl text-ink-2 hover:bg-surface-2" title="Link an enquiry, quotation, product…" aria-label="Link a record"><Hash className="size-5" /></button>
           <textarea ref={ta} rows={1} value={text} disabled={!!busy} placeholder={editing ? 'Edit message' : 'Type a message — @ to mention, # to link a record'} aria-label="Message"
             onChange={(e) => onChange(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !coarse) { e.preventDefault(); void send(); } if (e.key === 'Escape') { setMention(null); onCancelEdit(); onCancelReply(); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !coarse) { e.preventDefault(); void send(); } if (e.key === 'Escape') { setMention(null); if (editing) setText(''); onCancelEdit(); onCancelReply(); } }}
             onPaste={(e) => { const fs = Array.from(e.clipboardData.files); if (fs.length) { e.preventDefault(); addFiles(fs); } }}
             className="max-h-36 min-h-10 flex-1 resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 text-[14px] leading-snug outline-none focus:border-gold" />
           {text.trim() || files.length || record || editing ? (
