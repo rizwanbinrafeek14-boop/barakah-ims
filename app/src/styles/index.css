@@ -92,6 +92,7 @@
 
 /* No 300ms tap delay and no grey tap flash: every control gives its own instant feedback instead. */
 html { -webkit-text-size-adjust: 100%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+html.no-zoom { touch-action: pan-x pan-y; } /* set by AppShell */
 /* iPhones zoom the page in when a box with text under 16px is tapped, and stay zoomed. Outside any layer, so it beats text-sm. */
 @media (pointer: coarse) { input, textarea, select { font-size: 16px; } }
 :root {
