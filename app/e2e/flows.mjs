@@ -1043,6 +1043,27 @@ await flow('phone: tapping a box never zooms the page in, and no page is wider t
   if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/quote.png` });
 }, { phone: true, touch: true });
 
+await flow('phone: two fingers do not zoom the app, but still zoom a printed document', async ({ page, db }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const pinch = async () => { // two real touch points; Input.synthesizePinchGesture does nothing headless
+    const at = (d) => [{ x: 195, y: 420 - d, id: 0 }, { x: 195, y: 420 + d, id: 1 }];
+    const send = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await send('touchStart', at(30)); for (let d = 40; d <= 120; d += 10) await send('touchMove', at(d)); await send('touchEnd', []);
+    await page.waitForTimeout(300); return page.evaluate(() => visualViewport.scale);
+  };
+  for (const path of ['/', '/products', '/more']) {
+    await page.goto(BASE + path); await page.locator('main').waitFor();
+    assert.equal(await pinch(), 1, path);
+    assert.equal(await page.evaluate(() => { const e = new Event('gesturestart', { bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; }), true, 'iPhone pinch stopped');
+  }
+  await page.evaluate((u) => { history.pushState({ idx: 1 }, '', u); dispatchEvent(new PopStateEvent('popstate')); }, `/quotations/${db.quotations[0].id}/print`); // without a reload, as in the app
+  await page.locator('.print-root').waitFor();
+  assert.ok(await pinch() > 1.3, 'document zooms');
+  await page.getByRole('button', { name: 'Back' }).click(); // back in the app, the zoom left over is gone
+  await page.locator('main').waitFor(); await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => visualViewport.scale), 1);
+}, { phone: true, touch: true });
+
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
   await page.goto(BASE + '/customers');
   await page.getByRole('button', { name: 'Add customer' }).first().click();

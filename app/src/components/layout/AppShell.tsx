@@ -310,6 +310,27 @@ const mobileTabs = (quotations: boolean) => [
   { to: '/more', key: 'more', icon: Menu },
 ];
 
+/**
+ * The app keeps its size on a phone, like a native app: no pinch or double-tap zoom. Printed documents
+ * still zoom, because an A4 page is too small to read on a phone.
+ */
+function useFixedZoom(fixed: boolean) {
+  useEffect(() => {
+    if (!fixed) return;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const prev = meta?.content;
+    if (meta) meta.content = `${prev}, maximum-scale=1, user-scalable=no`; // also undoes a zoom left over from a document
+    document.documentElement.classList.add('no-zoom');
+    const stop = (e: Event) => e.preventDefault(); // iPhones ignore user-scalable; their pinch starts with this event
+    document.addEventListener('gesturestart', stop, { passive: false });
+    return () => {
+      if (meta && prev != null) meta.content = prev;
+      document.documentElement.classList.remove('no-zoom');
+      document.removeEventListener('gesturestart', stop);
+    };
+  }, [fixed]);
+}
+
 export function AppShell() {
   const { t } = useTranslation();
   const { profile } = useAuth();
@@ -334,6 +355,7 @@ export function AppShell() {
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
 
   const isPrint = loc.pathname.includes('/print') || loc.pathname.includes('/delivery-note') || loc.pathname === '/labels' || loc.pathname === '/catalogue-print';
+  useFixedZoom(!isPrint);
   if (isPrint) return <Outlet />;
 
   return (
