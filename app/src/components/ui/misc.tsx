@@ -4,7 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { useHeroGlass } from '@/components/hero/useHeroGlass';
 
 export function Card({ className, children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('liquid-frost min-w-0', className)} {...p}>{children}</div>;
+  return <div className={cn('isolate rounded-2xl border border-line bg-surface shadow-card min-w-0', className)} {...p}>{children}</div>;
 }
 export function CardHeader({ title, subtitle, action, icon: Icon, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: LucideIcon; className?: string }) {
   return (
@@ -38,10 +38,10 @@ export function Badge({ tone = 'neutral', children, className, dot }: { tone?: T
   );
 }
 
-/** A slim title bar on every page. It is dark in both themes, so its actions get the dark tokens. */
+/** A slim black title bar on every page. It is dark in both themes, so its actions get the dark tokens. */
 export function PageHeader({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="page-hero mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl px-4 py-3 sm:px-6 sm:py-4">
+    <section className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl bg-navy px-4 py-3 text-white sm:px-6 sm:py-4 dark:bg-surface-2">
       <div className="min-w-0 flex-1 basis-36">
         <h1 className="text-xl font-bold tracking-tight text-white sm:text-2xl">{title}</h1>
         {subtitle && <p className="mt-0.5 text-[13px] text-white/70">{subtitle}</p>}
@@ -80,7 +80,7 @@ export function Skeleton({ className }: { className?: string }) { return <div cl
 /** A stat is a number: label, figure, context. Only `bad` colours the figure; `icon` is accepted but not drawn. */
 export function StatCard({ label, value, sub, tone, loading, onClick }: { label: ReactNode; value: ReactNode; sub?: ReactNode; icon?: LucideIcon; tone?: 'gold' | 'ok' | 'bad' | 'info' | 'ai'; loading?: boolean; onClick?(): void }) {
   return (
-    <Card onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-white/10 sm:p-5', onClick && 'cursor-pointer hover:bg-white/10')}>
+    <Card onClick={onClick} className={cn('h-full min-w-0 p-4 transition-colors group-hover/stat:bg-surface-2 sm:p-5', onClick && 'cursor-pointer hover:bg-surface-2')}>
       <p className="truncate text-xs text-muted">{label}</p>
       {loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className={cn('mt-1 truncate text-2xl font-medium text-ink tabular sm:text-[28px]', tone === 'bad' && 'text-bad')}>{value}</p>}
       {sub && <p className="mt-1 truncate text-xs text-muted">{sub}</p>}

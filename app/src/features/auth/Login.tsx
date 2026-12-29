@@ -29,7 +29,6 @@ export function Login() {
 
   return (
     <div className="grid min-h-dvh gap-4 p-3 sm:p-4 lg:grid-cols-[1.1fr_1fr]">
-      <div aria-hidden className="app-photo" />
       <aside ref={hero} className="page-hero relative hidden overflow-hidden rounded-[28px] p-12 lg:flex lg:flex-col">
         <div className="relative">
           <Logo variant="white" mark={false} className="h-24 w-auto" />

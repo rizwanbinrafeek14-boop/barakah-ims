@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as DM from '@radix-ui/react-dropdown-menu';
-import { MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
+import { FileText, MessageSquare, PhoneMissed, UserRound, ScanLine, Bell, ChevronRight, Languages, LogOut, Menu, Moon, Plus, Search, Sun, LayoutDashboard, Package, ArrowLeftRight, TriangleAlert } from 'lucide-react';
 import { NAV, type NavItem } from '@/lib/nav';
 import { usePerms, useAuth, setActivityUser } from '@/lib/auth';
 import { useCanSee } from '@/lib/access';
@@ -116,7 +116,7 @@ function SidebarUser() {
   const { openProfile } = useProfileDialog();
   return (
     <button type="button" onClick={openProfile} title="My profile" className="flex w-full items-center gap-3 rounded-2xl px-1.5 py-1 text-start outline-none hover:bg-white/[.06] focus-visible:ring-2 focus-visible:ring-gold-2/80">
-      <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-10 border-2 border-white/50 bg-[#0b1830] text-[13px] text-gold-2">
+      <UserAvatar name={profile?.full_name || profile?.email} url={profile?.avatar_url} className="size-10 border-2 border-white/50 bg-navy text-[13px] text-gold-2">
         <span className={cn('absolute -end-0.5 -bottom-0.5 size-3 rounded-full border-2 border-white', connected ? 'bg-ok' : 'bg-white/40')} title={connected ? 'Live sync on' : 'Live sync offline'} />
       </UserAvatar>
       <span className="sb-fade min-w-0 leading-tight">
@@ -302,10 +302,11 @@ function useAccountBridge() {
   }, [mine, refreshProfile, nav]);
 }
 
-const MOBILE_TABS = [
+const mobileTabs = (quotations: boolean) => [
   { to: '/', key: 'home', icon: LayoutDashboard },
   { to: '/products', key: 'inventory', icon: Package },
-  { to: '/movements', key: 'stock', icon: ArrowLeftRight },
+  // staff without Quotations (Settings → Employee access) keep Stock here
+  quotations ? { to: '/quotations', key: 'quotations', icon: FileText } : { to: '/movements', key: 'stock', icon: ArrowLeftRight },
   { to: '/more', key: 'more', icon: Menu },
 ];
 
@@ -313,6 +314,7 @@ export function AppShell() {
   const { t } = useTranslation();
   const { profile } = useAuth();
   const perms = usePerms();
+  const tabs = mobileTabs(useCanSee()({ key: 'quotations' }));
   const { setPaletteOpen, open } = useUI();
   const loc = useLocation();
   const [collapsed, setCollapsed] = useState(() => safeLocal('bims_sidebar_collapsed') === '1');
@@ -348,7 +350,7 @@ export function AppShell() {
         <button
           onClick={() => setCollapsed((c) => !c)}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="absolute -end-3.5 top-[84px] z-[2] grid size-7 place-items-center rounded-full bg-white text-navy shadow-[0_6px_18px_rgba(10,19,37,.35)] ring-1 ring-black/5 transition-transform duration-[450ms] ease-[var(--ease-smooth)] outline-none hover:scale-[1.18] focus-visible:ring-2 focus-visible:ring-gold-2"
+          className="absolute -end-3.5 top-[84px] z-[2] grid size-7 place-items-center rounded-full bg-white text-navy shadow-[0_6px_18px_rgba(0,0,0,.35)] ring-1 ring-black/5 transition-transform duration-[450ms] ease-[var(--ease-smooth)] outline-none hover:scale-[1.18] focus-visible:ring-2 focus-visible:ring-gold-2"
         >
           <ChevronRight className={cn('size-4 stroke-[2.6] transition-transform duration-500 ease-[var(--ease-smooth)]', collapsed ? 'rtl:rotate-180' : 'rotate-180 rtl:rotate-0')} />
         </button>
@@ -381,7 +383,7 @@ export function AppShell() {
       {/* Phone bottom tabs */}
       <nav className="liquid-frost frost-tabs frost-thick safe-bottom fixed inset-x-3 bottom-3 z-30 lg:hidden">
         <div className="relative mx-auto grid max-w-lg grid-cols-5 items-end">
-          {MOBILE_TABS.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
+          {tabs.slice(0, 2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
           <div className="flex justify-center">
             {perms.canEdit ? (
               <button onClick={() => open({ kind: 'product-form' })} aria-label="Add product" className="-mt-5 grid size-14 place-items-center rounded-full bg-gold text-navy shadow-pop ring-4 ring-bg/70 transition-transform duration-150 active:scale-95">
@@ -389,7 +391,7 @@ export function AppShell() {
               </button>
             ) : <span />}
           </div>
-          {MOBILE_TABS.slice(2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
+          {tabs.slice(2).map((tab) => <TabLink key={tab.to} to={tab.to} icon={tab.icon} label={t(`nav.${tab.key}`)} />)}
         </div>
       </nav>
 
