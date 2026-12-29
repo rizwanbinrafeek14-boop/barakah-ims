@@ -27,12 +27,21 @@ async function flow(name, fn, opts = {}) {
 }
 const w = (writes, table, method) => writes.filter((x) => x.table === table && (!method || x.method === method));
 
-await flow('login screen signs in', async ({ page }) => {
+/** A photo of a typed enquiry. */
+async function enquiryPhoto(page) {
+  const p = await page.context().newPage();
+  await p.setContent('<body style="margin:40px;font:28px Arial;background:#fff"><p>1. Gate valve 4 inch 150# CS flanged - 6 NOS</p><p>2. Gasket spiral wound 4 inch 150# - 12 PCS</p><p>3. Pipe seamless 6 inch SCH40 - 20 MTR</p></body>');
+  const buffer = await p.screenshot(); await p.close();
+  return { name: 'enq.png', mimeType: 'image/png', buffer };
+}
+
+await flow('login screen signs in', async ({ page, writes }) => {
   await page.goto(BASE + '/');
   await page.getByLabel('Email').fill('admin@example.com');
   await page.locator('input[type=password]').fill('secret123');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByText('Units in stock').waitFor();
+  assert.ok(w(writes, 'profiles', 'PATCH').some((x) => x.body.last_login), 'last login saved');
 }, { mock: { loggedIn: false } });
 
 await flow('add product with opening stock', async ({ page, writes }) => {
@@ -158,52 +167,50 @@ await flow('+ on a family in the products list opens the line page filled in', a
   for (const [p, n, sz] of [[a, 'CPVC ZETA BUSH 1"', '1"'], [b, 'CPVC ZETA BUSH 2"', '2"']]) Object.assign(p, { name: n, size: sz, sub_type: 'Bush', category: 'Fittings', material: 'CPVC', card_id: null });
   await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
   await page.goto(BASE + '/products?q=zeta');
-  await page.getByRole('button', { name: 'Add sizes to CPVC ZETA BUSH' }).click();
+  await page.getByRole('button', { name: 'Add sizes to BUSH' }).click();
   await page.waitForURL(/\/products\/new$/);
   assert.equal(await page.getByLabel('Sub-category (family)').inputValue(), 'Bush');
   await page.getByLabel('Size, line 1').fill('3"');
-  assert.equal(await page.getByLabel('Product name, line 1').inputValue(), 'CPVC ZETA BUSH 3"', 'named like the list family');
+  assert.equal(await page.getByLabel('Product name, line 1').inputValue(), 'CPVC BUSH 3"', 'named like the list family');
   await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
   await page.getByText('1 product(s) added').waitFor();
   const ins = w(writes, 'products', 'POST')[0].body;
-  assert.deepEqual([ins.name, ins.sub_type, ins.material, ins.category, ins.unit], ['CPVC ZETA BUSH 3"', 'Bush', 'CPVC', 'Fittings', 'PCS']);
+  assert.deepEqual([ins.name, ins.sub_type, ins.material, ins.category, ins.unit], ['CPVC BUSH 3"', 'Bush', 'CPVC', 'Fittings', 'PCS']);
 });
 
-await flow('list: schedule cards sit inside one family (CS CON RED → S/40, S/80)', async ({ page, db }) => {
-  const [a, b, c, d] = db.products.filter((x) => x.unit === 'PCS');
-  const set = (p, name, card) => Object.assign(p, { name, material: 'CS', category: 'Fittings', card_id: card, sub_type: card ? name.replace(/ \d.*$/, '') : null, archived: false });
-  set(a, 'CS CON RED S/40 BW 2"X1"', 'c40'); set(b, 'CS CON RED S/40 BW 3"X2"', 'c40'); set(c, 'CS CON RED S/80 BW 2"X1"', 'c80'); set(d, 'CS CON RED S/XXS BW 6"X5"', null);
+await flow('list: product → brand → schedule → sizes; every product listed once', async ({ page, db }) => {
+  const items = db.products.filter((x) => x.unit === 'PCS').slice(0, 4);
+  ['S/40 BW 2"X1"', 'S/40 BW 3"X2"', 'S/80 BW 2"X1"', 'S/XXS BW 6"X5"'].forEach((n, i) => Object.assign(items[i], { name: `CS CON RED ${n}`, size: null, brand: 'ZETA', material: 'CS', category: 'Fittings', card_id: null, sub_type: null }));
   await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
   await page.goto(BASE + '/products');
   await page.getByRole('heading', { name: 'CS', exact: true }).waitFor(); // a heading per material
-  await page.getByText('3 groups · 4 variants').or(page.getByText('2 groups · 4 variants')).click();
-  await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
-  await page.getByText(b.name).waitFor();
-  await page.getByText(d.name).waitFor();
-  await page.getByText(c.name).waitFor(); // a card with one product shows that product
-  await page.getByRole('heading', { name: 'CS', exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: '/tmp/claude-0/s/032028405304/scratchpad/groups.png' });
-  await page.getByText('CS CON RED S/40 BW', { exact: true }).click();
-  await page.getByText(b.name).waitFor({ state: 'detached' });
+  assert.equal(await page.getByText(items[0].name).count(), 0, 'closed to begin with');
+  await page.getByText('CON RED', { exact: true }).click();
+  await page.getByText(items[3].name).waitFor();
+  for (const p of items) assert.equal(await page.getByText(p.name, { exact: true }).count(), 1, `${p.name} once`);
+  await page.getByText('CON RED', { exact: true }).click();
+  await page.getByText(items[0].name).waitFor({ state: 'detached' });
 });
 
-await flow('list: a product on no card sits in its card, never both inside and outside', async ({ page, db }) => {
-  const [a, b, c, d, e, f] = db.products.filter((x) => x.unit === 'PCS');
-  const set = (p, name, card) => Object.assign(p, { name, code: name.slice(-9), size: null, material: 'CS', category: 'Fittings', card_id: card, sub_type: card ? 'CS CON RED S/80 BW' : null });
-  set(a, 'CS CON RED S/80 BW A234 WPB 3/4"X1/2"', 'c80'); set(b, 'CS CON RED S/80 BW A234 WPB 2"X1 1/2"', 'c80');
-  set(c, 'CS CON RED S/80 BW A234 WPB 1 1/4"X1/2"', null);
-  set(d, 'CS CON RED S/XXS BW A234 WPB 2"X1"', null); set(e, 'CS CON RED S/XXS BW A234 WPB 2"X1/2"', null);
-  set(f, 'CS CON RED S/160 BW A234 WPB 3"X2"', null);
-  await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
-  await page.goto(BASE + '/products');
-  await page.getByText('2 groups · 6 variants').click();
-  await page.getByText(f.name).waitFor(); // alone in its line: a single row
-  assert.equal(await page.getByText(c.name).count(), 0, 'the loose S/80 is not listed outside the card');
-  await page.getByText('CS CON RED S/80 BW', { exact: true }).click();
-  await page.getByText(c.name).waitFor(); // inside the card
-  await page.getByText('CS CON RED S/XXS BW A234 WPB', { exact: true }).click();
-  await page.getByText(e.name).waitFor();
-  assert.equal(await page.getByText(c.name).count(), 1, 'listed once');
+await flow('quotation: a typed line without a quantity is refused, and a retry does not make a second quotation', async ({ page, db, writes }) => {
+  await page.goto(BASE + '/quotations?new=1');
+  const dlg = page.getByRole('dialog');
+  await dlg.getByPlaceholder('Company or person').fill('Retry Co');
+  await dlg.getByPlaceholder('Search product or type a description').fill('Special item');
+  await dlg.getByLabel('Unit price').fill('10');
+  await dlg.getByLabel('Qty').fill('0');
+  await dlg.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText(/needs a quantity above 0/).waitFor();
+  assert.equal(w(writes, 'quotations', 'POST').length, 0);
+  await dlg.getByLabel('Qty').fill('2');
+  let fail = true;
+  await page.route(/rest\/v1\/quotation_lines/, (route) => (fail && route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { message: 'connection lost' } }) : route.fallback()));
+  await dlg.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByText('Could not save quotation').waitFor();
+  fail = false;
+  await dlg.getByRole('button', { name: 'Save draft' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  assert.equal(db.quotations.filter((q) => q.client === 'Retry Co').length, 1);
 });
 
 await flow('No photo filter; one photo for a whole family, and for selected products', async ({ page, db }) => {
@@ -214,10 +221,10 @@ await flow('No photo filter; one photo for a whole family, and for selected prod
   await page.addInitScript(() => localStorage.setItem('bims_inv_view2', 'list'));
   await page.goto(BASE + '/products?q=zeta');
   await page.getByLabel('No photo').check();
-  await page.getByRole('button', { name: 'Photo for CPVC ZETA TEE' }).waitFor();
+  await page.getByRole('button', { name: 'Photo for ZETA TEE' }).waitFor();
   assert.equal(await page.getByText(d.name).count(), 0, 'products with a photo are hidden');
-  await page.getByRole('button', { name: 'Photo for CPVC ZETA TEE' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Photo · CPVC ZETA TEE' });
+  await page.getByRole('button', { name: 'Photo for ZETA TEE' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Photo · ZETA TEE' });
   await dlg.getByText('For 2 products').waitFor();
   await dlg.getByRole('button', { name: 'Use Tee pic' }).click();
   await page.getByText('Photo assigned to 2 products').waitFor();
@@ -383,9 +390,9 @@ await flow('PO receive adds stock and marks received', async ({ page, writes, db
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm receipt' }).click();
   await page.getByText(/fully received/).waitFor();
   const pu = w(writes, 'products', 'PATCH')[0]; assert.equal(pu.body.qty_bv, 27);
-  const line = w(writes, 'purchase_order_lines', 'PATCH')[0]; assert.equal(line.body.qty_received, 20);
+  const po = db.purchase_orders[0]; assert.equal(po.purchase_order_lines[0].qty_received, 20);
   const mv = w(writes, 'stock_movements', 'POST')[0].body; assert.equal(mv.reference, 'PO-BV-2026-0001'); assert.equal(mv.qty_change, 20);
-  const st = w(writes, 'purchase_orders', 'PATCH').at(-1); assert.equal(st.body.status, 'received');
+  assert.equal(po.status, 'received');
 });
 
 await flow('PO page shows setup notice when table is missing', async ({ page }) => {
@@ -775,7 +782,7 @@ await flow('opening stock that cannot be recorded is put back to 0 and reported;
   await page.getByLabel('Stock at Barakah Valves, line 1').fill('7');
   await page.getByRole('button', { name: /^Save 1 product$/ }).first().click();
   await page.getByText('1 product(s) added').waitFor();
-  await page.getByText(/Opening stock not recorded for 1 product/).waitFor();
+  await page.getByText(/1 product\(s\) saved with something missing/).waitFor();
   const added = db.products.find((p) => p.sub_type === 'Omega Valve');
   assert.equal(added.qty_bv, 0, 'no stock without history');
   // Import: the batch stays, at 0 stock, and the import says so
@@ -890,7 +897,7 @@ await flow('enquiry photo: AI reader fills lines + header, flags unsure', async 
   await page.goto(BASE + '/enquiries');
   await page.getByRole('button', { name: 'New enquiry' }).first().click();
   const dlg = page.getByRole('dialog');
-  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await dlg.locator('input[type=file]').setInputFiles(await enquiryPhoto(page));
   await page.waitForFunction(() => document.querySelectorAll('[aria-label=Description]').length === 2);
   assert.equal(body.files[0].media_type, 'image/jpeg');
   assert.equal(await dlg.getByPlaceholder('Company or person').inputValue(), 'Al Rashed Co.');
@@ -905,7 +912,7 @@ await flow('enquiry photo: falls back to basic reader when AI is not set up', as
   await page.goto(BASE + '/enquiries');
   await page.getByRole('button', { name: 'New enquiry' }).first().click();
   const dlg = page.getByRole('dialog');
-  await dlg.locator('input[type=file]').setInputFiles('/tmp/claude-0/ocr/enq.png');
+  await dlg.locator('input[type=file]').setInputFiles(await enquiryPhoto(page));
   await page.getByText(/AI reader is not set up yet/).waitFor({ timeout: 60000 });
   assert.ok((await dlg.getByLabel('Description').count()) >= 2);
 });
@@ -949,7 +956,7 @@ await flow('team chat: voice call shows calling screen and can be cancelled', as
   await dlg.getByRole('button', { name: 'End call' }).click();
   await dlg.waitFor({ state: 'detached' });
   await page.waitForFunction(() => true);
-  assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed call')));
+  assert.ok(writes.some((x) => x.table === 'chat_messages' && x.body?.body?.includes('Missed voice call')));
 });
 
 await flow('weight calculator: pipe by size and schedule, then a beam', async ({ page }) => {
@@ -991,8 +998,8 @@ await flow('phone: Quotations tab in the bottom bar', async ({ page }) => {
 }, { phone: true });
 
 await flow('phone sheet: short drag springs back, long drag down closes it', async ({ page }) => {
-  await page.goto(BASE + '/products');
-  await page.getByRole('button', { name: 'Add product' }).first().click();
+  await page.goto(BASE + '/customers');
+  await page.getByRole('button', { name: 'Add customer' }).first().click();
   const dlg = page.getByRole('dialog');
   await dlg.waitFor();
   await page.waitForTimeout(700);

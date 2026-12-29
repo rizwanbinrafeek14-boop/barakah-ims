@@ -12,7 +12,7 @@ import { usePerms, logActivity } from '@/lib/auth';
 import { COMPANIES, type CompanyCode, type Quotation, type QuotationStatus } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { normalizeQuotStatus, QUOTATION_STATUSES } from '@/domain/status';
-import { formatSAR, lineTotal } from '@/domain/money';
+import { formatSAR, lineTotal, savedVatRate } from '@/domain/money';
 import { errMsg, fmtDate } from '@/lib/utils';
 import { QuotationEditor } from './QuotationEditor';
 import { openWhatsApp, whatsappText } from './whatsapp';
@@ -34,7 +34,9 @@ export default function Quotations() {
   const [co, setCo] = useState<'' | CompanyCode>('');
   const [st, setSt] = useState<'' | QuotationStatus>('');
   const [editing, setEditing] = useState<Quotation | 'new' | null>(null);
-  const [viewing, setViewing] = useState<Quotation | null>(null);
+  const [prefill, setPrefill] = useState<{ lines: []; client_ref: string; client: string; contact: string; customer_id: string } | null>(null);
+  const [viewed, setViewing] = useState<Quotation | null>(null);
+  const viewing = viewed && (quotations.find((x) => x.id === viewed.id) || viewed); // the current copy, also after an edit
   const [deleting, setDeleting] = useState<Quotation | null>(null);
   const [busy, setBusy] = useState(false);
   const [invoicing, setInvoicing] = useState<Quotation | null>(null);
@@ -44,8 +46,15 @@ export default function Quotations() {
   useEffect(() => {
     const id = params.get('open');
     if (id && quotations.length) { const x = quotations.find((z) => z.id === id); if (x) setViewing(x); params.delete('open'); setParams(params, { replace: true }); }
-    if (params.get('new')) { setEditing('new'); params.delete('new'); setParams(params, { replace: true }); }
-  }, [params, quotations, setParams]);
+    if (params.get('new')) {
+      const cid = params.get('customer');
+      if (cid && customers.isLoading) return;
+      const c = cid ? (customers.data || []).find((x) => x.id === cid) : undefined;
+      setPrefill(c ? { lines: [], client_ref: '', customer_id: c.id, client: c.company || c.name, contact: [c.company && c.name, c.phone].filter(Boolean).join(' · ') } : null);
+      if (perms.canEdit) setEditing('new');
+      params.delete('new'); params.delete('customer'); setParams(params, { replace: true });
+    }
+  }, [params, quotations, setParams, customers.isLoading, customers.data, perms.canEdit]);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -79,7 +88,11 @@ export default function Quotations() {
   };
   const share = (x: Quotation) => {
     const phone = x.customer_id ? (customers.data || []).find((c) => c.id === x.customer_id)?.phone : null;
-    openWhatsApp(whatsappText(x, pmap, vatRate), phone);
+    openWhatsApp(whatsappText(x, pmap, savedVatRate(x, vatRate)), phone);
+  };
+
+  const notInvoiced = (x: Quotation, then: () => void) => {
+    if (invoiced.has(x.id)) toast.error(`${x.quot_no} has a tax invoice`, { description: 'Void the invoice first.' }); else then();
   };
 
   const Actions = ({ x }: { x: Quotation }) => {
@@ -93,8 +106,8 @@ export default function Quotations() {
       { label: 'Mark sent', icon: Send, on: () => setStatus(x, 'sent'), show: perms.canEdit && s === 'draft' },
       { label: 'Mark accepted', icon: Check, on: () => setStatus(x, 'accepted'), show: perms.canEdit && (s === 'sent' || s === 'draft') },
       { label: 'Mark rejected', icon: X, on: () => setStatus(x, 'rejected'), show: perms.canEdit && (s === 'sent' || s === 'draft') },
-      { label: 'Cancel', icon: Ban, on: () => setStatus(x, 'cancelled'), show: perms.canEdit && s !== 'cancelled' && s !== 'rejected' },
-      { label: 'Delete', icon: Trash2, on: () => setDeleting(x), show: perms.isAdmin, danger: true },
+      { label: 'Cancel', icon: Ban, on: () => notInvoiced(x, () => setStatus(x, 'cancelled')), show: perms.canEdit && s !== 'cancelled' && s !== 'rejected' },
+      { label: 'Delete', icon: Trash2, on: () => notInvoiced(x, () => setDeleting(x)), show: perms.isAdmin, danger: true },
     ];
     return (
       <DM.Root>
@@ -151,7 +164,7 @@ export default function Quotations() {
       </Card>
 
       {invoicing && <CreateInvoiceDialog quotation={invoicing} onClose={() => setInvoicing(null)} />}
-      {editing && <QuotationEditor open onClose={() => setEditing(null)} quotation={editing === 'new' ? undefined : editing} />}
+      {editing && <QuotationEditor open onClose={() => { setEditing(null); setPrefill(null); }} quotation={editing === 'new' ? undefined : editing} prefill={prefill} />}
 
       {viewing && (
         <Dialog open onOpenChange={(v) => !v && setViewing(null)} size="lg" title={viewing.client} description={<span className="font-mono">{viewing.quot_no} · {COMPANY_NAMES[viewing.company]}</span>}

@@ -12,6 +12,7 @@ describe('payments', () => {
   });
   it('reads days from payment terms', () => {
     expect([termsDays('45 days'), termsDays('Net 60'), termsDays('100% advance'), termsDays('As agreed'), termsDays(null)]).toEqual([45, 60, 0, 30, 30]);
+    expect([termsDays('50% advance, balance 45 days'), termsDays('30% after 60 days'), termsDays('Cash on delivery'), termsDays('100%')]).toEqual([45, 60, 0, 30]);
   });
   it('balance and overdue days', () => {
     const p = [pay('a', 400, '2026-10-10'), pay('b', 50, '2026-10-10')];

@@ -16,12 +16,11 @@ Do one of these:
 ## Step 2: Run the database updates (5 minutes)
 
 1. Open the Supabase SQL editor: <https://supabase.com/dashboard/project/cmxmqofpnwyftliwuvgp/sql/new>
-2. Paste each file from `app/supabase/migrations/` and click **Run**, in the order of the table below (005 goes last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
+2. Paste each file from `app/supabase/migrations/` and click **Run**, in the order of the table below (005, then 023, go last). Once v2 is open, **Settings → Database setup** gives you the same SQL with a **Copy** button and shows which updates are already done.
 
 | File | What it does | Old app still works? |
 |---|---|---|
 | `001_po_customers.sql` | Fixes *“Could not find the 'expected_date' column”* and adds the customer columns | ✅ yes |
-| `008_chat.sql` | Team chat: channels, groups, DMs, files (25 MB, private bucket), record threads | ✅ yes |
 | `002_suppliers.sql` | Adds the admin-only supplier list, filled from the supplier names on your POs | ✅ yes |
 | `003_movements_backfill.sql` | Makes stock movements saved by the old desktop app and the old mobile app count in every report | ✅ yes |
 | `004_doc_numbers.sql` | Running numbers such as `QT-BV-2026-0001` | ✅ yes |
@@ -31,7 +30,11 @@ Do one of these:
 | `009_calls.sql` | Call history for team voice calls (missed, incoming, outgoing) and the missed-call badge | ✅ yes |
 | `010_profile_notifications.sql` | Profile pictures and display names, email/password change requests an admin approves, and phone notifications for calls (needs 002 and 009, then the `team-actions` function below) | ✅ yes |
 | `011_quotation_terms.sql` | Validity, delivery time and payment terms as their own fields on quotations | ✅ yes |
+| `012_…` to `022_…` | Later features and fixes. **Settings → Database setup** describes each one and shows which are done | ✅ yes |
 | `005_security.sql` | Role protection: new sign-ups become viewers, and nobody can promote themselves | ⚠️ The **old** app's “Add user” stops working, so run this **after** you have switched to v2 |
+| `023_code_audit_rules.sql` | Security fixes from the code audit: private chats, document numbers, issued invoices, receiving purchase orders, and nothing reachable without signing in. Run it after all the others, 005 included | Not checked: run it once everyone uses v2 |
+
+After 023, deploy the current `extract-enquiry` and `team-actions` functions again (steps further below).
 
 Every script only *adds* things and can safely be run twice.
 

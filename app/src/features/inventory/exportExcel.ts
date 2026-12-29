@@ -4,6 +4,7 @@ import { COMPANY_NAMES } from '@/domain/companies';
 import { CATALOGUE_MATERIALS, MATERIALS } from '@/domain/catalogue';
 import { materialOf, sizeRankOf } from '@/domain/shop';
 import { isLowStock, qtyOf, stockValue, totalQty } from '@/domain/stock';
+import { todayISO } from '@/lib/utils';
 
 export interface ExportGroup { material: string; label: string; color: string; subs: { name: string; items: Product[] }[] }
 
@@ -159,7 +160,7 @@ export async function exportProductsExcel(products: Product[], threshold: number
   for (const k of ['price', 'value']) flat.getColumn(k).numFmt = '#,##0.00';
 
   const blob = new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `Barakah_Inventory_${new Date().toISOString().slice(0, 10)}.xlsx` });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `Barakah_Inventory_${todayISO()}.xlsx` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }

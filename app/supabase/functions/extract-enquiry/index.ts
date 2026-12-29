@@ -56,7 +56,8 @@ export async function handle(req: Request, env: { get(k: string): string | undef
 
   let body: { files?: InFile[] };
   try { body = await req.json(); } catch { return json({ error: 'bad_request' }, 400); }
-  const files = (body.files || []).slice(0, MAX_FILES);
+  const files = (Array.isArray(body?.files) ? body.files : []).slice(0, MAX_FILES);
+  if (!files.every((f) => typeof f?.data === 'string' && typeof f.media_type === 'string')) return json({ error: 'bad_request', message: 'Bad file.' }, 400);
   if (!files.length) return json({ error: 'bad_request', message: 'No files.' }, 400);
   if (files.reduce((a, f) => a + f.data.length, 0) > MAX_BYTES) return json({ error: 'too_large', message: 'Files are too large. Use fewer or smaller pages.' }, 413);
 
@@ -68,10 +69,12 @@ export async function handle(req: Request, env: { get(k: string): string | undef
   const r = await fetchImpl('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: 8000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'submit_items' }, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 16000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'submit_items' }, messages: [{ role: 'user', content }] }),
   });
   if (!r.ok) return json({ error: 'ai_failed', status: r.status, message: (await r.text()).slice(0, 300) }, 502);
   const out = await r.json();
+  // cut off part-way: a short list would look complete, so say so instead
+  if (out.stop_reason === 'max_tokens') return json({ error: 'ai_failed', message: 'This enquiry has too many items to read at once. Upload fewer pages at a time.' }, 502);
   const tu = (out.content || []).find((c: { type: string }) => c.type === 'tool_use');
   if (!tu) return json({ error: 'ai_failed', message: 'No result from the model.' }, 502);
   const inp = tu.input || {};

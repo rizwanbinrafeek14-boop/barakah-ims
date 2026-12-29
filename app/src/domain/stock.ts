@@ -95,18 +95,19 @@ export function movementQty(m: Pick<StockMovement, 'qty' | 'qty_change'>): numbe
   if (m.qty_change != null) return Math.abs(Number(m.qty_change));
   return 0;
 }
-/** Signed effect on stock: + in, − out. Adjustments have no reliable direction → 0. */
+/** Signed effect on stock: + in, − out. Old adjustments saved without a direction → 0. */
 export function movementDelta(m: Pick<StockMovement, 'type' | 'qty' | 'qty_change'>): number {
   const q = movementQty(m);
   switch (m.type) {
     case 'in': return q;
     case 'out': return -q;
     case 'transfer': return m.qty_change != null ? Math.sign(Number(m.qty_change)) * q : -q;
-    default: return m.qty_change != null && m.qty == null ? Number(m.qty_change) : 0;
+    default: return Number(m.qty_change) || 0;
   }
 }
+/** Stock that left (sold, issued, moved): a counting correction isn't demand. */
 export function isOutflow(m: Pick<StockMovement, 'type' | 'qty' | 'qty_change'>): boolean {
-  return movementDelta(m) < 0;
+  return m.type !== 'adjustment' && movementDelta(m) < 0;
 }
 
 /** Values to write for a new movement — fills BOTH columns so old and new apps agree. */

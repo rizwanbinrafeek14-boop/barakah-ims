@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { must, sb } from '@/lib/supabase';
-import { notifyCall } from '@/lib/push';
+import { notifyCall, showNotification } from '@/lib/push';
 import { useAuth } from '@/lib/auth';
 import { sendMessage, ck } from '@/data/chat';
 
@@ -425,17 +425,29 @@ export function CallProvider({ children }: { children: ReactNode }) {
     }));
   };
 
-  const start: Ctx['start'] = async ({ room, kind = 'voice', people, title }) => {
+  /** The microphone or camera opened too late: the call ended, or another one came in, while the browser was asking. */
+  const releaseMedia = () => {
+    local.current?.getTracks().forEach((t) => t.stop()); local.current = null;
+    cam.current?.stop(); cam.current = null; setLocalVideo(null); setMine(NO_MEDIA);
+  };
+  const opening = useRef(false); // a second tap while the browser asks for the microphone must not start twice
+  const once = async (fn: () => Promise<void>) => { if (opening.current) return; opening.current = true; try { await fn(); } finally { opening.current = false; } };
+
+  const start: Ctx['start'] = async (o) => once(() => startCall(o));
+  const startCall: Ctx['start'] = async ({ room, kind = 'voice', people, title }) => {
     if (!supported) return void toast.error('Calls need a newer browser (Chrome, Edge, Safari or Firefox) and HTTPS.');
     if (st.current.phase !== 'idle') return void toast('You are already in a call');
     const who = people.filter((x) => x.id !== me);
     if (!who.length) return;
     try { await mic(); } catch (e) { return void toast.error(micError(e, 'make calls')); }
     if (kind === 'video') await tryCamera();
-    callId.current = crypto.randomUUID(); originator.current = true;
+    if (callId.current) { releaseMedia(); return; } // someone rang you meanwhile
+    const id = crypto.randomUUID();
+    callId.current = id; originator.current = true;
     const group = who.length > 1 ? title || 'Group call' : '';
     setState({ phase: 'calling', room, kind, title: group || who[0].name });
-    await joinRoomChannel(callId.current);
+    await joinRoomChannel(id);
+    if (callId.current !== id) return; // hung up already
     await ringPeople(who, room, kind, group);
   };
   const invite: Ctx['invite'] = async (people) => {
@@ -445,18 +457,25 @@ export function CallProvider({ children }: { children: ReactNode }) {
     await ringPeople(people, s.room, s.kind, title);
   };
 
-  const accept: Ctx['accept'] = async (withVideo = false) => {
+  const accept: Ctx['accept'] = async (withVideo = false) => once(() => acceptCall(withVideo));
+  const acceptCall = async (withVideo: boolean) => {
     const s = st.current; if (s.phase !== 'incoming') return;
-    try { await mic(); } catch (e) { toast.error(micError(e, 'answer calls')); return void end('declined'); }
-    if (withVideo) await tryCamera();
+    const id = callId.current;
+    const over = () => callId.current !== id; // the caller hung up while the browser was asking
+    try { await mic(); } catch (e) { if (over()) return; toast.error(micError(e, 'answer calls')); return void end('declined'); }
+    if (withVideo && !over()) await tryCamera();
+    if (over()) { releaseMedia(); return; }
     ring(false);
     if (incomingTimer.current) { clearTimeout(incomingTimer.current); incomingTimer.current = null; }
     setState({ phase: 'connecting', room: s.room, kind: s.kind, title: s.group || s.fromName });
     ensurePeer(s.from, s.fromName); sync();
-    await joinRoomChannel(callId.current);
-    await send(s.from, { type: 'accept', call: callId.current });
-    shout({ type: 'hello', call: callId.current }); // everyone else already in the call connects to you
-    for (const [id, o] of [...pendingOffers.current]) { pendingOffers.current.delete(id); await answerOffer(id, o.name, o.offer); }
+    await joinRoomChannel(id);
+    if (over()) return;
+    await send(s.from, { type: 'accept', call: id });
+    if (over()) return;
+    shout({ type: 'hello', call: id }); // everyone else already in the call connects to you
+    for (const [who, o] of [...pendingOffers.current]) { if (over()) return; pendingOffers.current.delete(who); await answerOffer(who, o.name, o.offer); }
+    if (over()) return;
     // Safety net: if nobody connects (e.g. the call ended just as you answered), give up after a while.
     joinTimer.current = setTimeout(() => { if (![...peers.current.values()].some((p) => p.status === 'live')) { toast('The call ended before it connected.'); void end(); } }, 30_000);
   };
@@ -565,10 +584,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         const kind: CallKind = m.kind === 'video' ? 'video' : 'voice';
         setState({ phase: 'incoming', from: m.from, fromName: m.fromName || 'Someone', room: m.room || '', kind, others: m.others || [], group: m.group || '' });
         ring(true);
-        if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          const n = new Notification(`${m.fromName || 'Someone'} is ${kind === 'video' ? 'video ' : ''}calling${m.others?.length ? ` (with ${nameList(m.others)})` : ''}`, { tag: 'call', icon: '/icon-192.png' });
-          n.onclick = () => { window.focus(); n.close(); };
-        }
+        if (document.hidden) showNotification(`${m.fromName || 'Someone'} is ${kind === 'video' ? 'video ' : ''}calling${m.others?.length ? ` (with ${nameList(m.others)})` : ''}`, { tag: 'call' });
         incomingTimer.current = setTimeout(() => { cleanup(); refreshLists(1500); }, RING_MS);
         return;
       }

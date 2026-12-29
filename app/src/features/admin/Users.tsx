@@ -31,6 +31,8 @@ export default function Users() {
     try {
       // Separate, non-persisting client: the admin stays signed in.
       const { data, error } = await isolatedClient().auth.signUp({ email: form.email.trim(), password: form.password, options: { data: { full_name: form.full_name } } });
+      // Supabase answers a taken email with a made-up user that has no identities (when email confirmation is on)
+      if (/already/i.test(error?.message || '') || data.user?.identities?.length === 0) throw new Error('This email already has an account. Find it in the list: Edit sets the role, Enable lets them in.');
       if (error) throw error;
       const id = data.user?.id;
       if (!id) throw new Error('Supabase did not return the new user.');

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { must, sb } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { showNotification } from '@/lib/push';
 import { useProfiles } from '@/data/queries';
 import type { Attachment, ChatMessage, ChatRoom, RecordLink } from '@/domain/types';
 
@@ -108,7 +109,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const title = room.kind === 'dm' ? who : `${who} · ${room.name || 'Chat'}`;
         const body = m.body || (m.attachments?.[0] ? `📎 ${m.attachments[0].name}` : m.record?.label || 'New message');
         beep();
-        if (perm === 'granted' && document.hidden) { const n = new Notification(title, { body, tag: m.room_id, icon: '/icon-192.png' }); n.onclick = () => { window.focus(); nav(`/chat?room=${m.room_id}`); n.close(); }; }
+        if (perm === 'granted' && document.hidden) showNotification(title, { body, tag: m.room_id }, `/chat?room=${m.room_id}`, () => nav(`/chat?room=${m.room_id}`));
         else toast(title, { description: body.slice(0, 120), action: { label: 'Open', onClick: () => nav(`/chat?room=${m.room_id}`) }, duration: 5000 });
       })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (p) => { void qc.invalidateQueries({ queryKey: ck.msgs((p.new as ChatMessage).room_id) }); refresh(); })

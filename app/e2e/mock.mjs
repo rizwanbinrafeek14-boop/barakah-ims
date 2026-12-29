@@ -151,6 +151,16 @@ export async function installMock(page, db, opts = {}) {
         const m = db.stock_movements.at(-1); m.heat_no = b.p_heat_no?.trim() || null; m.mtc_doc_id = b.p_mtc_doc || null;
         return route.fulfill({ json: m.id });
       }
+      if (fn.startsWith('receive_po_line')) { // migration 023: stock, line and order together, never more than ordered
+        const po = (db.purchase_orders || []).find((o) => (o.purchase_order_lines || []).some((l) => l.id === b.p_line)); if (!po) throw new Error('Purchase order line not found');
+        const l = po.purchase_order_lines.find((x) => x.id === b.p_line), left = l.qty_ordered - (l.qty_received || 0);
+        if (b.p_qty > left) throw new Error(`Only ${left} still to receive`);
+        b.p_product = l.product_id; b.p_reference = po.po_no; adjust(po.company, b.p_qty, null, 'in', `PO receipt · ${po.supplier || ''}`);
+        const m = db.stock_movements.at(-1); m.heat_no = b.p_heat_no?.trim() || null; m.mtc_doc_id = b.p_mtc_doc || null;
+        l.qty_received = (l.qty_received || 0) + b.p_qty;
+        po.status = po.purchase_order_lines.every((x) => (x.qty_received || 0) >= x.qty_ordered) ? 'received' : 'partial';
+        return route.fulfill({ json: po.status });
+      }
       if (fn.startsWith('zero_all_stock')) { // migration 018: admins only; each non-zero quantity logged, then set to 0
         const held = (db.products || []).filter((p) => ['bv', 'is', 'sw'].some((c) => Number(p[`qty_${c}`] || 0) !== 0));
         if (b.p_check) return route.fulfill({ json: held.length });

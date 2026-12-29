@@ -114,11 +114,11 @@ export function QuickAdd({ start }: { start?: Partial<QuickShared> }) {
         } as ProductInput;
         const saved = await saveProduct(input, { userId: profile?.id });
         ids.push(saved.id); done.push(l.key);
-        if (saved.warning) lost.push(saved.name);
+        if (saved.warning) lost.push(saved.warning);
       }
       await brandCard();
       toast.success(`${done.length} product(s) added`, { description: `${s.family.trim()} · ${s.category}` });
-      if (lost.length) toast.warning(`Opening stock not recorded for ${lost.length} product(s), so it was left at 0`, { description: `${lost.join(', ')}. Add it with Update stock.`, duration: 15000 });
+      if (lost.length) toast.warning(`${lost.length} product(s) saved with something missing`, { description: lost.join(' '), duration: 15000 });
       await invalidate(qk.products, qk.movements);
       nav('/products');
     } catch (e) {

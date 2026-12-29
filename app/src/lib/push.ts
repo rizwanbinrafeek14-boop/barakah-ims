@@ -21,6 +21,17 @@ export function notifyCall(callId: string, calleeId: string, event: 'ring' | 'mi
   teamAction('call', { call_id: callId, callee_id: calleeId, event }).catch(() => { /* not deployed or no devices */ });
 }
 
+/** A notification from the open app. Android Chrome refuses `new Notification` and only shows them through the service worker. */
+export function showNotification(title: string, opts: NotificationOptions, url?: string, onOpen?: () => void) {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  try {
+    const n = new Notification(title, { icon: '/icon-192.png', ...opts });
+    n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
+  } catch {
+    void navigator.serviceWorker?.ready.then((r) => r.showNotification(title, { icon: '/icon-192.png', ...opts, data: { url: url || location.href } })).catch(() => undefined);
+  }
+}
+
 export const pushSupported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;

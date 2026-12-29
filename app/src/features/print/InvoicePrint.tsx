@@ -26,7 +26,7 @@ export default function InvoicePrint() {
   if (!inv) return <NotFound what="Invoice" />;
   const simplified = !inv.client_vat;
   return (
-    <PrintLayout defaultCompany={inv.company} title={`Invoice ${inv.inv_no}`}>
+    <PrintLayout defaultCompany={inv.company} lockCompany title={`Invoice ${inv.inv_no}`}>
       {(info) => (
         <>
           {inv.status === 'void' && <div className="pointer-events-none fixed inset-0 grid place-items-center print:absolute"><span className="-rotate-12 text-[90px] font-black text-red-600/15">VOID</span></div>}

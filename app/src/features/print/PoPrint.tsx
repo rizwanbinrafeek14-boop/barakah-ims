@@ -1,6 +1,6 @@
 import { useParams } from 'react-router-dom';
 import { usePurchaseOrders, useSettings, useSuppliers } from '@/data/queries';
-import { formatSAR, totals } from '@/domain/money';
+import { formatSAR, lineTotal, totals } from '@/domain/money';
 import { fmtDate } from '@/lib/utils';
 import { DocTitle, InfoGrid, NotFound, PrintFooter, PrintLayout } from './PrintLayout';
 
@@ -28,7 +28,7 @@ export default function PoPrint() {
               {lines.map((l, i) => (
                 <tr key={l.id || i} className="border-b border-[#e5e5e5] odd:bg-[#fafafa]">
                   <td className="px-2 py-1.5">{i + 1}</td><td className="px-2 py-1.5">{l.product_name}</td><td className="px-2 py-1.5 text-end">{l.qty_ordered}</td>
-                  <td className="px-2 py-1.5 text-end">{Number(l.unit_price || 0).toFixed(2)}</td><td className="px-2 py-1.5 text-end font-semibold">{((l.qty_ordered || 0) * (Number(l.unit_price) || 0)).toFixed(2)}</td>
+                  <td className="px-2 py-1.5 text-end">{Number(l.unit_price || 0).toFixed(2)}</td><td className="px-2 py-1.5 text-end font-semibold">{lineTotal({ qty: l.qty_ordered, unit_price: l.unit_price }).toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>

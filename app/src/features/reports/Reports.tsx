@@ -7,9 +7,9 @@ import { useMovements, useProducts, useQuotations, useSettings } from '@/data/qu
 import { COMPANIES, type CompanyCode } from '@/domain/types';
 import { COMPANY_NAMES } from '@/domain/companies';
 import { isLowStock, movementDelta, movementQty, qtyOf } from '@/domain/stock';
-import { formatNum, formatSAR } from '@/domain/money';
+import { formatNum, formatSAR, round2 } from '@/domain/money';
 import { normalizeQuotStatus } from '@/domain/status';
-import { downloadBlob, fmtDate, toCSV } from '@/lib/utils';
+import { dayISO, downloadBlob, fmtDate, toCSV } from '@/lib/utils';
 
 function monthKey(d: string | Date) { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; }
 function monthLabel(k: string) { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }); }
@@ -25,16 +25,17 @@ export default function Reports() {
   const pmap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const inMonth = useMemo(() => movements.filter((m) => monthKey(m.created_at) === month && (!co || m.company === co) && m.type !== 'transfer'), [movements, month, co]);
-  const totalIn = inMonth.filter((m) => movementDelta(m) > 0).reduce((a, m) => a + movementQty(m), 0);
-  const totalOut = inMonth.filter((m) => movementDelta(m) < 0).reduce((a, m) => a + movementQty(m), 0);
+  // In and out are goods moving; a counting correction (or the stock take reset) shows in the log only
+  const totalIn = inMonth.filter((m) => m.type === 'in').reduce((a, m) => a + movementQty(m), 0);
+  const totalOut = inMonth.filter((m) => m.type === 'out').reduce((a, m) => a + movementQty(m), 0);
   const top = useMemo(() => {
     const m = new Map<string, number>();
-    inMonth.filter((x) => movementDelta(x) < 0).forEach((x) => m.set(x.product_id, (m.get(x.product_id) || 0) + movementQty(x)));
+    inMonth.filter((x) => x.type === 'out').forEach((x) => m.set(x.product_id, (m.get(x.product_id) || 0) + movementQty(x)));
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
   }, [inMonth]);
   const trend = useMemo(() => [...months].reverse().map((k) => {
     const ms = movements.filter((m) => monthKey(m.created_at) === k && (!co || m.company === co) && m.type !== 'transfer');
-    return { month: monthLabel(k), In: ms.filter((m) => movementDelta(m) > 0).reduce((a, m) => a + movementQty(m), 0), Out: ms.filter((m) => movementDelta(m) < 0).reduce((a, m) => a + movementQty(m), 0) };
+    return { month: monthLabel(k), In: ms.filter((m) => m.type === 'in').reduce((a, m) => a + movementQty(m), 0), Out: ms.filter((m) => m.type === 'out').reduce((a, m) => a + movementQty(m), 0) };
   }), [movements, months, co]);
   const qMonth = quotations.filter((q) => monthKey(q.quot_date || q.created_at) === month && (!co || q.company === co));
   const qByStatus = ['draft', 'sent', 'accepted', 'rejected', 'cancelled'].map((s) => ({ s, n: qMonth.filter((q) => normalizeQuotStatus(q.status) === s).length, v: qMonth.filter((q) => normalizeQuotStatus(q.status) === s).reduce((a, q) => a + (Number(q.total) || 0), 0) }));
@@ -42,20 +43,21 @@ export default function Reports() {
   const conv = decided ? Math.round((qByStatus.find((x) => x.s === 'accepted')!.n / decided) * 100) : null;
   const companies = (co ? [co] : COMPANIES).map((c) => ({ c, units: products.reduce((a, p) => a + qtyOf(p, c), 0), value: products.reduce((a, p) => a + qtyOf(p, c) * (Number(p.price) || 0), 0), skus: products.filter((p) => qtyOf(p, c) > 0).length }));
 
-  const csv = () => toCSV([
+  const reportRows = () => [
     [`Barakah Group — Monthly report ${monthLabel(month)}${co ? ' — ' + COMPANY_NAMES[co] : ''}`], [],
     ['Units in', totalIn], ['Units out', totalOut], ['Net', totalIn - totalOut], [],
     ['Top movers (units out)'], ...top.map(([id, n]) => [pmap.get(id)?.name || id, pmap.get(id)?.code || '', n]), [],
-    ['Company', 'Units', 'Value (SAR)', 'Products in stock'], ...companies.map((x) => [COMPANY_NAMES[x.c], x.units, x.value.toFixed(2), x.skus]), [],
-    ['Quotations', 'Count', 'Value (SAR)'], ...qByStatus.map((x) => [x.s, x.n, x.v.toFixed(2)]), [],
+    ['Company', 'Units', 'Value (SAR)', 'Products in stock'], ...companies.map((x) => [COMPANY_NAMES[x.c], x.units, round2(x.value), x.skus]), [],
+    ['Quotations', 'Count', 'Value (SAR)'], ...qByStatus.map((x) => [x.s, x.n, round2(x.v)]), [],
     ['Movement log'], ['Date', 'Product', 'Code', 'Type', 'Company', 'Qty', 'Reference'],
-    ...inMonth.map((m) => [m.created_at.slice(0, 10), pmap.get(m.product_id)?.name, pmap.get(m.product_id)?.code, m.type, COMPANY_NAMES[m.company] || m.company, movementDelta(m) || movementQty(m), m.reference]),
-  ]);
+    ...inMonth.map((m) => [dayISO(m.created_at), pmap.get(m.product_id)?.name, pmap.get(m.product_id)?.code, m.type, COMPANY_NAMES[m.company] || m.company, movementDelta(m) || movementQty(m), m.reference]),
+  ];
+  const csv = () => toCSV(reportRows());
   const file = `Barakah_Report_${month}${co ? '_' + co.toUpperCase() : ''}.csv`;
   const exportExcel = async () => {
     const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(csv().split('\n').map((l) => l.split(','))), 'Report');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(reportRows()), 'Report');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(products.filter((p) => isLowStock(p, settings?.lowStockThreshold ?? 10)).map((p) => ({ Code: p.code, Name: p.name, BV: p.qty_bv, IS: p.qty_is, SW: p.qty_sw }))), 'Low stock');
     XLSX.writeFile(wb, file.replace('.csv', '.xlsx'));
   };
@@ -130,7 +132,7 @@ export default function Reports() {
           <CardHeader title="Movement log" subtitle={`${inMonth.length} entries`} />
           <div className="max-h-[320px] overflow-y-auto">
             <Table head={['Date', 'Product', 'Qty']} className="[&_table]:min-w-0">
-              {inMonth.slice(0, 200).map((m) => { const d = movementDelta(m); return <tr key={m.id}><Td className="text-xs text-muted">{fmtDate(m.created_at, { day: '2-digit', month: 'short' })}</Td><Td className="max-w-[180px] truncate text-[13px]">{pmap.get(m.product_id)?.name || '—'}</Td><Td className={`font-semibold tabular ${d > 0 ? 'text-ok' : 'text-bad'}`}>{d > 0 ? '+' : '−'}{movementQty(m)}</Td></tr>; })}
+              {inMonth.slice(0, 200).map((m) => { const d = movementDelta(m); return <tr key={m.id}><Td className="text-xs text-muted">{fmtDate(m.created_at, { day: '2-digit', month: 'short' })}</Td><Td className="max-w-[180px] truncate text-[13px]">{pmap.get(m.product_id)?.name || '—'}</Td><Td className={`font-semibold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : ''}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</Td></tr>; })}
             </Table>
           </div>
         </Card>

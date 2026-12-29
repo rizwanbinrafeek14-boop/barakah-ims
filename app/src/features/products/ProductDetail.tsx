@@ -159,7 +159,7 @@ export function ProductDetail({ open, onClose, id }: { open: boolean; onClose():
                 <div key={m.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                   <span className={`grid size-7 place-items-center rounded-lg ${d >= 0 ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad'}`}>{d >= 0 ? <ArrowDownLeft className="size-4" /> : <ArrowUpRight className="size-4" />}</span>
                   <span className="min-w-0 flex-1"><span className="block truncate font-medium text-ink capitalize">{m.type} · {COMPANY_NAMES[m.company] || m.company}</span><span className="block truncate text-xs text-muted">{m.reference || m.notes || '—'}{m.heat_no && <> · heat <span className="font-mono">{m.heat_no}</span></>}</span></span>
-                  <span className={`font-semibold tabular ${d >= 0 ? 'text-ok' : 'text-bad'}`}>{d >= 0 ? '+' : '−'}{movementQty(m)}</span>
+                  <span className={`font-semibold tabular ${d > 0 ? 'text-ok' : d < 0 ? 'text-bad' : ''}`}>{d > 0 ? '+' : d < 0 ? '−' : ''}{movementQty(m)}</span>
                   <span className="hidden w-20 text-end text-xs text-muted sm:block" title={fmtDate(m.created_at)}>{relTime(m.created_at)}</span>
                 </div>
               );

@@ -146,7 +146,7 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
     void sb.rpc('chat_mark_read', { p_room: room.id }).then(() => { void qc.invalidateQueries({ queryKey: ck.unread }); void qc.invalidateQueries({ queryKey: ck.rooms }); });
   }, [room.id, last, canPost, qc]);
 
-  const act = async (fn: () => PromiseLike<{ data?: unknown; error: { message: string } | null }>) => { try { must(await fn() as { data: unknown; error: { message: string } | null }); await qc.invalidateQueries({ queryKey: ck.msgs(room.id) }); } catch (e) { toast.error('Failed', { description: errMsg(e) }); } };
+  const act = async (fn: () => PromiseLike<{ data?: unknown; error: { message: string } | null }>) => { try { must(await fn() as { data: unknown; error: { message: string } | null }); await qc.invalidateQueries({ queryKey: ck.msgs(room.id) }); return true; } catch (e) { toast.error('Failed', { description: errMsg(e) }); return false; } };
   const files = useMemo(() => msgs.filter((m) => !m.deleted_at && m.attachments.length).flatMap((m) => m.attachments.map((a) => ({ a, m }))).reverse(), [msgs]);
   const pinned = msgs.filter((m) => m.pinned && !m.deleted_at);
   const toggleMute = async () => { await sb.from('chat_members').update({ muted: !mine?.muted }).eq('room_id', room.id).eq('user_id', me); void qc.invalidateQueries({ queryKey: ck.rooms }); void qc.invalidateQueries({ queryKey: ck.unread }); };
@@ -199,7 +199,7 @@ function RoomView({ room, me, pm, profiles, online, isAdmin, onBack }: { room: C
       )}
 
       {canPost && tab === 'chat' && <Composer room={room.id} me={me} people={people} replyTo={replyTo} onCancelReply={() => setReplyTo(null)} editing={editing} onCancelEdit={() => setEditing(null)} dropped={dropped}
-        onSaveEdit={async (id, body) => { await act(() => sb.from('chat_messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)); setEditing(null); }} />}
+        onSaveEdit={async (id, body) => { const ok = await act(() => sb.from('chat_messages').update({ body, edited_at: new Date().toISOString() }).eq('id', id)); if (ok) setEditing(null); return ok; }} />}
       {drag && <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl border-2 border-dashed border-gold bg-gold-soft/80 text-lg font-semibold text-gold-ink">Drop files to share</div>}
       {adding && <AddPeople room={room} profiles={profiles} onClose={() => setAdding(false)} />}
     </div>

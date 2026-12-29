@@ -64,6 +64,8 @@ export interface AppSettings {
   featureOff: FeatureOff;
   company: Record<'bv' | 'is' | 'sw', ReturnType<typeof parseCompanySettings>>;
 }
+/** A saved number, 0 included (0% VAT); the default only when nothing usable is saved. */
+const numOr = (raw: string | undefined, def: number) => { const n = parseFloat(raw || ''); return n >= 0 ? n : def; };
 export function useSettings() {
   return useQuery({
     queryKey: qk.settings,
@@ -73,8 +75,8 @@ export function useSettings() {
       rows.forEach((r) => { raw[r.key] = r.value; });
       return {
         raw,
-        lowStockThreshold: parseInt(raw.lowStockThreshold || '') || DEFAULT_LOW_THRESHOLD,
-        vatRate: parseFloat(raw.vatRate || '') || DEFAULT_VAT_RATE,
+        lowStockThreshold: numOr(raw.lowStockThreshold, DEFAULT_LOW_THRESHOLD),
+        vatRate: numOr(raw.vatRate, DEFAULT_VAT_RATE),
         letterheadUrl: raw.letterheadUrl || '',
         catMatrix: parseCatMatrix(raw.catalogue_matrix),
         materials: parseMaterials(raw.materials),
@@ -201,14 +203,14 @@ export function useProfiles(enabled = true) {
 export function useDocuments() {
   return useQuery({
     queryKey: qk.documents,
-    queryFn: async () => must(await sb.from('product_documents').select('*, products(name)').order('created_at', { ascending: false }).limit(2000)) as ProductDocument[],
+    queryFn: () => fetchAll<ProductDocument>((a, b) => sb.from('product_documents').select('*, products(name)').order('created_at', { ascending: false }).order('id').range(a, b)),
   });
 }
 
 export function usePhotoLibrary() {
   return useQuery({
     queryKey: qk.photos,
-    queryFn: () => optional('photo_library', async () => must(await sb.from('photo_library').select('*').order('created_at', { ascending: false }).limit(3000)) as PhotoLibraryItem[]),
+    queryFn: () => optional('photo_library', () => fetchAll<PhotoLibraryItem>((a, b) => sb.from('photo_library').select('*').order('created_at', { ascending: false }).order('id').range(a, b))),
     retry: false,
   });
 }

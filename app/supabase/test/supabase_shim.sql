@@ -11,6 +11,7 @@ GRANT USAGE ON SCHEMA auth, public TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated; -- as Supabase does, on top of PUBLIC
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname='supabase_realtime') THEN CREATE PUBLICATION supabase_realtime; END IF; END $$;
 
 -- Storage stand-in so the chat file policies are exercised.

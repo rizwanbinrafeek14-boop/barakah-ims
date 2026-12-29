@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Search, Trash2, Type } from 'lucide-react';
 import { Button, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
@@ -11,6 +11,7 @@ import { COMPANIES, type CompanyCode, type Product, type Quotation } from '@/dom
 import { COMPANY_NAMES } from '@/domain/companies';
 import { UNITS } from '@/domain/catalogue';
 import { formatSAR, lineTotal, totals } from '@/domain/money';
+import { normalizeQuotStatus } from '@/domain/status';
 import { cn, errMsg, todayISO } from '@/lib/utils';
 import { qtyOf, reservedOf } from '@/domain/stock';
 
@@ -37,7 +38,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
   const selected = line.product_id ? products.find((p) => p.id === line.product_id) : null;
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase(); if (s.length < 2) return [];
-    return products.filter((p) => p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s)).slice(0, 12);
+    return products.filter((p) => !p.archived_at && (p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s))).slice(0, 12);
   }, [q, products]);
   if (selected) return <div className="flex h-10 items-center rounded-xl border border-line bg-surface-2 px-3 text-sm"><span className="min-w-0 flex-1 truncate font-medium text-ink">{selected.name}</span><span className="ms-2 font-mono text-[11px] text-muted">{selected.code}</span></div>;
   return (
@@ -60,7 +61,7 @@ function LineProduct({ line, products, onPick, onText }: { line: Line; products:
 }
 
 export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: { open: boolean; onClose(): void; onSaved?(): void; quotation?: Quotation; prefill?: { lines: Omit<Line, 'key'>[]; client_ref: string; client?: string; contact?: string; customer_id?: string; company?: CompanyCode; enquiryId?: string } | null }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true }); // a saved line can hold one since archived
   const reserved = useReserved(quotation?.id);
   const { data: settings } = useSettings();
   const customers = useCustomers();
@@ -72,8 +73,13 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
   const [lines, setLines] = useState<Line[]>([newLine()]);
   const [saving, setSaving] = useState<'' | 'draft' | 'sent'>('');
 
+  // Set once the header is saved, so trying again after a dropped connection doesn't make a second quotation
+  const created = useRef<{ id: string; quot_no: string } | null>(null);
+  const wasDraft = !quotation || normalizeQuotStatus(quotation.status) === 'draft';
+
   useEffect(() => {
     if (!open) return;
+    created.current = null;
     if (quotation) {
       // Quotations saved before migration 011 keep their terms in the notes; lift them into the fields.
       const hasFields = quotation.validity != null || quotation.delivery_time != null || quotation.payment_terms != null;
@@ -88,7 +94,8 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
     }
   }, [open, quotation]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const t = totals(lines.map((l) => ({ qty: l.qty, unit_price: l.unit_price })), vatRate);
+  const isItem = (l: Line) => !!l.product_id || !!l.custom_desc.trim();
+  const t = totals(lines.filter(isItem).map((l) => ({ qty: l.qty, unit_price: l.unit_price })), vatRate);
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   const pickCustomer = (id: string) => {
@@ -98,8 +105,10 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
 
   const save = async (status: 'draft' | 'sent') => {
     if (!h.client.trim()) { toast.error('Client name is required'); return; }
-    const valid = lines.filter((l) => (l.product_id || l.custom_desc.trim()) && Number(l.qty) > 0);
+    const valid = lines.filter(isItem);
     if (!valid.length) { toast.error('Add at least one line with a product and quantity'); return; }
+    const bad = lines.findIndex((l) => (isItem(l) ? !(Number(l.qty) > 0) || Number(l.unit_price) < 0 : Number(l.unit_price) > 0));
+    if (bad >= 0) { toast.error(isItem(lines[bad]) ? `Line ${bad + 1} needs a quantity above 0 and a price that isn't negative` : `Line ${bad + 1} has a price but no item`); return; }
     setSaving(status);
     try {
       const header = {
@@ -116,25 +125,26 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
       const write = async (run: (row: typeof header | ReturnType<typeof legacy>) => PromiseLike<Parameters<typeof must>[0]>) => {
         try { return must(await run(header)); } catch (e) { if (!isSchemaError(e)) throw e; return must(await run(legacy())); }
       };
-      let id = quotation?.id; let no = quotation?.quot_no;
-      if (quotation) {
-        await write((row) => sb.from('quotations').update({ ...row, status: quotation.status === 'draft' ? status : quotation.status }).eq('id', quotation.id));
+      const saved = quotation ?? created.current;
+      let id = saved?.id; let no = saved?.quot_no;
+      if (saved) {
+        await write((row) => sb.from('quotations').update({ ...row, status: wasDraft ? status : quotation!.status }).eq('id', saved.id));
       } else {
         no = await nextDocNo('QT', h.company);
         const row = (await write((r) => sb.from('quotations').insert({ ...r, quot_no: no, status, created_by: profile?.id ?? null }).select().single())) as Quotation;
-        id = row.id;
-        if (prefill?.enquiryId) { must(await sb.from('enquiries').update({ quotation_id: row.id, status: 'quoted', updated_at: new Date().toISOString() }).eq('id', prefill.enquiryId)); await invalidate(qk.enquiries); }
+        id = row.id; created.current = { id: row.id, quot_no: no };
       }
       // New lines first, then the old ones go: a dropped connection never leaves the quotation with no lines.
       const added = must(await sb.from('quotation_lines').insert(valid.map((l, i) => {
         const p = l.product_id ? products.find((x) => x.id === l.product_id) : null;
         return { quotation_id: id, product_id: l.product_id, custom_desc: l.product_id ? null : l.custom_desc.trim() || p?.name || null, qty: Number(l.qty), unit: l.unit, unit_price: Number(l.unit_price) || 0, total: lineTotal(l), sort_order: i };
       })).select('id')) as { id: string }[];
-      if (quotation) {
-        let old = sb.from('quotation_lines').delete().eq('quotation_id', quotation.id);
+      if (saved) {
+        let old = sb.from('quotation_lines').delete().eq('quotation_id', saved.id);
         if (added.length) old = old.not('id', 'in', `(${added.map((x) => x.id).join(',')})`);
         must(await old);
       }
+      if (!quotation && prefill?.enquiryId) { must(await sb.from('enquiries').update({ quotation_id: id, status: 'quoted', updated_at: new Date().toISOString() }).eq('id', prefill.enquiryId)); await invalidate(qk.enquiries); }
       logActivity(quotation ? 'quotation_edit' : 'quotation_create', `${quotation ? 'Edited' : 'Created'} quotation ${no} for ${h.client}`, { company: h.company, ref_id: no });
       await invalidate(qk.quotations);
       toast.success(quotation ? 'Quotation updated' : `Quotation ${no} created`);
@@ -148,8 +158,8 @@ export function QuotationEditor({ open, onClose, onSaved, quotation, prefill }: 
       footer={<>
         <div className="me-auto text-sm"><span className="text-muted">Total incl. VAT </span><b className="text-lg text-ink tabular">{formatSAR(t.total)}</b></div>
         <Button onClick={onClose}>Cancel</Button>
-        {(!quotation || quotation.status === 'draft') && <Button loading={saving === 'draft'} onClick={() => save('draft')}>Save draft</Button>}
-        <Button variant="primary" loading={saving === 'sent'} onClick={() => save('sent')}>{quotation && quotation.status !== 'draft' ? 'Save changes' : 'Save & mark sent'}</Button>
+        {wasDraft && <Button loading={saving === 'draft'} onClick={() => save('draft')}>Save draft</Button>}
+        <Button variant="primary" loading={saving === 'sent'} onClick={() => save('sent')}>{!wasDraft ? 'Save changes' : 'Save & mark sent'}</Button>
       </>}>
       <div className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-4">

@@ -16,7 +16,7 @@ import { addDays, termsDays } from '@/domain/payments';
 
 /** Issue a tax invoice from a quotation. Lines are snapshotted; stock can optionally be deducted. */
 export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotation; onClose(): void }) {
-  const { data: products = [] } = useProducts();
+  const { data: products = [] } = useProducts({ withArchived: true });
   const { data: settings } = useSettings();
   const customers = useCustomers();
   const { profile } = useAuth();
@@ -40,7 +40,10 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
     return { product_id: l.product_id, desc: l.custom_desc || p?.name || 'Item', code: p?.code || null, qty: Number(l.qty) || 0, unit: l.unit || 'PCS', unit_price: Number(l.unit_price) || 0, total: lineTotal(l) };
   }), [quotation, products]);
   const t = totals(lines, vatRate);
-  const shortages = deduct ? lines.filter((l) => l.product_id).map((l) => { const p = products.find((x) => x.id === l.product_id); return { l, have: p ? qtyOf(p, co) : 0 }; }).filter((x) => x.have < x.l.qty) : [];
+  // The same product on two lines needs both quantities; each is rounded as the database deducts it
+  const need = new Map<string, number>();
+  for (const l of lines) if (l.product_id) need.set(l.product_id, (need.get(l.product_id) || 0) + Math.round(l.qty));
+  const shortages = deduct ? [...need].map(([id, n]) => { const p = products.find((x) => x.id === id); return { id, name: p?.name || 'Deleted product', need: n, have: p ? qtyOf(p, co) : 0 }; }).filter((x) => x.have < x.need) : [];
 
   const issue = async () => {
     if (shortages.length) { toast.error('Not enough stock for some lines — untick “deduct stock” or pick another company'); return; }
@@ -81,7 +84,7 @@ export function CreateInvoiceDialog({ quotation, onClose }: { quotation: Quotati
           {shortages.length > 0 && (
             <div className="mt-2 rounded-lg bg-bad-soft p-2 text-xs text-bad">
               <p className="flex items-center gap-1 font-semibold"><TriangleAlert className="size-3.5" />Not enough stock at {COMPANY_NAMES[co]}</p>
-              {shortages.map((x) => <p key={x.l.desc}>{x.l.desc}: need {x.l.qty}, have {x.have}</p>)}
+              {shortages.map((x) => <p key={x.id}>{x.name}: need {x.need}, have {x.have}</p>)}
             </div>
           )}
         </div>

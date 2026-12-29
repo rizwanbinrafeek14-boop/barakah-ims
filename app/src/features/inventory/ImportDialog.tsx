@@ -57,7 +57,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
       const c = det.cols;
       const get = (r: unknown[], k: keyof typeof c) => (c[k] === undefined ? '' : String(r[c[k]!] ?? '').trim());
       const out: Row[] = [];
-      const seen = new Set<string>(); // the same item twice in one file is added once
+      const seen = new Set<string>(); // the same item, or the same code, twice in one file is added once
       for (const r of data.slice(det.headerRow + 1)) {
         const name = get(r, 'name');
         if (!name || name.length < 2) continue;
@@ -72,22 +72,24 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose(): void
         const size = [get(r, 'size'), grade].filter(Boolean).join(' · ');
         const priceRaw = parseFloat(get(r, 'price').replace(/,/g, ''));
         const key = sameItemKey({ name, size });
+        const codeKey = code && `code:${code.toLowerCase()}`;
+        const repeated = seen.has(key) || (!!codeKey && seen.has(codeKey));
         const existing = (code && byCode.get(code.toLowerCase())) || null;
         const sameItem = items.get(key);
         const hasCos = c.bv !== undefined || c.is !== undefined || c.sw !== undefined;
         out.push({
           include: true, name, code, size, material: guessMaterial(text, get(r, 'material')), category, sub_type: fileSub || guessSubtype(text, category),
-          unit: (get(r, 'unit') || 'PCS').toUpperCase(), brand: get(r, 'brand'), price: Number.isFinite(priceRaw) ? priceRaw : null,
+          unit: (get(r, 'unit') || 'PCS').toUpperCase(), brand: get(r, 'brand'), price: priceRaw >= 0 ? priceRaw : null,
           qty: parseQty(c.qty === undefined ? 0 : r[c.qty]), existing,
           // a different saved product is the same item, the code belongs to an archived product, or the item is twice in this file
-          duplicate: !existing && ((!!code && archivedCodes.has(code.toLowerCase())) || !!sameItem || seen.has(key)) || (!!existing && seen.has(key)),
+          duplicate: !existing && ((!!code && archivedCodes.has(code.toLowerCase())) || !!sameItem) || repeated,
           file: {
             size, material: get(r, 'material') ? guessMaterial(text, get(r, 'material')) ?? '' : '', category: fileCat || '', sub_type: fileSub, unit: get(r, 'unit').toUpperCase(), brand: get(r, 'brand'),
             hasQty: c.qty !== undefined || hasCos,
             cos: hasCos ? { bv: parseQty(c.bv === undefined ? 0 : r[c.bv]), is: parseQty(c.is === undefined ? 0 : r[c.is]), sw: parseQty(c.sw === undefined ? 0 : r[c.sw]) } : null,
           },
         });
-        seen.add(key);
+        seen.add(key); if (codeKey) seen.add(codeKey);
       }
       out.forEach((x) => { if (x.duplicate) x.include = false; });
       if (!out.length) setErr('No product rows found under the header.');

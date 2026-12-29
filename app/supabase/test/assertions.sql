@@ -469,6 +469,65 @@ BEGIN
   RAISE NOTICE '022 checks passed';
 END $$;
 
+-- 023: chat memberships can't be moved, numbers and invoices are protected, orders are received once, anon reaches nothing
+DO $$
+DECLARE admin text := '00000000-0000-0000-0000-00000000000a'; mgr text := '00000000-0000-0000-0000-00000000000b';
+  viewer text := '00000000-0000-0000-0000-00000000000c'; newu text := '00000000-0000-0000-0000-0000000000dd';
+  priv uuid; own uuid; r text; n int; v text; pid uuid; po uuid; l1 uuid; l2 uuid; inv uuid; sup uuid;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  INSERT INTO chat_rooms (kind, name) VALUES ('group', 'Private 023') RETURNING id INTO priv;
+  INSERT INTO chat_members (room_id, user_id) VALUES (priv, admin::uuid);
+  INSERT INTO chat_rooms (kind, name) VALUES ('group', 'Mine 023') RETURNING id INTO own;
+  INSERT INTO chat_members (room_id, user_id) VALUES (own, viewer::uuid);
+  INSERT INTO chat_messages (room_id, sender_id, body) VALUES (own, viewer::uuid, 'hello 023');
+  r := pg_temp.as_user(viewer, format($q$UPDATE chat_members SET room_id = '%s' WHERE room_id = '%s' AND user_id = '%s'$q$, priv, own, viewer)); ASSERT r LIKE 'denied%', 'membership moved into a private chat: ' || r;
+  r := pg_temp.as_user(viewer, format($q$UPDATE chat_members SET muted = true WHERE room_id = '%s' AND user_id = '%s'$q$, own, viewer)); ASSERT r = 'ok', 'muting still works: ' || r;
+  r := pg_temp.as_user(viewer, format($q$UPDATE chat_messages SET room_id = '%s' WHERE body = 'hello 023'$q$, priv)); ASSERT r LIKE 'denied%', 'message moved into a private chat: ' || r;
+  r := pg_temp.as_user(viewer, $q$UPDATE chat_messages SET body = 'edited 023' WHERE body = 'hello 023'$q$); ASSERT r = 'ok', 'own message still edits: ' || r;
+  DELETE FROM chat_rooms WHERE id IN (priv, own);
+
+  r := pg_temp.as_user(viewer, $q$SELECT public.next_doc_no('INV-BV-2030')$q$); ASSERT r LIKE 'denied%Only a manager%', 'viewer took a number: ' || r;
+  r := pg_temp.as_user(viewer, $q$SELECT public.next_doc_no('invalid')$q$); ASSERT r LIKE 'denied%Invalid prefix%', 'the Settings check still reads: ' || r;
+  r := pg_temp.as_user(mgr, $q$SELECT public.next_doc_no('INV-BV-2030')$q$); ASSERT r = 'ok', 'manager takes a number: ' || r;
+  r := pg_temp.as_user(newu, $q$SELECT public.chat_thread('enquiry', 'x', 'x')$q$); ASSERT r LIKE 'denied%Not allowed%', 'disabled account opened a thread: ' || r;
+  r := pg_temp.as_user(newu, $q$SELECT public.chat_add_members('00000000-0000-0000-0000-000000000000', '{}')$q$); ASSERT r LIKE 'denied%Not allowed%', 'disabled account added chat members: ' || r;
+
+  PERFORM pg_temp.as_user(mgr, format($q$DELETE FROM profiles WHERE id = '%s'$q$, newu));
+  ASSERT EXISTS (SELECT 1 FROM profiles WHERE id = newu::uuid), 'a manager deleted a profile';
+  r := pg_temp.as_user(mgr, $q$INSERT INTO profiles (id, email) VALUES ('00000000-0000-0000-0000-0000000000ee', 'x@x.com')$q$); ASSERT r LIKE 'denied%', 'a manager added a profile: ' || r;
+
+  INSERT INTO invoices (inv_no, company, client, lines, subtotal, vat, total, status) VALUES ('INV-023', 'bv', 'Fixed', '[]', 100, 15, 115, 'issued') RETURNING id INTO inv;
+  r := pg_temp.as_user(mgr, format($q$UPDATE invoices SET total = 1 WHERE id = '%s'$q$, inv)); ASSERT r LIKE 'denied%can''t be changed%', 'manager changed an invoice total: ' || r;
+  r := pg_temp.as_user(mgr, format($q$INSERT INTO invoice_payments (invoice_id, amount) VALUES ('%s', 115)$q$, inv)); ASSERT r = 'ok', 'payment still recorded: ' || r;
+  SELECT status INTO v FROM invoices WHERE id = inv; ASSERT v = 'paid', 'payment marks it paid, got ' || v;
+  DELETE FROM invoices WHERE id = inv;
+
+  SELECT id INTO pid FROM products WHERE code = 'CSGV-001'; UPDATE products SET qty_bv = 10 WHERE id = pid;
+  INSERT INTO purchase_orders (po_no, company, supplier, status) VALUES ('PO-023', 'bv', 'Somebody', 'pending') RETURNING id INTO po;
+  INSERT INTO purchase_order_lines (po_id, product_id, qty_ordered, qty_received) VALUES (po, pid, 5, 0) RETURNING id INTO l1;
+  INSERT INTO purchase_order_lines (po_id, product_id, qty_ordered, qty_received) VALUES (po, pid, 1, 0) RETURNING id INTO l2;
+  r := pg_temp.as_user(viewer, format($q$SELECT public.receive_po_line('%s', 1)$q$, l1)); ASSERT r LIKE 'denied%', 'viewer received goods: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_po_line('%s', 6)$q$, l1)); ASSERT r LIKE 'denied%Only 5 still to receive%', 'received more than ordered: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_po_line('%s', 5, 'H-1')$q$, l1)); ASSERT r = 'ok', 'line received: ' || r;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_po_line('%s', 5)$q$, l1)); ASSERT r LIKE 'denied%Only 0%', 'line received twice: ' || r;
+  SELECT qty_bv INTO n FROM products WHERE id = pid; ASSERT n = 15, 'stock added once, now ' || n;
+  SELECT status INTO v FROM purchase_orders WHERE id = po; ASSERT v = 'partial', 'order part received, got ' || v;
+  r := pg_temp.as_user(mgr, format($q$SELECT public.receive_po_line('%s', 1)$q$, l2)); ASSERT r = 'ok', 'last line: ' || r;
+  SELECT status INTO v FROM purchase_orders WHERE id = po; ASSERT v = 'received', 'order received, got ' || v;
+  INSERT INTO suppliers (name) VALUES ('Supplier A 023'); INSERT INTO suppliers (name) VALUES ('Supplier B 023') RETURNING id INTO sup;
+  UPDATE purchase_orders SET supplier = 'Supplier A 023' WHERE id = po; UPDATE purchase_orders SET supplier = 'Supplier B 023' WHERE id = po;
+  ASSERT (SELECT supplier_id FROM purchase_orders WHERE id = po) = sup, 'renamed supplier is linked again';
+  DELETE FROM stock_movements WHERE reference = 'PO-023'; DELETE FROM purchase_orders WHERE id = po; DELETE FROM suppliers WHERE name LIKE '% 023';
+
+  SELECT string_agg(p.proname, ', ') INTO v FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname !~ '^uuid_' AND p.proname <> 'product_sheet'
+    AND has_function_privilege('anon', p.oid, 'EXECUTE'); ASSERT v IS NULL, 'callable without signing in: ' || v;
+  ASSERT has_function_privilege('anon', 'public.product_sheet(uuid)', 'EXECUTE'), 'the shared product sheet still opens';
+  SELECT string_agg(c.relname, ', ') INTO v FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'
+    AND has_table_privilege('anon', c.oid, 'SELECT, INSERT, UPDATE, DELETE'); ASSERT v IS NULL, 'tables reachable without signing in: ' || v;
+  RAISE NOTICE '023 checks passed';
+END $$;
+
 DO $$
 DECLARE v text;
 BEGIN
